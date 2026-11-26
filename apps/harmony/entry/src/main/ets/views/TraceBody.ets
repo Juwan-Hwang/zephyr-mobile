@@ -7,6 +7,7 @@
  * 只读、不给覆写。
  */
 import { AppServices } from '../app/AppServices';
+import { ZAnim } from '../common/ZAnim';
 import { HapticKind, Haptics } from '../app/Haptics';
 import { TraceChoice, TraceModel, TraceResult } from '../app/TraceModel';
 import { Format } from '../common/Format';
@@ -272,7 +273,7 @@ export struct TraceBody {
     .alignItems(VerticalAlign.Top)
     .opacity(this.shown ? 1 : 0)
     .translate({ x: this.shown ? 0 : -8 })
-    .animation({ duration: 400, delay: 80 + s.index * 60, curve: Curve.EaseOut })
+    .animation(ZAnim.staged(400, 80 + s.index * 60))
     .accessibilityGroup(true)
   }
 

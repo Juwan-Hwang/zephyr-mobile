@@ -33,6 +33,8 @@ interface ButtonAttribute {
   padding(v: { left?: number; right?: number }): ButtonAttribute; fontSize(v: number): ButtonAttribute;
   fontWeight(v: number | FontWeight): ButtonAttribute; opacity(v: number): ButtonAttribute;
   scale(v: { x: number; y: number }): ButtonAttribute;
-  animation(v: { duration: number; curve: Curve }): ButtonAttribute;
+  animation(v: AnimateParam): ButtonAttribute;
   backgroundColor(v: ResourceColor): ButtonAttribute; fontColor(v: ResourceColor): ButtonAttribute;
 }
+interface AnimateParam { duration?: number; delay?: number; curve?: Curve | string | object; }
+interface ICurve { interpolate(fraction: number): number; }

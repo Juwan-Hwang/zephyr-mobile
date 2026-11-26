@@ -20,6 +20,7 @@
  *     （吐司期间又换过节点则撤销不动作），AI 场景未切换 → 只提示。Mock 由设置页“模拟场景自动切换”触发。
  */
 import { LengthMetrics } from '@kit.ArkUI';
+import { ZAnim } from '../common/ZAnim';
 import { ZSheetHeader } from '../components/ZSheetHeader';
 import { ZBtn } from '../common/ZButtonMods';
 import { ActivitySheet } from './ActivitySheet';
@@ -580,7 +581,7 @@ export struct HomeView {
           .fontColor($r('app.color.screen_t1'))
           .layoutWeight(1)
           .accessibilityRole(AccessibilityRoleType.TEXT)
-          .transition(TransitionEffect.OPACITY.animation({ duration: 200 }))
+          .transition(TransitionEffect.OPACITY.animation(ZAnim.standard()))
         Toggle({ type: ToggleType.Switch, isOn: this.isOn() })
           .width(64)
           .height(38)
@@ -607,7 +608,7 @@ export struct HomeView {
             .fontSize(14)
             .fontColor([$r('app.color.screen_t2')])
             .rotate({ angle: this.showModeMenu ? 180 : 0 })
-            .animation({ duration: 200, curve: Curve.EaseOut })
+            .animation(ZAnim.standard())
         }
         .padding({ top: 6, bottom: 6 })
         .accessibilityGroup(true)
@@ -741,7 +742,7 @@ export struct HomeView {
       .accessibilityGroup(true)
       .accessibilityRole(AccessibilityRoleType.BUTTON)
       .accessibilityText(this.plain($r('app.string.activity_title')))
-      .transition(TransitionEffect.OPACITY.animation({ duration: 300 }))
+      .transition(TransitionEffect.OPACITY.animation(ZAnim.slow()))
       .onClick(() => {
         hilog.info(0x5A50, 'HomeView', 'open recent connections');
         this.showActivity = true;
