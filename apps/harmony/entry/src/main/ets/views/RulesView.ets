@@ -1,4 +1,5 @@
 import { LengthMetrics } from '@kit.ArkUI';
+import { ZAnim } from '../common/ZAnim';
 import { ZLayout } from '../generated/ZTokens';
 /*
  * 规则页（对照 Android ui/rules RulesScreen）：总数 hero×0.86 + 分层摘要（engine.ruleStats）；
@@ -146,7 +147,7 @@ struct LayerRowView {
     .width('100%')
     .padding({ left: 18, right: 18, top: 14, bottom: 14 })
     .backgroundColor(this.hit ? this.theme.accentSoft() : Color.Transparent)
-    .animation({ duration: 200, curve: Curve.EaseOut })
+    .animation(ZAnim.standard())
   }
 }
 
@@ -367,7 +368,7 @@ export struct RulesView {
           }
         }
         .padding({ left: 16, right: 16, top: 12 })
-        .transition(TransitionEffect.OPACITY.animation({ duration: 200 }))
+        .transition(TransitionEffect.OPACITY.animation(ZAnim.standard()))
 
         Row() {
           Text($r('app.string.rules_match_order'))

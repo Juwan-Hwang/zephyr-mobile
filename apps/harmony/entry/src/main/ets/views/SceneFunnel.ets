@@ -5,6 +5,7 @@
  * 契约 §15.c 四步：全部 → 已测速 → 可连通 → 延迟低于 {阈值} ms（按服务的步骤需要核心探测，不显示）。
  */
 import { FunnelStepValue, SceneSheetModel } from '../app/SceneSheetModel';
+import { ZAnim } from '../common/ZAnim';
 import { Format } from '../common/Format';
 import { ZTheme } from '../common/Theme';
 import { NodeFunnel } from '../engine/Model';
@@ -79,7 +80,7 @@ export struct SceneFunnel {
             .borderRadius(3)
             .backgroundColor(s.step === 3 ? this.theme.accentColor() : $r('app.color.screen_s4'))
             .scale({ x: this.grown ? 1 : 0, y: 1, centerX: 0 })
-            .animation({ duration: 600, delay: 120 + i * 90, curve: Curve.EaseOut })
+            .animation(ZAnim.staged(600, 120 + i * 90))
           Text(this.label(s.step))
             .layoutWeight(1)
             .fontSize(13)

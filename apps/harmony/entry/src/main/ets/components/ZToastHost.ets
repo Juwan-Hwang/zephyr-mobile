@@ -1,4 +1,5 @@
 import { LengthMetrics } from '@kit.ArkUI';
+import { ZAnim } from '../common/ZAnim';
 /*
  * 吐司宿主：由根页面挂进 OverlayManager 浮层（窗口根，盖在 Navigation / 子页之上；失败时退回根 Stack），显示 AppServices.toasts 的当前吐司（§16.e⑥）。
  * - 出现时朗读文案（有撤销时连同“撤销”）；吐司获得读屏焦点期间不消失（ToastCenter.setFocused）。
@@ -116,7 +117,7 @@ export struct ZToastHost {
             AppServices.get().toasts.setFocused(t.serial, focused);
           }
         })
-        .transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: 16 })).animation({ duration: 200 }))
+        .transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: 16 })).animation(ZAnim.standard()))
       }
     }
     .width('100%')

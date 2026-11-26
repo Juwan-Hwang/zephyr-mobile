@@ -1,4 +1,5 @@
 import { LengthMetrics } from '@kit.ArkUI';
+import { ZAnim } from '../common/ZAnim';
 import { ZLayout } from '../generated/ZTokens';
 /*
  * 节点库（U14 / U15；对照 Android ui/nodes NodesScreen / NodeRows / NodeDetailSheet，iOS Nodes/*）：
@@ -210,7 +211,7 @@ struct RegionChipView {
     .borderRadius(15)
     .backgroundColor(this.selected ? $r('app.color.screen_t1') : Color.Transparent)
     .border({ width: 1, color: this.selected ? $r('app.color.screen_t1') : $r('app.color.screen_hl2') })
-    .animation({ duration: 200, curve: Curve.EaseOut })
+    .animation(ZAnim.standard())
     .accessibilitySelected(this.selected)
     .onClick(() => this.onTap())
   }

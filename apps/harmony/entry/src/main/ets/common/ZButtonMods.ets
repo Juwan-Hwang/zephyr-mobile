@@ -7,6 +7,7 @@
  * 用法：Button(x).attributeModifier(ZBtn.secondary())，宽度/layoutWeight 在调用处另设。
  */
 import { ZMotion } from '../generated/ZTokens';
+import { ZAnim } from './ZAnim';
 
 export enum ZBtnKind { PRIMARY, SECONDARY, GHOST, DANGER, ACCENT, TOOLBAR }
 
@@ -55,7 +56,7 @@ export class ZBtn implements AttributeModifier<ButtonAttribute> {
       .fontWeight(this.large || this.kind === ZBtnKind.TOOLBAR ? FontWeight.Regular : FontWeight.Medium)
       .opacity(1)
       .scale({ x: 1, y: 1 })
-      .animation({ duration: 120, curve: Curve.EaseOut });
+      .animation(ZAnim.micro());
     switch (this.kind) {
       case ZBtnKind.PRIMARY:
         b.backgroundColor($r('app.color.screen_primary')).fontColor($r('app.color.screen_on_primary'));
