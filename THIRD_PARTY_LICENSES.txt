@@ -2843,7 +2843,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-Used by: github.com/bahlo/generic-list-go v0.2.0 (Go), github.com/metacubex/edwards25519 v1.2.0 (Go), github.com/metacubex/restls-client-go v0.1.9 (Go), github.com/metacubex/utls v1.8.8 (Go), github.com/metacubex/yamux v0.0.0-20250918083631-dd5f17c0be49 (Go)
+Used by: github.com/bahlo/generic-list-go v0.2.0 (Go), github.com/metacubex/edwards25519 v1.2.0 (Go), github.com/metacubex/restls-client-go v0.1.9 (Go), github.com/metacubex/utls v1.9.0-alpha.1 (Go), github.com/metacubex/yamux v0.0.0-20250918083631-dd5f17c0be49 (Go)
 ------------------------------------------------------------------------------
 Copyright (c) 2009 The Go Authors. All rights reserved.
 
@@ -3200,7 +3200,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-Used by: github.com/easytier/easytier/easytier-go v0.0.0-20260910071355-3d0c9c3ca5e2 (Go)
+Used by: github.com/easytier/easytier/easytier-go v0.0.0-20261111015056-2abb1676b475 (Go)
 ------------------------------------------------------------------------------
 GNU LESSER GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007
@@ -3369,7 +3369,7 @@ permanent authorization for you to choose that version for the
 Library.
 
 ==============================================================================
-Used by: github.com/enfein/mieru/v3 v3.38.1 (Go), github.com/metacubex/mihomo v1.19.33 (Go), github.com/metacubex/randv2 v0.2.0 (Go), github.com/metacubex/sing-wireguard v0.0.0-20261002050126-e5fa1a607406 (Go), github.com/sina-ghaderi/poly1305 v0.0.0-20220724002748-c5926b03988b (Go), github.com/sina-ghaderi/rabaead v0.0.0-20220730151906-ab6e06b96e8c (Go)
+Used by: github.com/enfein/mieru/v3 v3.39.0 (Go), github.com/metacubex/mihomo v1.19.34 (Go), github.com/metacubex/randv2 v0.2.0 (Go), github.com/metacubex/sing-wireguard v0.0.0-20261002050126-e5fa1a607406 (Go), github.com/sina-ghaderi/poly1305 v0.0.0-20220724002748-c5926b03988b (Go), github.com/sina-ghaderi/rabaead v0.0.0-20220730151906-ab6e06b96e8c (Go)
 ------------------------------------------------------------------------------
 GNU GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007
@@ -5408,7 +5408,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-Used by: github.com/metacubex/fswatch v0.1.1 (Go), github.com/metacubex/sing v0.5.8 (Go), github.com/metacubex/sing-mux v0.3.12 (Go), github.com/metacubex/sing-quic v0.0.0-20260904234848-1c242664697a (Go), github.com/metacubex/sing-shadowsocks v0.2.13 (Go), github.com/metacubex/sing-shadowsocks2 v0.2.8 (Go), github.com/metacubex/sing-tun v0.4.28 (Go), github.com/metacubex/sing-vmess v0.2.5 (Go)
+Used by: github.com/metacubex/fswatch v0.1.1 (Go), github.com/metacubex/sing v0.5.9 (Go), github.com/metacubex/sing-mux v0.3.12 (Go), github.com/metacubex/sing-quic v0.0.0-20260904234848-1c242664697a (Go), github.com/metacubex/sing-shadowsocks v0.2.13 (Go), github.com/metacubex/sing-shadowsocks2 v0.2.8 (Go), github.com/metacubex/sing-tun v0.4.29 (Go), github.com/metacubex/sing-vmess v0.2.5 (Go)
 ------------------------------------------------------------------------------
 Copyright (C) 2022 by nekohasekai <contact-sagernet@sekai.icu>
 
@@ -6419,7 +6419,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-Used by: github.com/metacubex/tfo-go v0.0.0-20260623020846-376a77860b8c (Go)
+Used by: github.com/metacubex/tfo-go v0.0.0-20261026151606-08d83ec08c84 (Go)
 ------------------------------------------------------------------------------
 MIT License
 
