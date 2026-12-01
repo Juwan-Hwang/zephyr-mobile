@@ -440,7 +440,7 @@ export function defaultSettings(): Settings {
     dns: {
       fakeIp: true,
       nameservers: ['https://dns.alidns.com/dns-query', 'https://doh.pub/dns-query'],
-      fallback: ['https://1.1.1.1/dns-query'],
+      fallback: [],  // 契约 v0.11 §23.a：默认空
       ipv6: false
     },
     tun: { stack: TunStack.GVISOR, mtu: 9000, ipv6: false, strictRoute: true },
