@@ -174,7 +174,12 @@ jobs:
       - name: Zmihomo.xcframework（→ build/ios）
         if: steps.ncache.outputs.cache-hit != 'true'
         run: tools/build-mihomo.sh ios
-      - run: brew install xcodegen
+      - name: xcodegen 2.48.0（钉版：2.49 起静态框架默认加 -ObjC，scheme Zephyr 会链接出 3042 个重复符号；B 在 project.yml 处理后去掉）
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" --version
       - name: generate
         timeout-minutes: 5
         working-directory: apps/ios
@@ -228,7 +233,12 @@ jobs:
       - name: Zmihomo.xcframework（→ build/ios）
         if: steps.ncache.outputs.cache-hit != 'true'
         run: tools/build-mihomo.sh ios
-      - run: brew install xcodegen
+      - name: xcodegen 2.48.0（钉版：2.49 起静态框架默认加 -ObjC，scheme Zephyr 会链接出 3042 个重复符号；B 在 project.yml 处理后去掉）
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" --version
       - name: generate
         timeout-minutes: 5
         working-directory: apps/ios
