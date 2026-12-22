@@ -3369,7 +3369,7 @@ permanent authorization for you to choose that version for the
 Library.
 
 ==============================================================================
-Used by: github.com/enfein/mieru/v3 v3.39.0 (Go), github.com/metacubex/mihomo v1.19.34 (Go), github.com/metacubex/randv2 v0.2.0 (Go), github.com/metacubex/sing-wireguard v0.0.0-20261002050126-e5fa1a607406 (Go), github.com/sina-ghaderi/poly1305 v0.0.0-20220724002748-c5926b03988b (Go), github.com/sina-ghaderi/rabaead v0.0.0-20220730151906-ab6e06b96e8c (Go)
+Used by: github.com/enfein/mieru/v3 v3.40.0 (Go), github.com/metacubex/mihomo v1.19.35 (Go), github.com/metacubex/randv2 v0.2.0 (Go), github.com/metacubex/sing-wireguard v0.0.0-20261002050126-e5fa1a607406 (Go), github.com/sina-ghaderi/poly1305 v0.0.0-20220724002748-c5926b03988b (Go), github.com/sina-ghaderi/rabaead v0.0.0-20220730151906-ab6e06b96e8c (Go)
 ------------------------------------------------------------------------------
 GNU GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007
@@ -5408,7 +5408,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-Used by: github.com/metacubex/fswatch v0.1.1 (Go), github.com/metacubex/sing v0.5.9 (Go), github.com/metacubex/sing-mux v0.3.12 (Go), github.com/metacubex/sing-quic v0.0.0-20260904234848-1c242664697a (Go), github.com/metacubex/sing-shadowsocks v0.2.13 (Go), github.com/metacubex/sing-shadowsocks2 v0.2.8 (Go), github.com/metacubex/sing-tun v0.4.29 (Go), github.com/metacubex/sing-vmess v0.2.5 (Go)
+Used by: github.com/metacubex/fswatch v0.1.1 (Go), github.com/metacubex/sing v0.5.9 (Go), github.com/metacubex/sing-mux v0.3.12 (Go), github.com/metacubex/sing-quic v0.0.0-20260904234848-1c242664697a (Go), github.com/metacubex/sing-shadowsocks v0.2.14 (Go), github.com/metacubex/sing-shadowsocks2 v0.2.8 (Go), github.com/metacubex/sing-tun v0.4.30 (Go), github.com/metacubex/sing-vmess v0.2.5 (Go)
 ------------------------------------------------------------------------------
 Copyright (C) 2022 by nekohasekai <contact-sagernet@sekai.icu>
 
@@ -6444,7 +6444,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-Used by: github.com/metacubex/wazero v0.0.0-20260628025728-9ae6bdcf2a7d (Go)
+Used by: github.com/metacubex/wazero v0.0.0-20261211153333-8380624ed325 (Go)
 ------------------------------------------------------------------------------
 Apache License
                            Version 2.0, January 2004
@@ -6649,7 +6649,7 @@ Apache License
    limitations under the License.
 
 ==============================================================================
-Used by: github.com/metacubex/wazero v0.0.0-20260628025728-9ae6bdcf2a7d (Go)
+Used by: github.com/metacubex/wazero v0.0.0-20261211153333-8380624ed325 (Go)
 ------------------------------------------------------------------------------
 wazero
 Copyright 2020-2023 wazero authors

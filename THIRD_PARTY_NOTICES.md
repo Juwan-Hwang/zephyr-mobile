@@ -6,7 +6,7 @@
 ## 许可口径
 
 - **本仓库自有源码**：MIT（见 [LICENSE](LICENSE)）。
-- **移动端安装包**（iOS / Android）静态链接了 [mihomo](https://github.com/MetaCubeX/mihomo) `v1.19.34`（GPL-3.0，见 [mihomo-mobile/LICENSE](mihomo-mobile/LICENSE)），因此**安装包整体按 GPL-3.0 分发**。每个发布版本的对应源码即本仓库对应的 tag（如 `mobile-v1.0`），其中 `vendor/zephyr` 子模块 commit、`core-mobile/Cargo.lock` 与 `mihomo-mobile/go.sum` 锁定了全部依赖版本。
+- **移动端安装包**（iOS / Android）静态链接了 [mihomo](https://github.com/MetaCubeX/mihomo) `v1.19.35`（GPL-3.0，见 [mihomo-mobile/LICENSE](mihomo-mobile/LICENSE)），因此**安装包整体按 GPL-3.0 分发**。每个发布版本的对应源码即本仓库对应的 tag（如 `mobile-v1.0`），其中 `vendor/zephyr` 子模块 commit、`core-mobile/Cargo.lock` 与 `mihomo-mobile/go.sum` 锁定了全部依赖版本。
 - 除下方 ⚠️ 标出的项外，下列依赖的许可均与 GPL-3.0 兼容（MIT / Apache-2.0 / BSD / ISC / Zlib / BSL-1.0 / Unicode-3.0 / MPL-2.0 / LGPL-3.0 / GPL-3.0(-or-later) 等）。
 - **MPL-2.0**（`uniffi*` 等）：文件级 copyleft。分发二进制时须告知其源码获取方式并附 MPL-2.0 全文：源码见 crates.io 对应版本（https://crates.io/crates/<名称>/<版本>）及本仓库 tag；许可全文见 THIRD_PARTY_LICENSES.txt。本项目未修改任何 MPL-2.0 文件。
 - Go 标准库与运行时（go1.27.4）：BSD-3-Clause。
@@ -191,7 +191,7 @@
 | github.com/dlclark/regexp2 | v1.12.0 | MIT |
 | github.com/dunglas/httpsfv | v1.0.2 | BSD-3-Clause |
 | github.com/easytier/easytier/easytier-go | v0.0.0-20261111015056-2abb1676b475 | LGPL-3.0 |
-| github.com/enfein/mieru/v3 | v3.39.0 | GPL-3.0 |
+| github.com/enfein/mieru/v3 | v3.40.0 | GPL-3.0 |
 | github.com/ericlagergren/aegis | v0.0.0-20250325060835-cd0defd64358 | BSD-2-Clause |
 | github.com/ericlagergren/polyval | v0.0.0-20220411101811-e25bc10ba391 | BSD-2-Clause |
 | github.com/ericlagergren/siv | v0.0.0-20220507050439-0b757b3aa5f1 | BSD-3-Clause |
@@ -237,7 +237,7 @@
 | github.com/metacubex/jsonv2 | v0.0.0-20260721082349-16b4998c8f89 | BSD-3-Clause |
 | github.com/metacubex/kcp-go | v0.0.0-20260105040817-550693377604 | MIT |
 | github.com/metacubex/mhurl | v0.1.0 | BSD-3-Clause |
-| github.com/metacubex/mihomo | v1.19.34 | GPL-3.0 |
+| github.com/metacubex/mihomo | v1.19.35 | GPL-3.0 |
 | github.com/metacubex/mipstack | v0.0.0-20261019124225-9a80a07eaeb9 | MPL-2.0 |
 | github.com/metacubex/mlkem | v0.1.0 | BSD-3-Clause |
 | github.com/metacubex/nftables | v0.0.0-20260426003805-208c2c1ba2cb | Apache-2.0 |
@@ -249,9 +249,9 @@
 | github.com/metacubex/sing | v0.5.9 | GPL-3.0-or-later |
 | github.com/metacubex/sing-mux | v0.3.12 | GPL-3.0-or-later |
 | github.com/metacubex/sing-quic | v0.0.0-20260904234848-1c242664697a | GPL-3.0-or-later |
-| github.com/metacubex/sing-shadowsocks | v0.2.13 | GPL-3.0-or-later |
+| github.com/metacubex/sing-shadowsocks | v0.2.14 | GPL-3.0-or-later |
 | github.com/metacubex/sing-shadowsocks2 | v0.2.8 | GPL-3.0-or-later |
-| github.com/metacubex/sing-tun | v0.4.29 | GPL-3.0-or-later |
+| github.com/metacubex/sing-tun | v0.4.30 | GPL-3.0-or-later |
 | github.com/metacubex/sing-vmess | v0.2.5 | GPL-3.0-or-later |
 | github.com/metacubex/sing-wireguard | v0.0.0-20261002050126-e5fa1a607406 | GPL-3.0 |
 | github.com/metacubex/smux | v0.0.0-20260105030934-d0c8756d3141 | MIT |
@@ -261,7 +261,7 @@
 | github.com/metacubex/tfo-go | v0.0.0-20261026151606-08d83ec08c84 | MIT |
 | github.com/metacubex/tls | v0.1.9 | BSD-3-Clause |
 | github.com/metacubex/utls | v1.9.0-alpha.1 | BSD-3-Clause |
-| github.com/metacubex/wazero | v0.0.0-20260628025728-9ae6bdcf2a7d | Apache-2.0 |
+| github.com/metacubex/wazero | v0.0.0-20261211153333-8380624ed325 | Apache-2.0 |
 | github.com/metacubex/wireguard-go | v0.0.0-20250820062549-a6cecdd7f57f | MIT |
 | github.com/metacubex/yamux | v0.0.0-20250918083631-dd5f17c0be49 | MPL-2.0 AND BSD-3-Clause |
 | github.com/metacubex/zerotier-go | v0.0.0-20260813124750-13fa6f45da5f | MPL-2.0 |
