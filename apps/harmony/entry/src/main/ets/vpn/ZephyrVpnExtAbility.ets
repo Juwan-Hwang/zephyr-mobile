@@ -13,8 +13,10 @@
  * 内核胶水加载失败时走 ConfigProbeTunBridge（建 tun、生成配置后失败关闭）。Mock 引擎不加载内核。
  * 出站 socket：protectProcessNet 之外，NativeTunBridge 时再装 zm_set_socket_hook → VpnConnection.protect(fd)
  * （TunBridges.SOCKET_PROTECT；逐 socket 绑物理网络，失败 / 超时拒连）。
+ * 运行中（M1c）：LiveSampler 1 Hz 写流量 / 用量 / 内核日志，4 Hz 读 UI 的热重载请求（reloadWith → NativeTunBridge.reload）；
+ * zm_start 前 prepareGeodata（rawfile 快照 → seedKernelGeodata → geodata 超时）。文件格式见 LiveChannel.ets。
  * 待办（需真机 / 内核）：
- * 按需连接、受信任 Wi‑Fi、网络切换 closeAll、通知同步都还没接（Android 在 ZephyrVpnService 里）。
+ * 按需连接、受信任 Wi‑Fi、网络切换 closeAll、通知同步、场景故障探测都还没接（Android 在 ZephyrVpnService 里）。
  * 服务卡片：RUNNING 期间每 CARD_LIVE_REFRESH_MS 读快照推一次卡片（§17.c / #297），teardown 时停。
  */
 import { Want } from '@kit.AbilityKit';
