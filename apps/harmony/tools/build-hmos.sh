@@ -83,10 +83,11 @@ if [ "${NATIVE_LIBS:-1}" = 1 ] && [ -d "$APP/native/out" ]; then
   done
 fi
 
-# 3. ohpm install 的效果：唯一依赖是本地 file: 类型声明包（libcore_ohos.so）。
+# 3. ohpm install 的效果：依赖只有本地 file: 类型声明包（libcore_ohos.so、libmihomo_ohos.so）。
 #    用软链模拟，避免 ohpm 去访问网络；缺了它 MobileCore 会被推成 any，报假的 arkts-no-any-unknown。
 mkdir -p "$PROJ/entry/oh_modules"
 ln -sfn ../src/main/cpp/types/libcore_ohos "$PROJ/entry/oh_modules/libcore_ohos.so"
+ln -sfn ../src/main/cpp/types/libmihomo_ohos "$PROJ/entry/oh_modules/libmihomo_ohos.so"
 # devDependencies @ohos/hypium（ohosTest 用）：从 ohpm 官方仓库取 .har 一次，sha256 固定，解到 oh_modules。
 HYPIUM_VER=1.0.24
 HYPIUM_SHA256=5ca5aba225fcf93df62a4d75b746ddd36f7ee8e5b891098e6aab142d91b4b41e
