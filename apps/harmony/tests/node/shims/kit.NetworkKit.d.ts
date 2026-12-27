@@ -9,6 +9,19 @@ export namespace connection {
   interface NetCapabilities { linkUpBandwidthKbps?: number; linkDownBandwidthKbps?: number; networkCap?: Array<NetCap>; bearerTypes: Array<NetBearType> }
   function getDefaultNetSync(): NetHandle;
   function getNetCapabilitiesSync(netHandle: NetHandle): NetCapabilities;
+  function getAddressesByName(host: string): Promise<Array<NetAddress>>;
+}
+export namespace http {
+  enum RequestMethod { GET = 'GET', POST = 'POST' }
+  enum HttpDataType { STRING = 0, OBJECT = 1, ARRAY_BUFFER = 2 }
+  enum ResponseCode { OK = 200 }
+  interface HttpRequestOptions {
+    method?: RequestMethod; expectDataType?: HttpDataType; usingCache?: boolean; header?: Object;
+    readTimeout?: number; connectTimeout?: number; maxLimit?: number; maxRedirects?: number;
+  }
+  interface HttpResponse { result: string | Object | ArrayBuffer; resultType: HttpDataType; responseCode: ResponseCode | number; header: Object }
+  interface HttpRequest { request(url: string, options?: HttpRequestOptions): Promise<HttpResponse>; destroy(): void }
+  function createHttp(): HttpRequest;
 }
 export class VpnExtensionContext { filesDir: string; applicationInfo: common.ApplicationInfo }
 export class VpnExtensionAbility {
