@@ -35,6 +35,7 @@ import { ZTerm } from '../generated/ZTerms';
 import { ZTheme } from '../common/Theme';
 import { HapticKind, Haptics } from '../app/Haptics';
 import { UndoableDelete } from '../app/UndoableDelete';
+import { ActivateKind, ActivateOutcome, ActiveSubscription } from '../app/ActiveSubscription';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ReviewKind, SubscriptionGroups, SubscriptionsModel, SubscriptionWarning, UpdateReview } from '../app/SubscriptionsModel';
 import { copySettings, Settings } from '../engine/Model';
@@ -92,6 +93,8 @@ export struct SubscriptionsView {
   @Local armedDelete: string = '';
   @Local showAll: boolean = false;
   @Local error: string = '';
+  /** §22.a：一次只切一个。 */
+  @Local activating: boolean = false;
 
   private listScroller: ListScroller = new ListScroller();
   private errorTimer: number = -1;
@@ -457,6 +460,36 @@ export struct SubscriptionsView {
     }
   }
 
+  // ── §22.a 生效订阅 ────────────────────────────────────────────────────
+  private activeId(): string | undefined {
+    return ActiveSubscription.activeId(this.subs);
+  }
+
+  /** 点选某行设为生效订阅（移到第一位；隧道运行中引擎随后热加载）。「使用中」跟着引擎的列表走。 */
+  private activate(s: Subscription): void {
+    if (this.activating || s.id === this.activeId()) {
+      return;
+    }
+    this.activating = true;
+    Haptics.play(HapticKind.SELECTION);
+    ActiveSubscription.activate(AppServices.get().engine, this.subs, s).then((o: ActivateOutcome) => {
+      if (o.kind === ActivateKind.FAILED) {
+        this.showError(this.text(ActiveSubscription.errorText(o.code), s.name));
+      }
+    }).finally(() => {
+      this.activating = false;
+    });
+  }
+
+  @Builder
+  activeMark() {
+    Text($r('app.string.hm_subs_in_use'))
+      .fontSize(13)
+      .fontColor(this.theme.accentColor())
+      .maxLines(1)
+      .flexShrink(0)
+  }
+
   private visibleSubs(): Subscription[] {
     return this.subs.filter((s: Subscription) => this.pendingDeletes.indexOf(s.id) < 0);
   }
@@ -746,11 +779,17 @@ export struct SubscriptionsView {
   meteredRow(s: Subscription) {
     Row({ space: 24 }) {
       Column({ space: 4 }) {
-        Text(s.name)
-          .fontSize(17)
-          .fontColor($r('app.color.screen_t1'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        Row({ space: 8 }) {
+          Text(s.name)
+            .fontSize(17)
+            .fontColor($r('app.color.screen_t1'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .flexShrink(1)
+          if (s.id === this.activeId()) {
+            this.activeMark()
+          }
+        }
         Text(this.nodesLine(s))
           .fontSize(13)
           .fontColor(SubscriptionWarning.isWarning(s, this.now) ? $r('app.color.screen_amber') : $r('app.color.screen_t3'))
@@ -776,6 +815,10 @@ export struct SubscriptionsView {
     .width('100%')
     .padding(18)
     .backgroundColor($r('app.color.screen_s1'))
+    .accessibilityGroup(true)
+    .accessibilityRole(AccessibilityRoleType.RADIO)
+    .accessibilityChecked(s.id === this.activeId())
+    .onClick(() => this.activate(s))
   }
 
   @Builder
@@ -807,7 +850,7 @@ export struct SubscriptionsView {
           })
           .bindContextMenu(this.rowMenu(s), ResponseType.LongPress)
         }, (s: Subscription) => s.id + ':' + String(s.updatedAt) + ':' + String(s.nodeCount) + ':' + String(s.usedBytes) + ':' +
-          String(this.isUpdating(s)) + ':' + String(this.armedDelete === s.id) + ':' + String(this.now))
+          String(this.isUpdating(s)) + ':' + String(this.armedDelete === s.id) + ':' + String(this.now) + ':' + String(s.id === this.activeId()))
       }
       .width('100%')
       .enableScrollInteraction(false)
@@ -942,11 +985,17 @@ export struct SubscriptionsView {
           }
           Row({ space: 8 }) {
             Column({ space: 2 }) {
-              Text(s.name)
-                .fontSize(16)
-                .fontColor($r('app.color.screen_t1'))
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
+              Row({ space: 8 }) {
+                Text(s.name)
+                  .fontSize(16)
+                  .fontColor($r('app.color.screen_t1'))
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .flexShrink(1)
+                if (s.id === this.activeId()) {
+                  this.activeMark()
+                }
+              }
               Text(this.nodesLine(s))
                 .fontSize(13)
                 .fontColor($r('app.color.screen_t3'))
@@ -962,7 +1011,11 @@ export struct SubscriptionsView {
           }
           .width('100%')
           .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-        }, (s: Subscription) => s.id)
+          .accessibilityGroup(true)
+          .accessibilityRole(AccessibilityRoleType.RADIO)
+          .accessibilityChecked(s.id === this.activeId())
+          .onClick(() => this.activate(s))
+        }, (s: Subscription) => s.id + ':' + String(s.id === this.activeId()))
       }
       .borderRadius(24)
       .backgroundColor($r('app.color.screen_s2'))
