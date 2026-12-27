@@ -5,18 +5,20 @@
  *
  * 只经 CoreOhos.ets 动态 import libcore_ohos.so：.so 没打包时 load() 返回 undefined，扩展照旧走 Simulated / 失败分支。
  *
- * 待补（docs/M1-native-engine.md）：启动意图 v1 只带 mode / mtu / ipv6，DNS、TUN 栈、本地代理用 §16.c 默认值；
- * 需要把这些设置写进意图（或让扩展读 preferences）后才与设置页一致。
+ * 设置来源：启动意图（UI 连接时写入 mode / mtu / ipv6 / DNS / TUN 栈 / 本地代理，见 StartIntent）叠在 §16.c 默认值上
+ * （settingsOf）；旧意图没有这些字段时就是默认值。
+ * 本地代理开了鉴权时需要凭据（localProxyCredential，CSPRNG + 落盘，尚未实现）：此时不开本地代理并打警告，
+ * 不退回无鉴权监听。
  */
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { defaultSettings, Settings, TunStack } from '../engine/Model';
 import { Diagnostics } from '../engine/Diagnostics';
 import { CoreCall, CoreErrors } from '../engine/CoreErrors';
 import { CoreBindings, coreDirOf } from '../engine/native/CoreBindings';
-import { StartIntent } from './StartIntent';
+import { IntentLocalProxy, StartIntent } from './StartIntent';
 import { RuntimeConfigProvider, TunBridges } from './TunBridge';
 import type {
-  MobileCore, ProxyMode as CoreProxyMode, RuntimeOptions, TunStackKind
+  LocalProxy, MobileCore, ProxyMode as CoreProxyMode, RuntimeOptions, TunStackKind
 } from 'libcore_ohos.so';
 
 const DOMAIN: number = 0x5A50;
@@ -46,6 +48,56 @@ export class CoreRuntimeConfig {
     return 'gvisor';
   }
 
+  static stackOf(s: string | undefined, fallback: TunStack): TunStack {
+    if (s === 'system') {
+      return TunStack.SYSTEM;
+    }
+    if (s === 'gvisor') {
+      return TunStack.GVISOR;
+    }
+    if (s === 'mixed') {
+      return TunStack.MIXED;
+    }
+    return fallback;
+  }
+
+  /** 纯函数：启动意图里的设置叠在 §16.c 默认值上（缺省字段保持默认）。 */
+  static settingsOf(intent: StartIntent): Settings {
+    const s = defaultSettings();
+    s.tun.mtu = intent.mtu;
+    s.tun.ipv6 = intent.ipv6;
+    s.tun.stack = CoreRuntimeConfig.stackOf(intent.tunStack, s.tun.stack);
+    s.dns.ipv6 = intent.ipv6;
+    if (intent.dns !== undefined) {
+      s.dns.fakeIp = intent.dns.fakeIp;
+      s.dns.nameservers = intent.dns.nameservers.slice();
+      s.dns.fallback = intent.dns.fallback.slice();
+    }
+    const lp: IntentLocalProxy | undefined = intent.localProxy;
+    s.localProxyEnabled = lp !== undefined;
+    if (lp !== undefined) {
+      s.localProxyPort = lp.port;
+      s.localProxyAuth = lp.auth;
+    }
+    return s;
+  }
+
+  /** 本地代理：关 → undefined；要鉴权但没有凭据 → undefined（调用方打警告，不退回无鉴权）。 */
+  static localProxy(settings: Settings, credential: string | undefined): LocalProxy | undefined {
+    if (!settings.localProxyEnabled) {
+      return undefined;
+    }
+    if (settings.localProxyAuth) {
+      if (credential === undefined || credential.length === 0) {
+        return undefined;
+      }
+      const a: LocalProxy = { port: settings.localProxyPort, auth: credential };
+      return a;
+    }
+    const l: LocalProxy = { port: settings.localProxyPort };
+    return l;
+  }
+
   /** 纯函数（node 侧对拍）：意图 + 设置 + tun fd → RuntimeOptions。fd < 0 → 不带 fileDescriptor（仅本地代理，调试用）。 */
   static options(intent: StartIntent, settings: Settings, tunFd: number, controllerSocket: string): RuntimeOptions {
     const o: RuntimeOptions = {
@@ -68,7 +120,8 @@ export class CoreRuntimeConfig {
       // 鸿蒙不给扩展进程识别连接所属应用的能力。
       findProcess: false,
       logLevel: CoreRuntimeConfig.LOG_LEVEL,
-      localProxy: undefined
+      // 凭据（localProxyCredential）尚未实现：要鉴权时这里是 undefined，见 localProxy()。
+      localProxy: CoreRuntimeConfig.localProxy(settings, undefined)
     };
     return o;
   }
@@ -111,7 +164,11 @@ export class CoreRuntimeConfig {
       } catch (e) {
         throw CoreErrors.from(e as Object, CoreCall.OTHER);
       }
-      const opts = CoreRuntimeConfig.options(intent, defaultSettings(), tunFd, controllerUnix);
+      const settings = CoreRuntimeConfig.settingsOf(intent);
+      if (settings.localProxyEnabled && settings.localProxyAuth) {
+        hilog.warn(DOMAIN, TAG, 'local proxy with auth needs a credential (not implemented); local proxy off');
+      }
+      const opts = CoreRuntimeConfig.options(intent, settings, tunFd, controllerUnix);
       try {
         const yaml = await core.runtimeConfig(subId, opts);
         hilog.info(DOMAIN, TAG, 'runtime config built: %{public}d bytes, tun fd %{public}d', yaml.length, tunFd);
