@@ -813,6 +813,7 @@ export class NativeEngine implements ZephyrEngine {
 
   async disconnect(): Promise<void> {
     this.mihomo = undefined;
+    this.pending.take(false);
     this.history.clear();
     if (this.groups.value.length > 0) {
       this.groupsKey = '';
@@ -828,6 +829,8 @@ export class NativeEngine implements ZephyrEngine {
 
   reportConnectFailure(error: ZephyrError): void {
     this.mihomo = undefined;
+    // 排队的重载属于没起来的那次连接；下次连接的配置本来就带上改动。
+    this.pending.take(false);
     const c: ConnectionState = {
       status: ConnectionStatus.FAILED,
       mode: this.connection.value.mode,
@@ -1833,6 +1836,10 @@ export class NativeEngine implements ZephyrEngine {
       return;
     }
     try {
+      if (s.localProxyEnabled && s.localProxyAuth && this.connected()) {
+        // 扩展只读凭据：刚打开“需要密码”时先在本进程生成，否则扩展读不到就不开本地代理。
+        await this.localProxyCredential();
+      }
       await this.reloadIfRunning();
     } catch (e) {
       this.settingsState.value = old;
