@@ -177,12 +177,14 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
       this.installSocketProtect(mihomo, conn);
     }
 
-    const err = await this.bridge.start(fd);
+    // 持本次启动的 bridge：teardown 会把 this.bridge 换成 Simulated，补停必须停原来这个（HeyDeer #357）。
+    const startedBridge = this.bridge;
+    const err = await startedBridge.start(fd);
     try {
       this.check(intent.generation);
     } catch (e) {
-      // 启动途中被销毁 / 被新意图取代：teardown 可能早于 zm_start 返回，这里补停，免得内核留在后台跑（HeyDeer #357）。
-      this.bridge.stop();
+      // 启动途中被销毁 / 被新意图取代：teardown 可能早于 zm_start 返回，这里补停，免得内核留在后台跑。
+      startedBridge.stop();
       throw e as Error;
     }
     if (err !== undefined) {
@@ -237,8 +239,12 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
       const o: ReloadOutcome = { skipped: false, error: new ZephyrError(ErrorCode.NOT_RUNNING, 'tunnel not running') };
       return o;
     }
+    // 核心在打开时读入订阅 / 场景 / 例外：UI 在连接中改过之后，启动时打开的那份已过期，每次重载请求重新打开一份（HeyDeer #357）。
+    const fresh = await CoreRuntimeConfig.load(this.context.filesDir);
+    const live = fresh !== undefined ? fresh : core;
+    this.core = live;
     const cred = await CoreRuntimeConfig.credentialFor(intent);
-    const r = await bridge.reload(CoreRuntimeConfig.provider(core, intent, cred), onlyIfChanged);
+    const r = await bridge.reload(CoreRuntimeConfig.provider(live, intent, cred), onlyIfChanged);
     if (r.error === undefined) {
       const o: ReloadOutcome = { skipped: r.skipped };
       return o;
