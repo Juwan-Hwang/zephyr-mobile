@@ -1,7 +1,7 @@
 {
   "apiType": "stageMode",
   "buildOption": {
-    // 原生库是预编译的（core-ohos：libcore_ohos.so；mihomo-mobile：libzmihomo.so），放 entry/libs/<abi>/，
+    // 原生库是预编译的（core-ohos：libcore_ohos.so；mihomo-ohos：libmihomo_ohos.so；mihomo-mobile：libzmihomo.so），放 entry/libs/<abi>/，
     // 本模块不编 C/C++，所以没有 externalNativeOptions。
     "nativeLib": {
       "filter": {
