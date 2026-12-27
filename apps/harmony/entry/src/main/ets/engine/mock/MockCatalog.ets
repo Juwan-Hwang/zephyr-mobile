@@ -1,4 +1,4 @@
-import { NodeSummary } from '../Model';
+import { NodeId, NodeSummary } from '../Model';
 
 function gcd(a: number, b: number): number {
   let x = a;
@@ -130,20 +130,21 @@ export class MockCatalog {
     return MockCatalog.cachedLatency(r, j) ?? (MockCatalog.REGIONS[r].baseLatency + h % 37);
   }
 
-  static idOf(r: number, j: number): number {
-    return r * MockCatalog.ID_STRIDE + j;
+  /** Mock id 都远小于 2^53，NodeId（bigint）与 number 互转无损。 */
+  static idOf(r: number, j: number): NodeId {
+    return BigInt(r * MockCatalog.ID_STRIDE + j);
   }
 
-  static regionOf(id: number): number {
-    return Math.floor(id / MockCatalog.ID_STRIDE);
+  static regionOf(id: NodeId): number {
+    return Math.floor(Number(id) / MockCatalog.ID_STRIDE);
   }
 
-  static indexOf(id: number): number {
-    return id % MockCatalog.ID_STRIDE;
+  static indexOf(id: NodeId): number {
+    return Number(id) % MockCatalog.ID_STRIDE;
   }
 
-  static isValid(id: number): boolean {
-    if (id < 0 || !Number.isInteger(id)) {
+  static isValid(id: NodeId): boolean {
+    if (id < BigInt(0)) {
       return false;
     }
     const r = MockCatalog.regionOf(id);

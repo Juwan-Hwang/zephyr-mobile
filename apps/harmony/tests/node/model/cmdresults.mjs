@@ -9,7 +9,7 @@ const gs=CommandResults.groups(rows);
 ok(gs.map(g=>g.group).join()===[CommandGroup.COMMAND,CommandGroup.SCENE,CommandGroup.SETTINGS,CommandGroup.RULE_TEST].join(),'order');
 ok(rows[3].target.verb===CommandVerb.APPLY&&rows[0].target.verb===CommandVerb.TEST&&rows[1].target.verb===CommandVerb.OPEN,'verbs');
 // 5 行上限 + 展开 + key 唯一
-const many=CommandResults.rows(Array.from({length:8},(_,i)=>E('n',CommandTarget.nodes('JP',i))).concat([E('n',CommandTarget.nodes('JP',1))]));
+const many=CommandResults.rows(Array.from({length:8},(_,i)=>E('n',CommandTarget.nodes('JP',BigInt(i)))).concat([E('n',CommandTarget.nodes('JP',1n))]));
 ok(new Set(many.map(r=>r.key)).size===9,'unique keys');
 const g=CommandResults.groups(many)[0];
 ok(CommandResults.shown(g,[]).length===GROUP_LIMIT&&CommandResults.shown(g,[CommandGroup.NODE]).length===9,'limit');

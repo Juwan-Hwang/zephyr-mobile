@@ -31,7 +31,7 @@ export default function mockEngineTest(): void {
         expect(r.total).assertEqual(fq.total);
         const ids: number[] = fq.firstRows.filter((x: FxRow) => x.header === undefined).map((x: FxRow) => x.id ?? -1);
         const page: NodePage = await e.nodeRows(r.token, 0, ids.length);
-        expect(JSON.stringify(page.rows.map((x: NodeSummary) => x.id))).assertEqual(JSON.stringify(ids));
+        expect(JSON.stringify(page.rows.map((x: NodeSummary) => Number(x.id)))).assertEqual(JSON.stringify(ids));
       }
     });
 
@@ -78,7 +78,7 @@ export default function mockEngineTest(): void {
       expect(first.length > 0).assertTrue();
       expect(first[0].latencyMs).assertEqual(MockCatalog.testedLatency(0, 0));
 
-      const ch: ExitChange = await e.previewSceneChange('ai', 9000000005);
+      const ch: ExitChange = await e.previewSceneChange('ai', BigInt(9000000005));
       expect(JSON.stringify([ch.toRegion, ch.toIp, ch.affectedApps, ch.unchangedApps]))
         .assertEqual(JSON.stringify(['JP', '203.0.113.61', ['GPT', 'Gemini'], ['Claude']]));
 

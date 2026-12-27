@@ -168,7 +168,7 @@ export struct CommandSheet {
       this.nodeQuery = q;
       engine.nodeRows(r.token, 0, 6).then((page) => {
         if (mine === this.seq) {
-          this.nodes = page.rows.filter((n: NodeSummary) => n.id >= 0).slice(0, 5);
+          this.nodes = page.rows.filter((n: NodeSummary) => n.id >= BigInt(0)).slice(0, 5);
         }
       }).catch(() => {});
     }).catch(() => {});

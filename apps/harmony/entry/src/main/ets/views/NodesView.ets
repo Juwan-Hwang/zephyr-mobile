@@ -20,7 +20,7 @@ import {
   NamePart, NamePartKind, NodeJudgement, NodeListModel, NodeListState, NodeNameParts, NodeRowItem, NodeRowKind, NodeRowSource, RegionChip,
   SETTLE_DELAY_MS
 } from '../app/NodeListModel';
-import { NodeDetail, NodeSummary, RegionSection } from '../engine/Model';
+import { NodeDetail, NodeId, NodeSummary, RegionSection } from '../engine/Model';
 import { Format } from '../common/Format';
 import { Labels } from '../common/Labels';
 import { ZHero } from '../common/ZTypeMods';
@@ -38,8 +38,8 @@ export const NODES_PINNED_ID: string = 'zephyr.nodes.pinned';
 export const NODES_RAIL_ID: string = 'zephyr.nodes.rail';
 export const NODES_DETAIL_TEST_ID: string = 'zephyr.nodes.detail.test';
 
-export function nodeRowId(id: number): string {
-  return 'zephyr.nodes.row.' + id;
+export function nodeRowId(id: NodeId): string {
+  return 'zephyr.nodes.row.' + id.toString();
 }
 
 @ComponentV2

@@ -1,6 +1,6 @@
 import {
   CommandKind, CommandSuggestion, ConnectionInfo, ConnectionState, ConnectionStatus, ConnectionTrace, GroupType, LogLevel,
-  LogLine, NodeSummary, PolicyGroup, ProxyMode, Scene, SceneKind, SceneSource, Subscription, SubscriptionDiff
+  LogLine, NodeId, NodeSummary, PolicyGroup, ProxyMode, Scene, SceneKind, SceneSource, Subscription, SubscriptionDiff
 } from '../Model';
 import { MockCatalog } from './MockCatalog';
 import { MockRules } from './MockRules';
@@ -110,7 +110,7 @@ const POOL_BASE: number = 9000000000;
 function poolNode(seq: number, region: string, city: string, name: string, ip: string, latency: number,
   protocol?: string, tag?: string): PoolNode {
   const s: NodeSummary = {
-    id: POOL_BASE + seq,
+    id: BigInt(POOL_BASE + seq),
     name: name,
     region: region,
     city: city,
@@ -148,21 +148,21 @@ export class MockScenes {
   static readonly TW_FIXED: NodeSummary = MockScenes.POOL[10].summary;
   static readonly US_FIXED: NodeSummary = MockScenes.POOL[12].summary;
 
-  private static find(id: number): PoolNode | undefined {
+  private static find(id: NodeId): PoolNode | undefined {
     return MockScenes.POOL.find((p: PoolNode) => p.summary.id === id);
   }
 
-  static byId(id: number): NodeSummary | undefined {
+  static byId(id: NodeId): NodeSummary | undefined {
     const p = MockScenes.find(id);
     return p !== undefined ? p.summary : undefined;
   }
 
-  static exitIp(id: number): string | undefined {
+  static exitIp(id: NodeId): string | undefined {
     const p = MockScenes.find(id);
     return p !== undefined ? p.ip : undefined;
   }
 
-  static latency(id: number): number | undefined {
+  static latency(id: NodeId): number | undefined {
     const p = MockScenes.find(id);
     return p !== undefined ? p.latency : undefined;
   }
@@ -308,7 +308,7 @@ export class MockConnections {
     }
     const c = MockConnections.BASE[i];
     if (host === 'claude.ai') {
-      const node: NodeSummary = { id: -101, name: 'US-Fixed-01', region: 'US', protocol: 'VLESS', latencyMs: 162 };
+      const node: NodeSummary = { id: BigInt(-101), name: 'US-Fixed-01', region: 'US', protocol: 'VLESS', latencyMs: 162 };
       const t: ConnectionTrace = {
         host: host, lastSeenAt: now - 3000, connections: 17, totalBytes: 2100000,
         rule: 'DOMAIN-SUFFIX,claude.ai', ruleSource: 'Nebula Cloud', scene: 'ai', sceneSource: 'Zephyr 优选',
@@ -319,7 +319,7 @@ export class MockConnections {
     let node: NodeSummary | undefined = undefined;
     if (c.scene !== undefined) {
       const region = c.node.startsWith('TW') ? 'TW' : (c.node.includes('香港') ? 'HK' : 'SG');
-      const n: NodeSummary = { id: -102 - i, name: c.node, region: region, protocol: 'VLESS' };
+      const n: NodeSummary = { id: BigInt(-102 - i), name: c.node, region: region, protocol: 'VLESS' };
       node = n;
     }
     const t: ConnectionTrace = {
