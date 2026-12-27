@@ -1,4 +1,6 @@
+import com.android.build.api.artifact.SingleArtifact
 import java.io.ByteArrayOutputStream
+import java.util.zip.ZipFile
 import javax.inject.Inject
 import org.gradle.process.ExecOperations
 
@@ -149,6 +151,104 @@ val bundleLicenses = tasks.register<BundleLicenses>("bundleLicenseAssets") {
     outputDir.set(layout.buildDirectory.dir("generated/licenseAssets"))
 }
 
+// ── R8 release check (docs/release.md, Issue #208) ────────────────────────────────────────────────
+// CI already builds the minified release APK/AAB; this reads the dex of that APK and fails the build when a class
+// the framework or a library creates by reflection lost its name or the constructor it is created with:
+//   · Glance ActionCallback (actionRunCallback<T>(), no-arg; Glance 1.2.0 + R8 strips it, widget buttons go dead)
+//   · WorkManager workers ((Context, WorkerParameters))
+//   · manifest components (VpnService, TileService, receivers: no-arg)
+//   · JNA / UniFFI entry points (com.sun.jna.Native, Mihomo's Library interface, MobileCore)
+// The class list comes from the sources (top-level classes by their declared supertype), so a new ActionCallback or
+// Worker is checked without editing this file. Runs as part of assembleRelease.
+abstract class VerifyR8Keeps : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val apkDir: DirectoryProperty
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val sources: ConfigurableFileCollection
+    @get:Input abstract val alwaysKept: ListProperty<String>
+
+    private val noArg = "<init>()V"
+    private val workerCtor = "<init>(Landroid/content/Context;Landroidx/work/WorkerParameters;)V"
+
+    @TaskAction fun verify() {
+        val wanted = linkedMapOf<String, String?>() // class (binary name) → constructor signature, null = class only
+        alwaysKept.get().forEach { wanted[it] = null }
+        val decl = Regex("""(?m)^(?:public |internal |open |abstract |final )*class\s+(\w+)\s*(\([^)]*\))?\s*:\s*([^{\n]+)""")
+        sources.asFileTree.matching { include("**/*.kt") }.forEach { f ->
+            val text = f.readText()
+            val pkg = Regex("""(?m)^package\s+([\w.]+)""").find(text)?.groupValues?.get(1) ?: return@forEach
+            decl.findAll(text).forEach { m ->
+                val supers = m.groupValues[3]
+                val ctor = when {
+                    Regex("""\bActionCallback\b""").containsMatchIn(supers) -> noArg
+                    Regex("""\b(Coroutine|Listenable)?Worker\(""").containsMatchIn(supers) -> workerCtor
+                    Regex("""\b(VpnService|TileService|BroadcastReceiver|GlanceAppWidgetReceiver)\(\)""").containsMatchIn(supers) -> noArg
+                    else -> return@forEach
+                }
+                wanted["$pkg.${m.groupValues[1]}"] = ctor
+            }
+        }
+        val apk = apkDir.get().asFile.walkTopDown().firstOrNull { it.isFile && it.name.endsWith(".apk") }
+            ?: throw GradleException("verifyR8Keeps: no APK in ${apkDir.get().asFile}")
+        val methods = mutableMapOf<String, MutableSet<String>>() // class → direct methods "name(params)ret"
+        ZipFile(apk).use { zip ->
+            zip.entries().asSequence().filter { Regex("""classes\d*\.dex""").matches(it.name) }.forEach { e ->
+                Dex(zip.getInputStream(e).readBytes()).directMethods(methods)
+            }
+        }
+        val problems = wanted.mapNotNull { (cls, ctor) ->
+            val found = methods[cls]
+            when {
+                found == null -> "$cls: class missing or renamed"
+                ctor != null && ctor !in found -> "$cls: constructor ${ctor.removePrefix("<init>")} removed"
+                else -> null
+            }
+        }
+        if (problems.isNotEmpty()) throw GradleException(
+            "R8 removed what reflection needs in ${apk.name} (add -keep rules to app/proguard-rules.pro):\n  " + problems.joinToString("\n  "))
+        logger.lifecycle("verifyR8Keeps: ${wanted.size} classes intact in ${apk.name}")
+    }
+
+    /** Minimal dex reader: class_defs → class_data direct methods, as "name(params)return" descriptors. */
+    private class Dex(val b: ByteArray) {
+        private fun u16(o: Int) = (b[o].toInt() and 0xff) or ((b[o + 1].toInt() and 0xff) shl 8)
+        private fun u32(o: Int) = u16(o) or (u16(o + 2) shl 16)
+        private var pos = 0
+        private fun uleb(): Int {
+            var r = 0; var shift = 0
+            while (true) { val x = b[pos++].toInt() and 0xff; r = r or ((x and 0x7f) shl shift); if (x and 0x80 == 0) return r; shift += 7 }
+        }
+        private fun string(i: Int): String {
+            pos = u32(u32(0x3C) + i * 4); uleb()
+            val start = pos; while (b[pos] != 0.toByte()) pos++
+            return String(b, start, pos - start, Charsets.UTF_8)
+        }
+        private fun type(i: Int) = string(u32(u32(0x44) + i * 4))
+        private fun method(i: Int): String {
+            val m = u32(0x5C) + i * 8
+            val proto = u32(0x4C) + u16(m + 2) * 12
+            val paramsOff = u32(proto + 8)
+            val params = if (paramsOff == 0) "" else (0 until u32(paramsOff)).joinToString("") { type(u16(paramsOff + 4 + it * 2)) }
+            return string(u32(m + 4)) + "(" + params + ")" + type(u32(proto + 4))
+        }
+        fun directMethods(into: MutableMap<String, MutableSet<String>>) {
+            val defs = u32(0x64)
+            for (c in 0 until u32(0x60)) {
+                val def = defs + c * 32
+                val desc = type(u32(def))
+                val name = desc.removePrefix("L").removeSuffix(";").replace('/', '.')
+                val set = into.getOrPut(name) { mutableSetOf() }
+                val data = u32(def + 24)
+                if (data == 0) continue
+                pos = data
+                val sf = uleb(); val inf = uleb(); val dm = uleb(); uleb()
+                repeat((sf + inf) * 2) { uleb() }
+                var idx = 0
+                val ids = (0 until dm).map { idx += uleb(); uleb(); uleb(); idx }
+                ids.forEach { set += method(it) }
+            }
+        }
+    }
+}
+
 // ── Bundled kernel geodata (contract §20.d, docs/geodata.md) ──────────────────────────────────────
 // tools/fetch-geodata.sh pulls the pinned snapshot (geoip.metadb + GeoSite.dat, sha256 from tools/geodata.lock) into
 // the repo-root build/geodata cache (skips files whose hash already matches), then the files are copied to the APK's
@@ -211,5 +311,15 @@ androidComponents {
             dependsOn("merge${cap}NativeLibs")
         }
         tasks.matching { it.name == "package$cap" }.configureEach { dependsOn(check) }
+        if (variant.buildType == "release") {
+            val r8 = tasks.register<VerifyR8Keeps>("verifyR8Keeps$cap") {
+                group = "verification"
+                description = "Checks R8 kept the reflection-created classes and constructors in the $cap APK"
+                apkDir.set(variant.artifacts.get(SingleArtifact.APK))
+                sources.from(layout.projectDirectory.dir("src/main/kotlin"))
+                alwaysKept.set(listOf("com.sun.jna.Native", "com.zephyr.engine.core.Mihomo\$Lib", "com.zephyr.core.mobile.MobileCore"))
+            }
+            tasks.matching { it.name == "assemble$cap" }.configureEach { dependsOn(r8) }
+        }
     }
 }
