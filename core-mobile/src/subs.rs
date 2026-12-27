@@ -88,7 +88,13 @@ pub fn redact_url(url: &str) -> String {
 /// 正文规整，全部复用桌面端：short-id 加引号 → 非 YAML 时尝试 base64 解码 → 去掉控制面字段。
 /// 返回可安全落盘、之后可交给 mihomo 合并的 YAML。
 pub fn normalize_body(body: &str) -> Result<String, MobileError> {
-    use zephyr_core::config::subscription::{quote_short_id_values, try_decode_base64_content};
+    use zephyr_core::config::subscription::{parse_json_clash_config, quote_short_id_values, try_decode_base64_content};
+    // JSON 格式的 Clash 订阅（BPB Panel 等 `JSON.stringify(config)`，桌面 ee823f6c / 5f90f3f1）：先按 JSON 读，
+    // 去掉控制面键后转成 YAML 入库（之后节点解析、运行配置都只看 YAML）
+    if let Some(mut v) = parse_json_clash_config(body) {
+        zephyr_core::config::sanitizer::remove_control_plane_keys(&mut v);
+        return serde_yaml::to_string(&v).map_err(|e| MobileError::SubscriptionInvalid(e.to_string()));
+    }
     let has_proxies = |t: &str| serde_yaml::from_str::<serde_yaml::Value>(t).ok().is_some_and(|v| v.get("proxies").is_some_and(|p| p.is_sequence()));
     let mut text = quote_short_id_values(body);
     if !has_proxies(&text) {
@@ -383,6 +389,26 @@ mod tests {
         let n = normalize_body(&evil).unwrap();
         assert!(!n.contains("external-controller-tls") && !n.contains("external-ui"), "控制面字段被清掉：{n}");
         assert!(n.contains("a.example"));
+    }
+
+    #[test]
+    fn body_json_clash_subscription() {
+        // BPB Worker Panel 形态：JSON.stringify(config)，带控制面键、数字 short-id、重复键（JSON 取后者）
+        let json = r#"{"external-controller-unix":"/tmp/evil.sock","external-ui":"ui","dns":{"enable":true,"nameserver":["1.1.1.1"]},
+"proxies":[{"name":"BPB 01","type":"vless","server":"a.example","port":443,"uuid":"00000000-0000-0000-0000-000000000000",
+"reality-opts":{"public-key":"k","short-id":1e5}},{"name":"BPB 02","type":"trojan","server":"b.example","port":443,"password":"p","password":"q"}],
+"proxy-groups":[{"name":"✅ Selector","type":"select","proxies":["BPB 01","BPB 02"]}],"rules":["MATCH,✅ Selector"]}"#;
+        let body = format!("\u{feff}  {json}\n");
+        let n = normalize_body(&body).unwrap();
+        let v: serde_yaml::Value = serde_yaml::from_str(&n).unwrap();
+        assert_eq!(v["proxies"].as_sequence().unwrap().len(), 2);
+        assert_eq!(v["proxies"][0]["reality-opts"]["short-id"].as_str(), Some("1e5"), "short-id 保持原文：{n}");
+        assert_eq!(v["proxies"][1]["password"].as_str(), Some("q"));
+        assert!(v.get("external-controller-unix").is_none() && v.get("external-ui").is_none(), "控制面字段被清掉：{n}");
+        assert_eq!(v["rules"][0].as_str(), Some("MATCH,✅ Selector"));
+        assert_eq!(crate::subscription::parse_proxies_yaml(&n, 0).unwrap().0.len(), 2);
+        // 不是 Clash 的 JSON（控制器的 /proxies 回包）不当订阅
+        assert!(normalize_body(r#"{"proxies":{"DIRECT":{}}}"#).is_err());
     }
 
     #[test]

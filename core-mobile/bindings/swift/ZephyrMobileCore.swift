@@ -4875,6 +4875,11 @@ public struct RuntimeOptions: Equatable, Hashable {
      * 本地代理（设置 → 本地代理端口）：只监听 127.0.0.1 的 mixed 端口；None = 关（默认）。
      */
     public var localProxy: LocalProxy?
+    /**
+     * mihomo 内核目录（`zm_start` 的 home_dir）。可选：给了且里面有非空 `GeoSite.dat` 时，DNS 分流防泄漏（§25）
+     * 用 `geosite:cn` / `geosite:private`；None 或没有该文件 → 用后缀策略（订阅本身已用 geosite 时除外）。
+     */
+    public var kernelHome: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -4890,7 +4895,11 @@ public struct RuntimeOptions: Equatable, Hashable {
          */logLevel: String, 
         /**
          * 本地代理（设置 → 本地代理端口）：只监听 127.0.0.1 的 mixed 端口；None = 关（默认）。
-         */localProxy: LocalProxy? = nil) {
+         */localProxy: LocalProxy? = nil, 
+        /**
+         * mihomo 内核目录（`zm_start` 的 home_dir）。可选：给了且里面有非空 `GeoSite.dat` 时，DNS 分流防泄漏（§25）
+         * 用 `geosite:cn` / `geosite:private`；None 或没有该文件 → 用后缀策略（订阅本身已用 geosite 时除外）。
+         */kernelHome: String? = nil) {
         self.dns = dns
         self.tun = tun
         self.mode = mode
@@ -4898,6 +4907,7 @@ public struct RuntimeOptions: Equatable, Hashable {
         self.findProcess = findProcess
         self.logLevel = logLevel
         self.localProxy = localProxy
+        self.kernelHome = kernelHome
     }
 
     
@@ -4922,7 +4932,8 @@ public struct FfiConverterTypeRuntimeOptions: FfiConverterRustBuffer {
                 controllerSocket: FfiConverterString.read(from: &buf), 
                 findProcess: FfiConverterBool.read(from: &buf), 
                 logLevel: FfiConverterString.read(from: &buf), 
-                localProxy: FfiConverterOptionTypeLocalProxy.read(from: &buf)
+                localProxy: FfiConverterOptionTypeLocalProxy.read(from: &buf), 
+                kernelHome: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -4934,6 +4945,7 @@ public struct FfiConverterTypeRuntimeOptions: FfiConverterRustBuffer {
         FfiConverterBool.write(value.findProcess, into: &buf)
         FfiConverterString.write(value.logLevel, into: &buf)
         FfiConverterOptionTypeLocalProxy.write(value.localProxy, into: &buf)
+        FfiConverterOptionString.write(value.kernelHome, into: &buf)
     }
 }
 

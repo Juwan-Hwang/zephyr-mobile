@@ -620,6 +620,7 @@ pub(crate) mod tests {
             find_process: false,
             log_level: "warning".into(),
             local_proxy: None,
+            kernel_home: None,
         }
     }
 
@@ -858,6 +859,11 @@ pub(crate) mod tests {
         core.set_scene_exception("ai".into(), "claude".into(), Some(rows[0].id)).unwrap();
         core.apply_scene_change("other".into(), rows[1].id, 1000).unwrap();
         core.override_host("example.org".into(), TraceTarget::Scene, Some("ai".into()), true).unwrap();
-        std::fs::write(p, core.runtime_config(sub, opts()).unwrap()).unwrap();
+        // 带境外 fallback：§25 分流防泄漏生效（respect-rules + nameserver-policy #DIRECT），交给真 mihomo 校验能加载
+        let mut o = opts();
+        o.dns.fallback = vec!["https://dns.google/dns-query".into()];
+        let cfg = core.runtime_config(sub, o).unwrap();
+        assert!(cfg.contains("respect-rules: true") && cfg.contains("+.cn"), "{cfg}");
+        std::fs::write(p, cfg).unwrap();
     }
 }
