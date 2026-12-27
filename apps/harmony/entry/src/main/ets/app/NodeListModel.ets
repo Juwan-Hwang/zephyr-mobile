@@ -391,12 +391,20 @@ export class NodeListModel {
       this.testing.add(id);
     }
     this.notifyIds(todo);
-    this.engine.testLatency(todo).catch(() => {
-      for (const id of todo) {
-        this.testing.delete(id);
-      }
-      this.notifyIds(todo);
-    });
+    // 完成（含无结果的节点：UDP 协议握手无目标、运行中成员等）或失败都清“测速中”，否则这些节点之后再也测不了（HeyDeer #357）。
+    this.engine.testLatency(todo).then(() => this.clearTesting(todo)).catch(() => this.clearTesting(todo));
+  }
+
+  private clearTesting(ids: NodeId[]): void {
+    const left: NodeId[] = ids.filter((id: NodeId) => this.testing.has(id));
+    if (left.length === 0) {
+      return;
+    }
+    for (const id of left) {
+      this.testing.delete(id);
+    }
+    this.notifyIds(left);
+    this.publish();
   }
 
   private onLatency(batch: LatencyUpdate[]): void {
@@ -551,11 +559,7 @@ export class NodeListModel {
     this.testing.add(id);
     this.notifyIds([id]);
     this.publish();
-    this.engine.testLatency([id]).catch(() => {
-      this.testing.delete(id);
-      this.notifyIds([id]);
-      this.publish();
-    });
+    this.engine.testLatency([id]).then(() => this.clearTesting([id])).catch(() => this.clearTesting([id]));
   }
 
   /** 测试辅助：行号 → 序号映射正确性。 */
