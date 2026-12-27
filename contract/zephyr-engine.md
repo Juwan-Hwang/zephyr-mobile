@@ -220,6 +220,7 @@ v0.1 追加：`stale_token`（查询句柄已淘汰，UI 重新 queryNodes 即�
 - v0.7（2026-11-22）追加 §19：场景漏斗 `sceneFunnel`（首页场景卡迷你漏斗按场景取数，回应 #1 J-1），三端（含鸿蒙）列。只追加，不改名。
 - v0.8（2026-11-25）追加 §20：内核地理数据——`zm_start` 前置检查（有界下载、`geodata missing:` 错误、`zm_set_geodata_timeout`）、`runtimeConfig` 的 `geox-url` 镜像默认值、`seedKernelGeodata`、安装包分发快照。只追加，不改名。
 - v0.11（2026-11-27）追加 §23：默认 DNS fallback 改为空（旧默认按空处理）；Android 上进程识别一律关；`runtimeConfigNotes`（订阅保留的解析 / 嗅探键，排障日志用）。只追加，不改名。
+- v0.12（2026-12-28）追加 §24：解锁检测（AI / 流媒体），复用桌面 zephyr-unlock；core-mobile 可选 feature `unlock`、`UnlockRunner`、mihomo-mobile `zm_probe_listener_open/close`。只追加，不改名。
 - v0.10（2026-11-26）追加 §22：`setActiveSubscription`（订阅列表点选设为生效订阅）；U27 修订——折叠的「错误详情」可显示经 `redactDiagnostic` 脱敏的原文。只追加，不改名。
 - v0.5（2026-11-21）追加 §17：鸿蒙（HarmonyOS，角色 D，#241）列——§11 平台层、§16.a②④⑤、§16.f、§16.i④ 的鸿蒙行为，鸿蒙平台差异（无控制中心磁贴、无实况窗、无换图标），导航结构与内部深链的决定。只追加，不改名。
 
@@ -1043,4 +1044,72 @@ runtimeConfigNotes(subscriptionId: String) throws -> [String]
 ```
 返回该订阅里被运行配置**原样保留**、会影响解析或直连目的地的键名：`dns.default-nameserver`、`dns.direct-nameserver`、`dns.direct-nameserver-follow-policy`、`dns.nameserver-policy`、`dns.proxy-server-nameserver`、`dns.fallback-filter`、`dns.respect-rules`、`dns.fake-ip-filter`、`dns.use-hosts`、`dns.use-system-hosts`、`hosts`、`sniffer(enable=…)`、`sniffer.<协议>.override-destination`。只有键名和开关，不含取值。不存在 → `subscription_not_found`。
 - 平台：`start` / `reloadConfig` 前调用一次，非空时打一行 info 日志 `runtime config keeps subscription keys: …`；不进 UI。
+
+## 24. v0.12 追加（2026-12-28，解锁检测，#1，设计见 docs/plan-3.0/unlock.md，只追加）
+节点详情的「解锁检测」：对某个节点的出口，读取各 AI / 流媒体服务**自己的判定**（错误码、跳转到「本地区不可用」页、服务填写的地区字段），不用第三方 GeoIP。检测逻辑整份复用桌面 `vendor/zephyr/crates/unlock`（zephyr-unlock，只读子模块），移动端不另写规则；规则随子模块升级同步，漂移由桌面 unlock-drift.yml 每天检测。本节自成一体，不依赖其它 v0.12+ 小节。
+
+### 24.a 类型
+```
+enum UnlockVerdict  { available, restricted, partial, undetermined }   // partial：如 Netflix 仅自制剧；undetermined：挑战页 / WAF / 限流 / 网络错误 / 超时
+enum UnlockBasis    { serviceResponse, officialList, inferred, none }  // 由强到弱；officialList = 服务边缘报的国家对照官方支持列表
+enum UnlockCategory { ai, streaming }
+enum UnlockSurface  { web, app, api, cli, ide, stream }
+record UnlockSpec     { id: String, name: String, category: UnlockCategory, surface: UnlockSurface }
+record UnlockEvidence { request: String, observed: String }           // "GET api.openai.com/v1/models" / "401 {…}"，已截断
+record UnlockResult {
+  id, name: String, category: UnlockCategory, surface: UnlockSurface,
+  verdict: UnlockVerdict, basis: UnlockBasis,
+  region: String?,          // ISO 3166-1 alpha-2；来源见 evidence
+  reason: String?,          // 服务给的原因（unsupported_country_region_territory / app-unavailable-in-region / originals_only），或无判定的原因（timeout / google_sorry）
+  noteKey: String?,         // 提示语的稳定键（codex_inherits_api 等），平台按桌面 i18n 同名键翻译；不带英文原文
+  evidence: [UnlockEvidence],
+  elapsedMs: UInt64,
+  verifiedAt: String,       // 规则最近一次在真实出口上确认的日期 YYYY-MM-DD
+  ruleStale: Bool           // 规则超过桌面 STALE_AFTER_DAYS 未确认：服务可能已改答法，UI 弱化显示
+}
+```
+字段与桌面 `CheckResult` 的 JSON 一一对应（snake_case → camelCase；不含 `note` 英文与 `verification`）。映射对拍桌面共享样本 `vendor/zephyr/crates/unlock/tests/fixtures/contract/check-results.json`（core-mobile `unlock::tests::fixture_maps_to_contract_records`）；平台 Mock 可直接用这份样本的 5 条做固定返回。
+
+### 24.b 接口
+```
+unlockCatalog() -> [UnlockSpec]                                        // 顶层函数；全部检测项，按展示顺序
+MobileCore.unlockProbeDefinition(nodeId: UInt64) throws -> String       // 单节点代理定义，JSON 数组一项（name = id 十六进制），与 latencyTestBatch 同格式；找不到 → not_found
+object UnlockRunner {
+  new()
+  run(proxyUrl: String, ids: [String], perCheckMs: UInt32) throws -> [UnlockResult]   // 阻塞；平台放后台线程
+  cancel()
+}
+MobileCore.recordUnlock(nodeId: UInt64, results: [UnlockResult], nowMillis: Int64)    // 覆盖该节点旧结果；落盘，最多 256 个节点
+MobileCore.unlockResults(nodeId: UInt64, maxAgeMillis: Int64) -> [UnlockResult]       // 最近一次结果；未检测或超龄（≤0 = 不限）→ []
+```
+- `proxyUrl`：`socks5h://<user>:<pass>@127.0.0.1:<port>`（由 24.c 的返回拼成；socks5h 让域名在节点出口解析）。只收 socks5h / socks5 / http，其它 → `Invalid`。
+- `ids`：`UnlockSpec.id`，空 = 全部；未知 id 忽略。结果按目录顺序。`perCheckMs`：每项时限，0 = 45000（同桌面），限制在 1000–120000。同时最多 6 项在途（桌面 MAX_IN_FLIGHT）。
+- 单项失败（连不上、超时、被挑战）不抛错，体现为 `undetermined` + `reason`；`run` 只在参数错误（`Invalid`）或取消（`Cancelled`）时抛。
+- `cancel()`：进行中的 `run` 立即返回 `Cancelled`；取消是粘性的，**一个 runner 只用于一次检测**，下次新建。同一 runner 并发 `run` → `Invalid`。
+- 只跑了部分 id 时，平台先把新结果并入 `unlockResults` 的旧结果再 `recordUnlock`（核心整体覆盖，不合并）。
+- TLS：核心只信任内置 webpki 根证书（Mozilla 列表），不用系统 / 用户自装 CA，也不读系统代理；Android 不需要 rustls-platform-verifier 的 JNI 初始化。
+- 内存：最坏约 96 MB（单响应体上限 16 MB × 6 在途），**`UnlockRunner.run` 必须在 App 进程跑**，不能放 iOS NE（50 MB 上限）或其它受限进程。
+
+### 24.c 单节点出站监听（mihomo-mobile，写入 libzmihomo.h）
+```
+char* zm_probe_listener_open(const char* proxy_json, int64_t idle_ms)   // 成功 {"id","port","user","pass"}，失败 {"error":"..."}；调用方 zm_free
+int   zm_probe_listener_close(const char* id)                            // 1 = 已关闭，0 = 不存在（已空闲关闭 / 从未打开）
+```
+- `proxy_json`：`unlockProbeDefinition` 的返回（一项数组或单个对象）。按 `adapter.ParseProxy` 建临时出站（与 `zm_url_test` 同一种定义），不改运行配置、不依赖 `zm_start`、不 reload。
+- 在 `127.0.0.1:0` 起 SOCKS5 监听：只接受用户名 / 密码认证（每次随机生成），只做 CONNECT（UDP ASSOCIATE / BIND 答 0x07），每个连接经该出站 `DialContext`。
+- `idle_ms`：无连接持续这么久自动关闭；≤0 = 60000，上限 600000。进程内最多 8 个监听，每个最多 64 条连接（含出站侧）。关闭时断开全部已建连接。
+- 平台流程：`unlockProbeDefinition` → `zm_probe_listener_open` → `UnlockRunner.run` → `recordUnlock` → `zm_probe_listener_close`（finally 里关；进程退出 / 空闲超时也会关）。
+
+### 24.d 平台
+- **iOS**：监听开在 NE 里（libzmihomo 只链进 PacketTunnel；只做转发，内存小，同 §14.z④），App 经 provider message 控制：
+  `probeOpen(defFile)` → `{port,user,pass,id}`（定义写 App Group 文件，避免大消息）；`probeClose(id)`。Rust 探测在 App 进程（`ZephyrCore` 静态库，PacketTunnel 不链接 core-mobile，见 24.e）。隧道未连接时先不提供解锁检测（同 §14.w），按钮禁用并提示「连接后可检测」；第二期再考虑把 libzmihomo 链进 App。
+- **Android**：监听在 VPN 进程（出站沿用自身包排除 / protect），经现有 IPC 拿到 `{port,user,pass,id}`；`UnlockRunner` 在 App 进程。
+- **鸿蒙**：core-ohos 依赖 core-mobile 时 `default-features = false`，**`unlock` 默认不编进 libcore_ohos**；aws-lc-sys 对 aarch64-unknown-linux-ohos 的交叉编译尚未验证。D 需要时在 core-ohos 打开 `features = ["unlock"]` 并在 OHOS 工具链上验证；编不过则请桌面端给 zephyr-unlock 加 `default-features = false`（改 Zephyr 仓库，需用户同意）。出站已由 `zm_set_socket_hook` 覆盖。
+- UI：verdict 用状态文字 + 颜色（不只靠颜色，§18）；`basis` 为 officialList / inferred 时标「推断」；`ruleStale` 弱化并提示「规则可能已过期」；`evidence` 放在折叠的详情里（不脱敏，均为公开服务的地址与状态码，不含凭据）。
+- Logo：桌面 `crates/unlock` 附带的品牌图标是各品牌商标，**不受 Zephyr MIT 许可覆盖**；复制时连同 SOURCES.md 一起带上，THIRD_PARTY_NOTICES 注明「名义性使用、无关联」，遵守其展示规则。上架前由用户决定是否使用，否则用中性字母图标。
+
+### 24.e 构建
+- core-mobile 新增可选 feature `unlock`（依赖 zephyr-unlock、reqwest 0.13（rustls + aws-lc-rs + socks）、tokio current-thread 运行时、webpki-root-certs），**默认开启**：`default = ["uniffi", "unlock"]`，iOS xcframework 与 Android .so 都带上，体积约 +3–5 MB。
+- iOS：`tools/build-ios-xcframework.sh` 产出的 `ZephyrMobileCore.xcframework` 只被 `ZephyrCore` 框架（App）与测试目标链接；`PacketTunnel` 只链接 `Zmihomo.xcframework`，不含 core-mobile，NE 体积 / 内存不受影响。
+- `cargo clippy --no-default-features`（core-ohos 的依赖方式）不编译本模块。
 

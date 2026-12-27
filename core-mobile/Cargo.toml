@@ -25,13 +25,22 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml = { package = "serde_yaml_ng", version = "0.10" }
 base64 = "0.22"
+# 可选 `unlock`（契约 §24）：AI / 流媒体解锁检测，复用桌面 zephyr-unlock（只读子模块）。
+# reqwest 与 zephyr-unlock 同版本（0.13），这里只为拿到 ClientBuilder / Proxy / Certificate 类型；feature 与 zephyr-unlock 合并。
+zephyr-unlock = { path = "../vendor/zephyr/crates/unlock", optional = true }
+reqwest = { version = "0.13.5", default-features = false, features = ["socks", "rustls"], optional = true }
+tokio = { version = "1", features = ["rt", "time", "net", "sync"], optional = true }
+futures-util = { version = "0.3", default-features = false, optional = true }
+webpki-root-certs = { version = "1", optional = true }
 
 [dev-dependencies]
 tempfile = "3"
 
 [features]
-default = ["uniffi"]
+# 默认带 unlock：iOS / Android App 进程用。iOS PacketTunnel 不链接 core-mobile；鸿蒙 core-ohos 用 default-features = false 后按需再开。
+default = ["uniffi", "unlock"]
 uniffi = ["dep:uniffi", "zephyr-core/uniffi"]
+unlock = ["dep:zephyr-unlock", "dep:reqwest", "dep:tokio", "dep:futures-util", "dep:webpki-root-certs"]
 
 [profile.release]
 lto = "fat"
