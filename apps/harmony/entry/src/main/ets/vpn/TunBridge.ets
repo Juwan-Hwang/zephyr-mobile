@@ -140,6 +140,11 @@ export class ConfigProbeTunBridge implements TunBridge {
 export class TunBridges {
   /** VPN 进程的 Go 软上限（与 Android 相同：核心稳态 ≤ 60 MB RSS）。 */
   static readonly MEMORY_LIMIT: number = 48 * 1024 * 1024;
+  /**
+   * NativeTunBridge 时给 mihomo 装出站 socket 钩子 → VpnConnection.protect(fd)。参考实现的经验（ArkClash ADR）是
+   * 只靠 protectProcessNet 不够；待真机核实，若 protect 本身有问题可在这里关掉对比。
+   */
+  static readonly SOCKET_PROTECT: boolean = true;
   static readonly MTU_MIN: number = 1280;
   static readonly MTU_MAX: number = 9000;
   /** tun 参数与核心配置共享（fake-ip 198.18.0.0/15，同桌面 TUN）。 */
