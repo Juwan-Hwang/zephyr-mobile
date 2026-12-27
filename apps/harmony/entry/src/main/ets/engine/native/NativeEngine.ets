@@ -988,6 +988,9 @@ export class NativeEngine implements ZephyrEngine {
    * §2 / §14.w：扩展进程的账本（usage.json，≤ 5 s 旧）。账本空 = 今天还没用过（真实的 0，不是演示数字）。
    * regionsToday = 当前各场景 / 全局出口的不同地区数；fastestLatencyMs = 有效期内最快节点。
    */
+  private globalRegionId: NodeId | undefined = undefined;
+  private globalRegion: string | undefined = undefined;
+
   async usageToday(): Promise<UsageSummary> {
     const c = this.core;
     const f = this.liveStore.readUsage();
@@ -1005,7 +1008,13 @@ export class NativeEngine implements ZephyrEngine {
     const g = this.globalNodeId();
     if (g !== undefined) {
       try {
-        const r = c.nodeDetail(g).row.region;
+        // nodeDetail 要解析整份订阅：同一出口只查一次（首页 / 卡片频繁刷新用量，不在 UI 线程反复解析；HeyDeer #357）。
+        let r = this.globalRegionId === g ? this.globalRegion : undefined;
+        if (r === undefined) {
+          r = c.nodeDetail(g).row.region;
+          this.globalRegionId = g;
+          this.globalRegion = r;
+        }
         if (r.length > 0 && regions.indexOf(r) < 0) {
           regions.push(r);
         }
