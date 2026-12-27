@@ -44,10 +44,12 @@ for f in $(find "$OUT/rt" -name '*.ts'); do
   d=$(dirname "$f"); rel=$(realpath --relative-to="$d" "$OUT/rt")
   sed -i -e "s#from '\(\.[^']*\)'#from '\1.ts'#" \
     -e "s#from '@kit.CoreFileKit'#from '$rel/kit.CoreFileKit.ts'#" \
-    -e "s#from '@kit.NetworkKit'#from '$rel/kit.NetworkKit.ts'#" -e "s#import('\(\.[^']*\)')#import('\1.ts')#" \
+    -e "s#from '@kit.NetworkKit'#from '$rel/kit.NetworkKit.ts'#" \
+    -e "s#from '@kit.AssetStoreKit'#from '$rel/kit.AssetStoreKit.ts'#" \
+    -e "s#from '@kit.CryptoArchitectureKit'#from '$rel/kit.CryptoArchitectureKit.ts'#" -e "s#import('\(\.[^']*\)')#import('\1.ts')#" \
     -e "s#from 'libcore_ohos.so'#from '$rel/libcore_ohos.ts'#" \
     -e "s#from 'libmihomo_ohos.so'#from '$rel/libmihomo_ohos.ts'#" \
-    -e "s#from '@kit.\(AbilityKit\|BasicServicesKit\|PerformanceAnalysisKit\|AccessibilityKit\|SensorServiceKit\|ArkData\|ArkUI\|ArkTS\|ScanKit\)'#from '$rel/kit.Empty.ts'#" \
+    -e "s#from '@kit.\(AbilityKit\|BasicServicesKit\|PerformanceAnalysisKit\|AccessibilityKit\|LocalizationKit\|SensorServiceKit\|ArkData\|ArkUI\|ArkTS\|ScanKit\)'#from '$rel/kit.Empty.ts'#" \
     -e "s/^import { BusinessError }/import type { BusinessError }/" -e "s/^import { Want }/import type { Want }/" \
     -e "s/^import { common, Want }/import type { common, Want }/" "$f"
 done

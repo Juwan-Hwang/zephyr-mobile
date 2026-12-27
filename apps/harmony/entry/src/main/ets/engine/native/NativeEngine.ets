@@ -4,7 +4,7 @@ import {
   NodeDetail, NodeFilterPreview, NodeFunnel, NodeId, NodeIndex, NodePage, NodeQueryResult, NodeSummary, PolicyGroup,
   ProxyMode, RegionSection, RuleLayer, RuleStats, RuleTrace, ScanProgress, Scene, SceneException, SceneFailoverNotice,
   SceneKind, SceneSource, ServiceHealth, Settings, StorageInfo, Subscription, SubscriptionDiff, SubscriptionsSummary,
-  TraceTarget, TrafficSample, UsageSummary, copySettings, defaultSettings
+  TraceTarget, TrafficSample, UsageSummary, copySettings, defaultSettings, GroupType, logLevelRank
 } from '../Model';
 import { EventStream, StateStream } from '../Stream';
 import { Diagnostics } from '../Diagnostics';
@@ -16,13 +16,47 @@ import { MockCommands } from '../mock/MockFixtures';
 import { statfs } from '@kit.CoreFileKit';
 import { CoreBindings, coreDirOf } from './CoreBindings';
 import { FetchedBody, SubscriptionFetch } from './SubscriptionFetch';
+import { LiveNames, PendingReload } from './LiveNames';
+import { PingResult, PingTarget, TcpPinger } from './TcpPinger';
+import {
+  KernelLogLine, KernelLogTail, LiveStore, RateSample, TrafficHistory, UsageLedger, UsageState
+} from '../../vpn/LiveChannel';
+import { LocalProxyCredentials } from '../../vpn/LocalProxyCredentials';
+import { Mihomo, MihomoNative } from '../../vpn/MihomoNative';
 import type {
-  ExitChange as CoreExitChange, FetchedSubscription, LayerKind as CoreLayerKind, MihomoClient, MobileCore,
+  ConnectionInfo as CoreConnectionInfo, ExitChange as CoreExitChange, FetchedSubscription, GroupMember,
+  GroupType as CoreGroupType, HostActivity, HostOverride, HostTrace, LatencySample, PolicyGroup as CorePolicyGroup, TcpTarget, LayerKind as CoreLayerKind, MihomoClient, MobileCore,
   NodeFunnel as CoreNodeFunnel, NodeRow, ProxyMode as CoreProxyMode, RegionSection as CoreRegionSection,
   Scene as CoreScene, SceneApply, SceneKind as CoreSceneKind, SceneNodeFilter as CoreSceneNodeFilter,
   SceneSource as CoreSceneSource, Subscription as CoreSubscription, SubscriptionDiff as CoreSubscriptionDiff,
   TraceTarget as CoreTraceTarget
 } from 'libcore_ohos.so';
+
+/**
+ * 平台层注入（AppServices）：mihomo 在 VPN 扩展进程里，热重载与意图改写经 VpnController 的跨进程文件（LiveChannel）。
+ */
+export interface RuntimeHooks {
+  /** 扩展正在起（VPN STARTING）：此时的重载排队，连上后补一次（§16.b③ 连接中）。 */
+  starting(): boolean;
+  /** 扩展在跑时改写意图的热生效字段（模式 / DNS / 本地代理），下次启动与重载都按新值。 */
+  amend(settings: Settings, mode: ProxyMode): void;
+  /** 已连接：请扩展重建运行配置并 zm_reload；true = reload 了，false = onlyIfChanged 且配置没变。失败抛 ZephyrError。 */
+  reload(onlyIfChanged: boolean): Promise<boolean>;
+}
+
+/** 自动更新间隔回滚用：订阅 id + 原小时数。 */
+class SubHours {
+  id: string;
+  hours: number;
+
+  constructor(id: string, hours: number) {
+    this.id = id;
+    this.hours = hours;
+  }
+}
+
+/** UI 进程里给已连接测速用的 mihomo（zm_url_test 不依赖 zm_start，§14.w）；加载不了 → undefined。 */
+export type UrlTesterLoader = () => Promise<MihomoNative | undefined>;
 
 /**
  * 经 core-ohos NAPI（libcore_ohos.so，M2 全量转发）的真实引擎，对照 Android core-engine CoreEngine.kt。
@@ -31,10 +65,15 @@ import type {
  * 详情）、场景（列表 / 候选 / 预览与切换 / 来源 / 例外 / 4K 过滤 / 漏斗）、规则（统计 / 测试）、全局出口、覆写、
  * redactDiagnostic、parseImportPayload、storage、测速有效期。错误一律经 CoreErrors（契约 §16.b①）。
  *
- * 运行中内核（mihomo）相关：setMode / selectInGroup / testGroup / closeConnection / closeAll / setLogLevel 在已连接时
- * 经 MihomoClient（controller unix socket）转发；未连接时只改本地状态或报 not_running。流量、活动连接、最近主机、
- * 日志、策略组流、连接轨迹、测速、今日用量、本地代理凭据仍是桩（internal "not implemented: …"），留给 M1 后续步骤
- * （需要 VPN 扩展里的 libzmihomo.so 跑起来），见 docs/M1-native-engine.md。
+ * 运行中内核（mihomo 在 VPN 扩展进程里）：
+ * - 经 MihomoClient（controller unix socket，filesDir/mihomo/ctl.sock）：策略组 / 组成员 / 选择 / 测组、活动连接、最近主机、
+ *   连接轨迹、关连接、模式、日志级别。
+ * - 经扩展写的文件（vpn/LiveChannel.ets）：流量（live.json）、今日用量 + 最近速率（usage.json）、日志（kernel-log.jsonl）。
+ * - 测速（§14.u / §14.w）：未连接 TCP 握手；已连接本进程 zm_url_test（App 自身不走隧道），加载不了内核时退回握手。
+ * - 热重载（§16.b③）：needsReload 的场景 / 全局 / 覆写 / 例外 / 来源 / 过滤、订阅更新（E33，配置没变不重载）、生效订阅、
+ *   设置热生效字段（E15）、本地代理换密码 → RuntimeHooks.reload；已连接时失败回滚核心改动并抛错，连接中排队，未连接不做。
+ * - 本地代理凭据：LocalProxyCredentials（Asset）。
+ * 见 docs/M1-native-engine.md。
  *
  * 用 NativeEngine.create(filesDir) 构造：动态 import CoreOhos.ets，.so 缺失时所有下沉调用抛 core_crashed
  * （"libcore_ohos.so not packaged"），而不是在模块加载阶段崩溃。
@@ -69,6 +108,26 @@ export class NativeEngine implements ZephyrEngine {
   private hostEvents: EventStream<ConnectionInfo[]> = new EventStream<ConnectionInfo[]>();
   private logEvents: EventStream<LogLine> = new EventStream<LogLine>();
 
+  private readonly filesDir: string;
+  private liveStore: LiveStore;
+  private history: TrafficHistory = new TrafficHistory(300);
+  private logTail: KernelLogTail;
+  private hooks: RuntimeHooks | undefined = undefined;
+  private pending: PendingReload = new PendingReload();
+  private names: Map<bigint, string> = new Map<bigint, string>();
+  private credentials: LocalProxyCredentials | undefined = undefined;
+  private urlTesterLoader: UrlTesterLoader = NativeEngine.loadUrlTester;
+  private hostLimit: number = 50;
+  private lastTrafficAt: number = 0;
+  private groupsKey: string = '';
+  private trafficTimer: number = -1;
+  private connTimer: number = -1;
+  private hostTimer: number = -1;
+  private logTimer: number = -1;
+  private groupTimer: number = -1;
+  /** 轮询节拍（测试可调小）。 */
+  tickMs: number = 1000;
+
   private constructor(bindings: CoreBindings | undefined, core: MobileCore | undefined, coreVersion: string,
     filesDir: string) {
     this.bindings = bindings;
@@ -76,6 +135,10 @@ export class NativeEngine implements ZephyrEngine {
     this.coreVersion = coreVersion;
     this.coreDir = NativeEngine.coreDirOf(filesDir);
     this.controllerSocket = filesDir + '/mihomo/ctl.sock';
+    this.filesDir = filesDir;
+    this.liveStore = new LiveStore(filesDir);
+    this.logTail = new KernelLogTail(filesDir);
+    this.wireStreams();
     const initial: ConnectionState = { status: ConnectionStatus.DISCONNECTED, mode: ProxyMode.RULE };
     // 重启后恢复核心里已存的全局出口，避免未连接时切全局看不到当前出口
     initial.globalNodeId = this.globalNodeId();
@@ -119,14 +182,6 @@ export class NativeEngine implements ZephyrEngine {
   }
 
   // ── helpers ──────────────────────────────────────────────────────────────
-  private static notImplemented(method: string): ZephyrError {
-    return new ZephyrError(ErrorCode.INTERNAL, 'not implemented: ' + method);
-  }
-
-  private static ni<T>(method: string): Promise<T> {
-    return Promise.reject<T>(NativeEngine.notImplemented(method));
-  }
-
   private requireCore(): MobileCore {
     if (this.core === undefined) {
       throw new ZephyrError(ErrorCode.CORE_CRASHED, 'libcore_ohos.so not packaged');
@@ -222,6 +277,295 @@ export class NativeEngine implements ZephyrEngine {
       }
     }
     return this.mihomo;
+  }
+
+  /** AppServices 注入（真机有 VpnController 时）；undefined = 没有扩展（预览器 / 测试），不重载。 */
+  setRuntimeHooks(h: RuntimeHooks | undefined): void {
+    this.hooks = h;
+  }
+
+  /** 测试注入：凭据存储、UI 进程测速内核。 */
+  setCredentialStore(c: LocalProxyCredentials): void {
+    this.credentials = c;
+  }
+
+  setUrlTesterLoader(l: UrlTesterLoader): void {
+    this.urlTesterLoader = l;
+  }
+
+  private creds(): LocalProxyCredentials {
+    if (this.credentials === undefined) {
+      this.credentials = LocalProxyCredentials.device();
+    }
+    return this.credentials;
+  }
+
+  private static tester: MihomoNative | undefined = undefined;
+  private static testerTried: boolean = false;
+
+  /** 默认：动态 import MihomoLoader 在本进程 dlopen libzmihomo.so（只试一次）。 */
+  static async loadUrlTester(): Promise<MihomoNative | undefined> {
+    if (!NativeEngine.testerTried) {
+      NativeEngine.testerTried = true;
+      try {
+        const m = await import('../../vpn/MihomoLoader');
+        await m.MihomoLoader.install();
+        const n = Mihomo.get();
+        NativeEngine.tester = n.available ? n : undefined;
+      } catch (e) {
+        NativeEngine.tester = undefined;
+      }
+    }
+    return NativeEngine.tester;
+  }
+
+  // ── 热重载（§16.b③）──────────────────────────────────────────────────────
+  /**
+   * 未运行 → 不做（下次连接的配置自然带上）；连接中 → 排队（合并）；已连接 → 改写意图 + 扩展重载。
+   * 写意图 / 请求失败按 §16.b① Io（storage_full / internal），zm_reload 失败 core_crashed。调用方失败时回滚。
+   */
+  private async reloadIfRunning(onlyIfChanged?: boolean): Promise<void> {
+    const h = this.hooks;
+    const only = onlyIfChanged === true;
+    if (h === undefined) {
+      return;
+    }
+    if (!this.connected()) {
+      if (h.starting()) {
+        this.pending.add(only);
+      }
+      return;
+    }
+    try {
+      h.amend(this.settingsState.value, this.connection.value.mode);
+    } catch (e) {
+      throw CoreErrors.from(e as Object, CoreCall.OTHER);
+    }
+    await h.reload(only);
+  }
+
+  /** 连上之后补排队的重载（最多一次）；失败只记日志（同 Android flushPendingReload）。 */
+  private async flushPendingReload(): Promise<void> {
+    const only = this.pending.take(false);
+    if (only === undefined) {
+      return;
+    }
+    try {
+      await this.reloadIfRunning(only);
+    } catch (e) {
+      this.appLog(LogLevel.WARNING, 'queued reload failed: ' + ZephyrError.from(e as Object).message);
+    }
+  }
+
+  /** 先执行 reload；失败时 undo 恢复核心状态（§16.b③），刷新场景，再抛原错误。 */
+  private async rollbackOnFailure(undo: () => void, reload: () => Promise<void>): Promise<void> {
+    try {
+      await reload();
+    } catch (e) {
+      try {
+        undo();
+      } catch (u) {
+        this.appLog(LogLevel.WARNING, 'rollback failed: ' + ZephyrError.from(u as Object).message);
+      }
+      this.refreshScenes();
+      throw e as Error;
+    }
+  }
+
+  /** 引擎自己的日志行（只进日志页，不进内核日志文件）。 */
+  private appLog(level: LogLevel, message: string): void {
+    const l: LogLine = { at: this.clock(), level: level, message: message };
+    this.logEvents.emit(l);
+  }
+
+  // ── 运行中数据的轮询（有订阅者且已连接时才跑）─────────────────────────
+  private wireStreams(): void {
+    this.trafficEvents.onActive = () => {
+      this.trafficTimer = setInterval(() => this.pollTraffic(), this.tickMs);
+    };
+    this.trafficEvents.onIdle = () => {
+      clearInterval(this.trafficTimer);
+      this.trafficTimer = -1;
+    };
+    this.connEvents.onActive = () => {
+      this.pollConnections();
+      this.connTimer = setInterval(() => this.pollConnections(), this.tickMs);
+    };
+    this.connEvents.onIdle = () => {
+      clearInterval(this.connTimer);
+      this.connTimer = -1;
+    };
+    this.hostEvents.onActive = () => {
+      this.pollHosts();
+      this.hostTimer = setInterval(() => this.pollHosts(), this.tickMs);
+    };
+    this.hostEvents.onIdle = () => {
+      clearInterval(this.hostTimer);
+      this.hostTimer = -1;
+    };
+    this.logEvents.onActive = () => {
+      this.pollLogs();
+      this.logTimer = setInterval(() => this.pollLogs(), this.tickMs);
+    };
+    this.logEvents.onIdle = () => {
+      clearInterval(this.logTimer);
+      this.logTimer = -1;
+    };
+    this.groups.onActive = () => {
+      this.pollGroups();
+      this.groupTimer = setInterval(() => this.pollGroups(), this.tickMs * 3);
+    };
+    this.groups.onIdle = () => {
+      clearInterval(this.groupTimer);
+      this.groupTimer = -1;
+    };
+  }
+
+  /** live.json 比这旧就不算“现在”的速率（扩展停了 / 被冻结）。 */
+  static readonly LIVE_STALE_MS: number = 3000;
+
+  pollTraffic(): void {
+    if (!this.connected()) {
+      return;
+    }
+    const t = this.liveStore.readTraffic();
+    const now = this.clock();
+    if (t === undefined || t.at <= this.lastTrafficAt || now - t.at > NativeEngine.LIVE_STALE_MS) {
+      return;
+    }
+    this.lastTrafficAt = t.at;
+    const s: TrafficSample = { at: t.at, upBps: t.upBps, downBps: t.downBps };
+    this.history.record(s);
+    this.trafficEvents.emit(s);
+  }
+
+  private pollConnections(): void {
+    const l = this.live();
+    if (l === undefined) {
+      return;
+    }
+    l.activeConnections(200).then((list: CoreConnectionInfo[]) => {
+      if (this.connected()) {
+        this.connEvents.emit(list.map((c: CoreConnectionInfo) => NativeEngine.conn(c)));
+      }
+    }).catch(() => {});
+  }
+
+  private pollHosts(): void {
+    const l = this.live();
+    if (l === undefined) {
+      return;
+    }
+    l.recentHosts(Math.min(50, Math.max(0, this.hostLimit))).then((list: HostActivity[]) => {
+      if (this.connected()) {
+        this.hostEvents.emit(list.map((h: HostActivity) => NativeEngine.host(h)));
+      }
+    }).catch(() => {});
+  }
+
+  pollLogs(): void {
+    let lines: KernelLogLine[] = [];
+    try {
+      lines = this.logTail.poll();
+    } catch (e) {
+      return;
+    }
+    for (const k of lines) {
+      const l: LogLine = { at: k.t, level: NativeEngine.logLevel(k.l), message: k.m };
+      this.logEvents.emit(l);
+    }
+  }
+
+  private pollGroups(): void {
+    const l = this.live();
+    if (l === undefined) {
+      if (this.groups.value.length > 0) {
+        this.groupsKey = '';
+        this.groups.value = [];
+      }
+      return;
+    }
+    l.policyGroups().then((gs: CorePolicyGroup[]) => {
+      const list = gs.map((g: CorePolicyGroup) => NativeEngine.group(g));
+      const key = JSON.stringify(list);
+      if (key !== this.groupsKey) {
+        this.groupsKey = key;
+        this.groups.value = list;
+      }
+    }).catch(() => {});
+  }
+
+  static logLevel(s: string): LogLevel {
+    const l = s.toLowerCase();
+    if (l === 'debug') {
+      return LogLevel.DEBUG;
+    }
+    if (l === 'warning' || l === 'warn') {
+      return LogLevel.WARNING;
+    }
+    if (l === 'error' || l === 'fatal') {
+      return LogLevel.ERROR;
+    }
+    return LogLevel.INFO;
+  }
+
+  static nodeName(n: string): string {
+    return n === 'DIRECT' ? '直连' : n;
+  }
+
+  static conn(c: CoreConnectionInfo): ConnectionInfo {
+    const out: ConnectionInfo = {
+      id: c.id, host: c.host, app: c.app, scene: c.scene, node: NativeEngine.nodeName(c.node), upBytes: c.upBytes,
+      downBytes: c.downBytes, startedAt: c.startedAt
+    };
+    return out;
+  }
+
+  /** 契约的“最近连接”行复用 ConnectionInfo：总字节放 downBytes（同 Android）。 */
+  static host(h: HostActivity): ConnectionInfo {
+    const out: ConnectionInfo = {
+      id: h.host, host: h.host, scene: h.scene, node: NativeEngine.nodeName(h.node), upBytes: 0, downBytes: h.totalBytes,
+      startedAt: h.lastSeenAt
+    };
+    return out;
+  }
+
+  static groupType(t: CoreGroupType): GroupType {
+    switch (t) {
+      case 'url_test':
+        return GroupType.URL_TEST;
+      case 'fallback':
+        return GroupType.FALLBACK;
+      case 'load_balance':
+        return GroupType.LOAD_BALANCE;
+      case 'relay':
+        return GroupType.RELAY;
+      default:
+        return GroupType.SELECT;
+    }
+  }
+
+  static group(g: CorePolicyGroup): PolicyGroup {
+    const out: PolicyGroup = {
+      name: g.name, type: NativeEngine.groupType(g.groupType), selected: g.selected, memberCount: g.memberCount,
+      testedAt: g.testedAt
+    };
+    return out;
+  }
+
+  /** 运行中成员 → NodeSummary：负 id（LiveNames.idOf），记下 id → 名字供 selectInGroup / setGlobalNode。 */
+  private summary(name: string, type: string | undefined, latency: number | null | undefined): NodeSummary {
+    const id = LiveNames.idOf(name);
+    this.names.set(id, name);
+    if (name === 'DIRECT') {
+      const d: NodeSummary = { id: id, name: '直连', region: 'CN', protocol: 'DIRECT' };
+      return d;
+    }
+    const s: NodeSummary = {
+      id: id, name: name, region: LiveNames.regionOf(name), protocol: type === undefined ? '' : type.toUpperCase(),
+      latencyMs: NativeEngine.latency(latency)
+    };
+    return s;
   }
 
   // ── mapping（core-ohos 形状 → Model）───────────────────────────────────
@@ -460,10 +804,19 @@ export class NativeEngine implements ZephyrEngine {
       globalNodeId: this.globalNodeId()
     };
     this.connection.value = c;
+    this.lastTrafficAt = 0;
+    this.history.clear();
+    // §16.b③ 连接中排队的重载：连上后补一次。
+    await this.flushPendingReload();
   }
 
   async disconnect(): Promise<void> {
     this.mihomo = undefined;
+    this.history.clear();
+    if (this.groups.value.length > 0) {
+      this.groupsKey = '';
+      this.groups.value = [];
+    }
     const c: ConnectionState = {
       status: ConnectionStatus.DISCONNECTED,
       mode: this.connection.value.mode,
@@ -495,7 +848,7 @@ export class NativeEngine implements ZephyrEngine {
     }
   }
 
-  /** 已连接时热切 mihomo 模式；未连接只记下，下次连接的 runtimeConfig 带上。 */
+  /** 已连接时热切 mihomo 模式（并改写意图，扩展重启 / 重载仍是这个模式）；未连接只记下，下次连接的 runtimeConfig 带上。 */
   async setMode(mode: ProxyMode): Promise<void> {
     const l = this.live();
     if (l !== undefined) {
@@ -503,6 +856,14 @@ export class NativeEngine implements ZephyrEngine {
         await l.setMode(NativeEngine.coreMode(mode));
       } catch (e) {
         throw CoreErrors.from(e as Object, CoreCall.OTHER);
+      }
+      const h = this.hooks;
+      if (h !== undefined) {
+        try {
+          h.amend(this.settingsState.value, mode);
+        } catch (e) {
+          this.appLog(LogLevel.WARNING, 'intent amend failed: ' + ZephyrError.from(e as Object).message);
+        }
       }
     }
     const c: ConnectionState = {
@@ -520,18 +881,47 @@ export class NativeEngine implements ZephyrEngine {
     return NativeEngine.exitChange(this.call(CoreCall.NODE, (c: MobileCore) => c.previewGlobalChange(nodeId)));
   }
 
-  /** 核心记下全局出口；已连接时 selectInGroup("GLOBAL", member)（节点不在配置里需要重载，M1 后续）。 */
+  /**
+   * §14.w 全局出口：核心记下（运行中成员的负 id 先按名字换成库里的行）；已连接时 needsReload 先重载，然后**总是**
+   * selectInGroup("GLOBAL", member)。失败回滚到原出口（§16.b③）。连接中 → 排队重载。
+   */
   async setGlobalNode(id: NodeId): Promise<ExitChange> {
+    if (id < BigInt(0)) {
+      const name = this.names.get(id);
+      if (name === undefined) {
+        throw new ZephyrError(ErrorCode.NODE_NOT_FOUND, id.toString());
+      }
+      return this.setGlobalNode(await this.libraryIdOf(name));
+    }
     const preview = await this.previewGlobalChange(id);
+    const before = this.globalNodeId();
     const a: SceneApply = this.call(CoreCall.NODE, (c: MobileCore) => c.setGlobalNode(id));
+    this.setGlobalState(id);
     const l = this.live();
-    if (l !== undefined && !a.needsReload) {
+    if (l === undefined) {
+      await this.reloadIfRunning();
+      return preview;
+    }
+    const back = before ?? (a.previous !== undefined && a.previous !== null ? a.previous : undefined);
+    await this.rollbackOnFailure(() => {
+      if (back !== undefined) {
+        this.requireCore().setGlobalNode(back);
+      }
+      this.setGlobalState(back);
+    }, async (): Promise<void> => {
+      if (a.needsReload) {
+        await this.reloadIfRunning();
+      }
       try {
         await l.selectInGroup(a.group, a.member);
       } catch (e) {
         throw CoreErrors.from(e as Object, CoreCall.SELECT_IN_GROUP);
       }
-    }
+    });
+    return preview;
+  }
+
+  private setGlobalState(id: NodeId | undefined): void {
     const st: ConnectionState = {
       status: this.connection.value.status,
       mode: this.connection.value.mode,
@@ -541,20 +931,97 @@ export class NativeEngine implements ZephyrEngine {
       error: this.connection.value.error
     };
     this.connection.value = st;
-    return preview;
   }
 
-  // ── 2. 流量（需要运行中的 mihomo，M1 后续）────────────────────────────────
+  /** 运行中成员名 → 库里的行 id（名字完全一致）；没有 → node_not_found。 */
+  private async libraryIdOf(name: string): Promise<NodeId> {
+    const q = await this.queryNodes(name);
+    if (q.total > 0) {
+      const rows = (await this.nodeRows(q.token, 0, Math.min(500, q.total))).rows;
+      const hit = rows.find((r: NodeSummary) => r.name === name);
+      if (hit !== undefined) {
+        return hit.id;
+      }
+    }
+    throw new ZephyrError(ErrorCode.NODE_NOT_FOUND, name);
+  }
+
+  // ── 2. 流量（扩展 1 Hz 写 live.json / usage.json，见 vpn/LiveChannel.ets）────────────
+  /** 有订阅者且已连接时每秒读 live.json；比 LIVE_STALE_MS 旧的不推（Release 不显示合成数字）。 */
   traffic(): EventStream<TrafficSample> {
     return this.trafficEvents;
   }
 
-  recentTraffic(seconds: number): Promise<TrafficSample[]> {
-    return NativeEngine.ni<TrafficSample[]>('recentTraffic');
+  /** #208：已连接时用扩展记下的最近速率 + 本进程刚读到的回填曲线；未连接为空。 */
+  async recentTraffic(seconds: number): Promise<TrafficSample[]> {
+    if (!this.connected()) {
+      return [];
+    }
+    const h = new TrafficHistory(300);
+    const f = this.liveStore.readUsage();
+    if (f !== undefined) {
+      h.replace(f.recent);
+    }
+    for (const x of this.history.all()) {
+      h.record(x);
+    }
+    return h.recent(seconds, this.clock()).map((r: RateSample) => {
+      const t: TrafficSample = { at: r.at, upBps: r.upBps, downBps: r.downBps };
+      return t;
+    });
   }
 
-  usageToday(): Promise<UsageSummary> {
-    return NativeEngine.ni<UsageSummary>('usageToday');
+  static emptyUsage(): UsageSummary {
+    const hourly: number[] = [];
+    for (let i = 0; i < 24; i++) {
+      hourly.push(0);
+    }
+    const u: UsageSummary = { todayBytes: 0, regionsToday: 0, onlineMillisToday: 0, hourly: hourly };
+    return u;
+  }
+
+  /**
+   * §2 / §14.w：扩展进程的账本（usage.json，≤ 5 s 旧）。账本空 = 今天还没用过（真实的 0，不是演示数字）。
+   * regionsToday = 当前各场景 / 全局出口的不同地区数；fastestLatencyMs = 有效期内最快节点。
+   */
+  async usageToday(): Promise<UsageSummary> {
+    const c = this.core;
+    const f = this.liveStore.readUsage();
+    if (c === undefined || f === undefined || f.ledger.lastAt === 0 && f.ledger.day.length === 0) {
+      return NativeEngine.emptyUsage();
+    }
+    const now = this.clock();
+    const u: UsageState = new UsageLedger(f.ledger).today(now);
+    const regions: string[] = [];
+    for (const sc of this.sceneState.value) {
+      if (sc.selected.id >= BigInt(0) && sc.selected.region.length > 0 && regions.indexOf(sc.selected.region) < 0) {
+        regions.push(sc.selected.region);
+      }
+    }
+    const g = this.globalNodeId();
+    if (g !== undefined) {
+      try {
+        const r = c.nodeDetail(g).row.region;
+        if (r.length > 0 && regions.indexOf(r) < 0) {
+          regions.push(r);
+        }
+      } catch (e) {
+        // 全局出口已不在库里：不计。
+      }
+    }
+    let fastest: number | undefined = undefined;
+    try {
+      const top = c.fastestNodes('', 1, now, this.ttlMs());
+      const ms = top.length > 0 ? top[0].latencyMs : null;
+      fastest = ms !== null && ms !== undefined && ms >= 0 ? ms : undefined;
+    } catch (e) {
+      fastest = undefined;
+    }
+    const out: UsageSummary = {
+      todayBytes: UsageLedger.total(u), regionsToday: regions.length, onlineMillisToday: u.onlineMs,
+      fastestLatencyMs: fastest, hourly: u.hourly.slice()
+    };
+    return out;
   }
 
   // ── 3. 场景 ──────────────────────────────────────────────────────────────
@@ -572,19 +1039,31 @@ export class NativeEngine implements ZephyrEngine {
     return NativeEngine.exitChange(this.call(CoreCall.OTHER, (c: MobileCore) => c.previewSceneChange(sceneId, nodeId)));
   }
 
-  /** 核心记下选择；已连接且不需重载时热切（needsReload 的重载留给 M1 VPN 步骤）。 */
+  /**
+   * 核心记下选择；已连接：不需重载 → 热切（selectInGroup），需要 → 重载；失败回滚到 previous（§16.b③）。
+   * 未连接不做；连接中排队。
+   */
   async applySceneChange(sceneId: string, nodeId: NodeId): Promise<void> {
     const now = this.clock();
     const a = this.call(CoreCall.OTHER, (c: MobileCore) => c.applySceneChange(sceneId, nodeId, now));
-    await this.selectLive(a);
+    const undo = () => {
+      const prev = a.previous;
+      if (prev !== undefined && prev !== null) {
+        this.requireCore().applySceneChange(sceneId, prev, this.clock());
+      }
+    };
+    const l = this.live();
+    if (l === undefined) {
+      await this.reloadIfRunning();
+    } else if (!a.needsReload) {
+      await this.rollbackOnFailure(undo, () => this.selectOn(l, a));
+    } else {
+      await this.rollbackOnFailure(undo, () => this.reloadIfRunning());
+    }
     this.refreshScenes();
   }
 
-  private async selectLive(a: SceneApply): Promise<void> {
-    const l = this.live();
-    if (l === undefined || a.needsReload) {
-      return;
-    }
+  private async selectOn(l: MihomoClient, a: SceneApply): Promise<void> {
     try {
       await l.selectInGroup(a.group, a.member);
     } catch (e) {
@@ -592,13 +1071,76 @@ export class NativeEngine implements ZephyrEngine {
     }
   }
 
+  private findScene(sceneId: string): CoreScene | undefined {
+    try {
+      return this.requireCore().scenes(this.clock()).find((x: CoreScene) => x.id === sceneId);
+    } catch (e) {
+      return undefined;
+    }
+  }
+
   sceneFailovers(): EventStream<SceneFailoverNotice> {
     return this.failoverEvents;
   }
 
-  retestScene(sceneId: string): Promise<Scene> {
-    return NativeEngine.ni<Scene>('retestScene');
+  /**
+   * §15.d / §15.e（同 Android）：已连接时测场景所在组；同时按场景的 scanQuery 重测地区池（最多一批 512，64 个一组，
+   * scanProgress 推 done/total；有效期内测过的跳过，未测的优先）。返回刷新后的场景。
+   */
+  async retestScene(sceneId: string): Promise<Scene> {
+    const raw = this.findScene(sceneId);
+    if (raw === undefined) {
+      this.requireCore();
+      throw new ZephyrError(ErrorCode.SCENE_NOT_FOUND, sceneId);
+    }
+    const jobs: Promise<void>[] = [];
+    const l = this.live();
+    if (l !== undefined) {
+      jobs.push(l.testGroup(raw.group, NativeEngine.TEST_URL, 5000).then(() => {}).catch(() => {}));
+    }
+    if (raw.scanQuery.length > 0 && this.scan.value === undefined) {
+      jobs.push(this.scanPool(raw.scanQuery));
+    }
+    await Promise.all(jobs);
+    this.refreshScenes();
+    const s = this.sceneState.value.find((x: Scene) => x.id === sceneId);
+    if (s === undefined) {
+      throw new ZephyrError(ErrorCode.SCENE_NOT_FOUND, sceneId);
+    }
+    return s;
   }
+
+  private async scanPool(query: string): Promise<void> {
+    let ids: bigint[] = [];
+    try {
+      ids = this.requireCore().scanTargets(query, 512, this.clock(), this.ttlMs());
+    } catch (e) {
+      ids = [];
+    }
+    if (ids.length === 0) {
+      return;
+    }
+    let done = 0;
+    const start: ScanProgress = { done: 0, total: ids.length };
+    this.scan.value = start;
+    try {
+      for (let i = 0; i < ids.length; i += 64) {
+        const chunk = ids.slice(i, i + 64);
+        try {
+          await this.testLatency(chunk);
+        } catch (e) {
+          // 单批失败不影响其余。
+        }
+        done += chunk.length;
+        const p: ScanProgress = { done: done, total: ids.length };
+        this.scan.value = p;
+      }
+    } finally {
+      this.scan.value = undefined;
+    }
+  }
+
+  static readonly TEST_URL: string = 'https://www.gstatic.com/generate_204';
 
   scanProgress(): StateStream<ScanProgress | undefined> {
     return this.scan;
@@ -629,11 +1171,29 @@ export class NativeEngine implements ZephyrEngine {
     }
   }
 
+  /** auto 换点需要重载时失败回滚来源与节点（§16.b③）；不需要时已连接就热切（失败不报，同 Android）。 */
   async setSceneSource(sceneId: string, source: SceneSource): Promise<NodeSummary | undefined> {
     const now = this.clock();
+    const old = this.findScene(sceneId);
     const a = this.call(CoreCall.OTHER, (c: MobileCore) => c.setSceneSource(sceneId, NativeEngine.coreSceneSource(source), now));
     if (a !== null) {
-      await this.selectLive(a);
+      if (a.needsReload) {
+        await this.rollbackOnFailure(() => {
+          const c = this.requireCore();
+          if (old !== undefined) {
+            c.setSceneSource(sceneId, old.source, this.clock());
+          }
+          const prev = a.previous;
+          if (prev !== undefined && prev !== null) {
+            c.applySceneChange(sceneId, prev, this.clock());
+          }
+        }, () => this.reloadIfRunning());
+      } else {
+        const l = this.live();
+        if (l !== undefined) {
+          await this.selectOn(l, a).catch(() => {});
+        }
+      }
     }
     this.refreshScenes();
     const s = this.sceneState.value.find((x: Scene) => x.id === sceneId);
@@ -641,7 +1201,13 @@ export class NativeEngine implements ZephyrEngine {
   }
 
   async setSceneException(sceneId: string, appId: string, nodeId?: NodeId): Promise<void> {
+    const sc = this.findScene(sceneId);
+    const ex = sc === undefined ? undefined : sc.exceptions.find((e) => e.appId === appId);
+    const oldNode: bigint | undefined = ex !== undefined && ex.node !== undefined && ex.node !== null ? ex.node.id : undefined;
     this.call(CoreCall.OTHER, (c: MobileCore) => c.setSceneException(sceneId, appId, nodeId));
+    await this.rollbackOnFailure(() => {
+      this.requireCore().setSceneException(sceneId, appId, oldNode);
+    }, () => this.reloadIfRunning());
     this.refreshScenes();
   }
 
@@ -664,7 +1230,14 @@ export class NativeEngine implements ZephyrEngine {
 
   async setSceneNodeFilter(sceneId: string, filter: string | undefined): Promise<void> {
     const f: CoreSceneNodeFilter | undefined = filter === undefined ? undefined : NativeEngine.coreFilter(filter);
+    const sc = this.findScene(sceneId);
+    const old: CoreSceneNodeFilter | undefined = sc !== undefined && sc.nodeFilter !== undefined && sc.nodeFilter !== null
+      ? sc.nodeFilter : undefined;
     this.call(CoreCall.SET_SCENE_NODE_FILTER, (c: MobileCore) => c.setSceneNodeFilter(sceneId, f));
+    // 场景组的热备成员随过滤变化（当前节点不变，§15.h）。
+    await this.rollbackOnFailure(() => {
+      this.requireCore().setSceneNodeFilter(sceneId, old);
+    }, () => this.reloadIfRunning());
     this.refreshScenes();
   }
 
@@ -673,23 +1246,74 @@ export class NativeEngine implements ZephyrEngine {
     return this.groups;
   }
 
-  groupMembers(group: string, offset: number, limit: number): Promise<NodePage> {
-    return NativeEngine.ni<NodePage>('groupMembers');
+  /** 未连接 → 空页（Release 不造数）；组不存在 → group_not_found。成员 id 是 LiveNames 的负 id。 */
+  async groupMembers(group: string, offset: number, limit: number): Promise<NodePage> {
+    const l = this.live();
+    if (l === undefined) {
+      const empty: NodePage = { rows: [], offset: offset, total: 0 };
+      return empty;
+    }
+    let total = -1;
+    let members: GroupMember[] = [];
+    try {
+      const g = (await l.policyGroups()).find((x: CorePolicyGroup) => x.name === group);
+      total = g === undefined ? -1 : g.memberCount;
+      if (total >= 0) {
+        members = await l.groupMembers(group, Math.max(0, offset), Math.min(500, Math.max(0, limit)));
+      }
+    } catch (e) {
+      throw CoreErrors.from(e as Object, CoreCall.GROUP_MEMBERS);
+    }
+    if (total < 0) {
+      throw new ZephyrError(ErrorCode.GROUP_NOT_FOUND, group);
+    }
+    const page: NodePage = {
+      rows: members.map((m: GroupMember) => this.summary(m.name, m.proxyType, m.latencyMs)), offset: offset, total: total
+    };
+    return page;
   }
 
-  selectInGroup(group: string, nodeId: NodeId): Promise<void> {
-    return NativeEngine.ni<void>('selectInGroup');
+  async selectInGroup(group: string, nodeId: NodeId): Promise<void> {
+    const l = this.live();
+    if (l === undefined) {
+      throw new ZephyrError(ErrorCode.NOT_RUNNING, 'tunnel not running');
+    }
+    const name = this.names.get(nodeId);
+    if (name === undefined) {
+      throw new ZephyrError(ErrorCode.NODE_NOT_FOUND, nodeId.toString());
+    }
+    try {
+      await l.selectInGroup(group, name);
+    } catch (e) {
+      throw CoreErrors.from(e as Object, CoreCall.SELECT_IN_GROUP);
+    }
   }
 
+  /** 只测该组；结果按成员负 id 推 latencyUpdates。 */
   async testGroup(group: string): Promise<void> {
     const l = this.live();
     if (l === undefined) {
       throw new ZephyrError(ErrorCode.NOT_RUNNING, 'tunnel not running');
     }
+    let res: GroupMember[] = [];
     try {
-      await l.testGroup(group, 'https://www.gstatic.com/generate_204', 5000);
+      res = await l.testGroup(group, NativeEngine.TEST_URL, 5000);
     } catch (e) {
       throw CoreErrors.from(e as Object, CoreCall.TEST_GROUP);
+    }
+    const now = this.clock();
+    const ups: LatencyUpdate[] = [];
+    for (const m of res) {
+      const ms = NativeEngine.latency(m.latencyMs);
+      if (ms !== undefined) {
+        const id = LiveNames.idOf(m.name);
+        this.names.set(id, m.name);
+        const u: LatencyUpdate = { id: id, latencyMs: ms, at: now };
+        ups.push(u);
+      }
+    }
+    if (ups.length > 0) {
+      this.latencyEvents.emit(ups);
     }
   }
 
@@ -776,10 +1400,91 @@ export class NativeEngine implements ZephyrEngine {
     return out;
   }
 
-  /** §14.u / §14.w：隧道未连接走 TCP 握手、连接时走 zm_url_test，都需要 M1 后续的平台部分。 */
-  testLatency(ids: NodeId[]): Promise<void> {
-    return NativeEngine.ni<void>('testLatency');
+  /**
+   * §14.u / §14.w：未连接 → tcpPingTargets + 本进程 TCP 握手（UDP 协议无目标，保持未测）→ recordLatencies；
+   * 已连接 → latencyTestBatch → 本进程 zm_url_test（临时出站，不依赖 zm_start；App 不走隧道）→ recordUrlTest；
+   * 本进程加载不了内核时退回握手。每批 ≤ 512，结果推 latencyUpdates。运行中成员（负 id）不在库里，跳过。
+   */
+  async testLatency(ids: NodeId[]): Promise<void> {
+    const c = this.requireCore();
+    const lib = ids.filter((id: NodeId) => id >= BigInt(0));
+    for (let i = 0; i < lib.length; i += 512) {
+      const chunk = lib.slice(i, i + 512);
+      const tester = this.connected() ? await this.urlTesterLoader() : undefined;
+      if (tester !== undefined) {
+        await this.urlTestChunk(c, tester, chunk);
+      } else {
+        await this.tcpChunk(c, chunk);
+      }
+    }
   }
+
+  private async tcpChunk(c: MobileCore, chunk: bigint[]): Promise<void> {
+    let targets: TcpTarget[] = [];
+    try {
+      targets = c.tcpPingTargets(chunk);
+    } catch (e) {
+      throw CoreErrors.from(e as Object, CoreCall.OTHER);
+    }
+    if (targets.length === 0) {
+      return;
+    }
+    const pts: PingTarget[] = targets.map((t: TcpTarget) => {
+      const p: PingTarget = { id: t.id, host: t.host, port: t.port };
+      return p;
+    });
+    const res = await TcpPinger.pingAll(pts);
+    const now = this.clock();
+    const samples: LatencySample[] = res.map((r: PingResult) => {
+      const x: LatencySample = { id: r.id, ms: r.ms, at: now };
+      return x;
+    });
+    try {
+      c.recordLatencies(samples);
+    } catch (e) {
+      throw CoreErrors.from(e as Object, CoreCall.OTHER);
+    }
+    this.latencyEvents.emit(res.map((r: PingResult) => {
+      const u: LatencyUpdate = { id: r.id, latencyMs: r.ms < 0 ? LATENCY_TIMEOUT : r.ms, at: now };
+      return u;
+    }));
+  }
+
+  private async urlTestChunk(c: MobileCore, m: MihomoNative, chunk: bigint[]): Promise<void> {
+    let batch = '';
+    try {
+      batch = c.latencyTestBatch(chunk);
+    } catch (e) {
+      throw CoreErrors.from(e as Object, CoreCall.OTHER);
+    }
+    let out = '';
+    try {
+      out = await m.urlTest(batch, NativeEngine.TEST_URL, 5000, NativeEngine.URL_TEST_CONCURRENCY);
+    } catch (e) {
+      // 内核测速本身坏了：这批退回握手，不让测速整个失败。
+      await this.tcpChunk(c, chunk);
+      return;
+    }
+    if (out.indexOf('"error"') >= 0) {
+      return;
+    }
+    let rec: LatencySample[] = [];
+    try {
+      rec = c.recordUrlTest(out, this.clock());
+    } catch (e) {
+      throw CoreErrors.from(e as Object, CoreCall.OTHER);
+    }
+    if (rec.length > 0) {
+      const now = this.clock();
+      this.latencyEvents.emit(rec.map((r: LatencySample) => {
+        const u: LatencyUpdate = { id: r.id, latencyMs: r.ms < 0 ? LATENCY_TIMEOUT : r.ms, at: now };
+        return u;
+      }));
+    }
+  }
+
+  /** §17.c E20：暂按 Android 32（契约上限）。 */
+  static readonly URL_TEST_CONCURRENCY: number = 32;
 
   latencyUpdates(): EventStream<LatencyUpdate[]> {
     return this.latencyEvents;
@@ -940,8 +1645,17 @@ export class NativeEngine implements ZephyrEngine {
       (c: MobileCore) => c.previewSubscriptionUpdate(id, fetched)));
   }
 
-  /** 拉取 + 核心更新；隧道运行中的重载（§16.f E33）留给 M1 VPN 步骤。 */
+  /**
+   * 拉取 + 核心更新。§16.f E33：隧道运行中任何订阅更新成功后重建配置，与正在跑的不同才 zm_reload（失败 core_crashed，
+   * 更新本身已落盘不回滚，同 Android）。
+   */
   async updateSubscription(id: string): Promise<SubscriptionDiff> {
+    const d = await this.fetchAndUpdate(id);
+    await this.reloadIfRunning(true);
+    return d;
+  }
+
+  private async fetchAndUpdate(id: string): Promise<SubscriptionDiff> {
     const got = await this.fetch(this.fetchUrl(id));
     const fetched: FetchedSubscription = { body: got.body, userinfo: got.userinfo, nowMillis: this.clock() };
     const d = await this.callAsync(CoreCall.UPDATE_SUBSCRIPTION,
@@ -950,15 +1664,19 @@ export class NativeEngine implements ZephyrEngine {
     return NativeEngine.diff(d);
   }
 
+  /** 全部更新：单个失败不影响其余；有成功的合并为一次重载（配置没变不重载）。 */
   async updateAll(): Promise<SubscriptionDiff[]> {
     const ids = this.refreshSubs().filter((s: Subscription) => s.url !== undefined).map((s: Subscription) => s.id);
     const out: SubscriptionDiff[] = [];
     for (const id of ids) {
       try {
-        out.push(await this.updateSubscription(id));
+        out.push(await this.fetchAndUpdate(id));
       } catch (e) {
         // 单个失败不影响其余（同 Android updateAll）。
       }
+    }
+    if (out.length > 0) {
+      await this.reloadIfRunning(true);
     }
     return out;
   }
@@ -968,12 +1686,19 @@ export class NativeEngine implements ZephyrEngine {
     this.afterLibraryChange();
   }
 
-  /** §22.a：核心移到第一位并同步第 2 层规则（节点库不重建）。运行中重写配置 + reload 留给 M1 VPN 步骤。 */
+  /**
+   * §22.a：核心移到第一位并同步第 2 层规则（节点库不重建）。顺序变了且隧道运行中 → 用新的第一个订阅重写配置并重载
+   * （§16.b③：连接中排队；失败 core_crashed，新顺序保留，同 Android）。
+   */
   async setActiveSubscription(id: string): Promise<Subscription[]> {
+    const before = this.subs.value.length > 0 ? this.subs.value[0].id : undefined;
     const list = await this.callAsync(CoreCall.OTHER, (c: MobileCore) => c.setActiveSubscription(id));
     const out = list.map((s: CoreSubscription) => NativeEngine.sub(s));
     this.subs.value = out;
     this.refreshScenes();
+    if (before !== id) {
+      await this.reloadIfRunning();
+    }
     return out;
   }
 
@@ -1023,17 +1748,52 @@ export class NativeEngine implements ZephyrEngine {
     }
   }
 
+  /** 已连接时每秒 MihomoClient.recentHosts(limit ≤ 50)；流是共享的，limit 取最近一次调用的值。 */
   recentHosts(limit: number): EventStream<ConnectionInfo[]> {
+    this.hostLimit = limit;
     return this.hostEvents;
   }
 
-  connectionTrace(host: string): Promise<ConnectionTrace> {
-    return NativeEngine.ni<ConnectionTrace>('connectionTrace');
+  /** §13：运行中连接的轨迹；未连接 not_running，host 当前无连接 node_not_found。 */
+  async connectionTrace(host: string): Promise<ConnectionTrace> {
+    const l = this.live();
+    if (l === undefined) {
+      this.requireCore();
+      throw new ZephyrError(ErrorCode.NOT_RUNNING, 'trace needs a running core');
+    }
+    let t: HostTrace;
+    try {
+      t = await l.hostTrace(host);
+    } catch (e) {
+      throw CoreErrors.from(e as Object, CoreCall.CONNECTION_TRACE);
+    }
+    const direct = t.node === 'DIRECT';
+    const via = t.chain.length > 2 ? t.chain.slice(1, t.chain.length - 1).join(' · ') : undefined;
+    const out: ConnectionTrace = {
+      host: t.host, lastSeenAt: t.lastSeenAt, connections: t.connections, totalBytes: t.totalBytes, rule: t.rule,
+      scene: t.scene, node: direct ? undefined : this.summary(t.node, undefined, undefined), via: via
+    };
+    return out;
   }
 
-  /** 契约 §13：核心记下覆写（改完需重载，运行中重载留给 M1 VPN 步骤）。 */
+  /** 契约 §13：核心记下覆写，运行中重载；重载失败恢复原覆写（§16.b③）。 */
   async overrideHost(host: string, target: TraceTarget, sceneId: string | undefined, persistent: boolean): Promise<void> {
+    let old: HostOverride | null = null;
+    try {
+      old = this.requireCore().hostOverride(host);
+    } catch (e) {
+      old = null;
+    }
     this.call(CoreCall.OVERRIDE_HOST, (c: MobileCore) => c.overrideHost(host, NativeEngine.coreTarget(target), sceneId, persistent));
+    const prev = old;
+    await this.rollbackOnFailure(() => {
+      const c = this.requireCore();
+      if (prev !== null) {
+        c.overrideHost(prev.host, prev.target, prev.sceneId, prev.persistent);
+      } else {
+        c.overrideHost(host, 'unchanged', undefined, persistent);
+      }
+    }, () => this.reloadIfRunning());
   }
 
   logs(): EventStream<LogLine> {
@@ -1057,11 +1817,81 @@ export class NativeEngine implements ZephyrEngine {
     return this.settingsState;
   }
 
-  /** 设置落盘由 SettingsStore 负责；这里同步核心的测速有效期（§15.e）。运行中热重载（E15）留给 M1 VPN 步骤。 */
+  /**
+   * 设置落盘由 SettingsStore 负责（这里抛错它就不写盘）。同步核心的测速有效期（§15.e）与各订阅的自动更新间隔
+   * （§16.c / §16.g②，0 = 手动的不动）。E15：DNS / 本地代理变了且隧道运行中 → 改写意图并热重载；失败把设置、
+   * 有效期、各订阅间隔都恢复原值再抛错（§16.b③），页面提示“未能应用更改”。MTU / IPv6 / TUN 栈需重连，不重载。
+   */
   async updateSettings(patch: Settings): Promise<void> {
+    const old = this.settingsState.value;
     const s = copySettings(patch);
     this.settingsState.value = s;
     this.applyTtl(s);
+    const changed = old.autoUpdateHours !== s.autoUpdateHours ? this.applyAutoUpdateToAll(s.autoUpdateHours) : [];
+    if (!NativeEngine.affectsRuntime(old, s)) {
+      return;
+    }
+    try {
+      await this.reloadIfRunning();
+    } catch (e) {
+      this.settingsState.value = old;
+      this.applyTtl(old);
+      this.restoreAutoUpdate(changed);
+      throw e as Error;
+    }
+  }
+
+  /** E15：进运行配置、可热重载的字段（iOS affectsRuntime；TUN 栈 / MTU / IPv6 需重连，不在内）。 */
+  static affectsRuntime(a: Settings, b: Settings): boolean {
+    const da = a.dns;
+    const db = b.dns;
+    return da.fakeIp !== db.fakeIp || da.ipv6 !== db.ipv6 || da.nameservers.join('\n') !== db.nameservers.join('\n') ||
+      da.fallback.join('\n') !== db.fallback.join('\n') || a.localProxyEnabled !== b.localProxyEnabled ||
+      a.localProxyPort !== b.localProxyPort || a.localProxyAuth !== b.localProxyAuth;
+  }
+
+  /** 返回改过的 [订阅 id, 原小时数]，供回滚。 */
+  private applyAutoUpdateToAll(hours: number): SubHours[] {
+    const c = this.core;
+    const out: SubHours[] = [];
+    if (c === undefined) {
+      return out;
+    }
+    let list: CoreSubscription[] = [];
+    try {
+      list = c.subscriptions();
+    } catch (e) {
+      return out;
+    }
+    for (const sub of list) {
+      if (sub.autoUpdateHours > 0 && sub.autoUpdateHours !== hours) {
+        try {
+          c.setSubscriptionAutoUpdate(sub.id, hours);
+          out.push(new SubHours(sub.id, sub.autoUpdateHours));
+        } catch (e) {
+          // 单个失败不阻断（越界值 SettingsStore 已拦）。
+        }
+      }
+    }
+    if (out.length > 0) {
+      this.refreshSubs();
+    }
+    return out;
+  }
+
+  private restoreAutoUpdate(prev: SubHours[]): void {
+    const c = this.core;
+    if (c === undefined || prev.length === 0) {
+      return;
+    }
+    for (const p of prev) {
+      try {
+        c.setSubscriptionAutoUpdate(p.id, p.hours);
+      } catch (e) {
+        // 尽力恢复。
+      }
+    }
+    this.refreshSubs();
   }
 
   async storage(): Promise<StorageInfo> {
@@ -1076,12 +1906,36 @@ export class NativeEngine implements ZephyrEngine {
     return out;
   }
 
-  localProxyCredential(): Promise<string> {
-    return NativeEngine.ni<string>('localProxyCredential');
+  /** §16.g①：Asset 里的 `zephyr:<24>`，没有就生成并保存；存不进 → internal（调用方不开本地代理）。 */
+  async localProxyCredential(): Promise<string> {
+    try {
+      return await this.creds().get();
+    } catch (e) {
+      throw new ZephyrError(ErrorCode.INTERNAL, 'credential store: ' + ZephyrError.from(e as Object).message);
+    }
   }
 
-  resetLocalProxyCredential(): Promise<string> {
-    return NativeEngine.ni<string>('resetLocalProxyCredential');
+  /** 换新密码；本地代理开着且要密码时随后热重载，失败把旧密码放回（§16.b③，运行中的内核还是旧的）。 */
+  async resetLocalProxyCredential(): Promise<string> {
+    const st = this.creds();
+    let previous = '';
+    let fresh = '';
+    try {
+      previous = await st.get();
+      fresh = await st.reset();
+    } catch (e) {
+      throw new ZephyrError(ErrorCode.INTERNAL, 'credential store: ' + ZephyrError.from(e as Object).message);
+    }
+    const s = this.settingsState.value;
+    if (s.localProxyEnabled && s.localProxyAuth) {
+      try {
+        await this.reloadIfRunning();
+      } catch (e) {
+        await st.restore(previous).catch(() => {});
+        throw e as Error;
+      }
+    }
+    return fresh;
   }
 
   // ── 9. 命令 ──────────────────────────────────────────────────────────────

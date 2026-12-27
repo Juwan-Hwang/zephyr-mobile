@@ -58,6 +58,8 @@ export interface MihomoNative {
   /** zm_logs，返回 JSON（见 mihomo-mobile/logs.go）。 */
   logs(since: number, minLevel: string, limit: number): string;
   version(): string;
+  /** zm_set_geodata_timeout（§20.b）：0 = 只用本地文件（缺了立刻 `geodata missing:`），负数恢复默认 15000 ms。 */
+  setGeodataTimeout(ms: number): void;
   /** zm_set_socket_hook；undefined 卸载。 */
   setSocketHook(hook: SocketHook | undefined): void;
 }
@@ -113,6 +115,10 @@ export class StubMihomoNative implements MihomoNative {
 
   version(): string {
     throw StubMihomoNative.err('zm_version');
+  }
+
+  setGeodataTimeout(ms: number): void {
+    // 没有内核就不下载。
   }
 
   setSocketHook(hook: SocketHook | undefined): void {
