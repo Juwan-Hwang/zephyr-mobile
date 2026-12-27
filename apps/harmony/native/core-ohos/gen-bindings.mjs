@@ -3,7 +3,7 @@
 // 规则与 tools/check-contract-exports.mjs 相同：`#[…uniffi::export…] impl X { pub fn … }` 的方法与顶层 `pub fn`，
 // 以及 uniffi Record / Enum 类型。一对一转发，只做类型转换，不加业务逻辑。
 //
-// 用法：node apps/harmony/native/core-ohos/gen-bindings.mjs          重新生成
+// 用法：node apps/harmony/native/core-ohos/gen-bindings.mjs          重新生成（同时写 entry/src/main/cpp/types/libcore_ohos/index.d.ts）
 //       node apps/harmony/native/core-ohos/gen-bindings.mjs --check  只比对，生成结果与仓库不一致则退出 1
 //
 // 类型映射（JS 侧）：
@@ -361,7 +361,12 @@ for (const [owner] of Object.entries(CLASSES)) {
 }
 
 // ── 写出 / 比对 ─────────────────────────────────────────────────────────
-const outputs = { [join(here, 'src/generated.rs')]: rs.join('\n'), [join(here, 'index.d.ts')]: d.join('\n') };
+// entry 模块经 oh-package 的 file: 依赖（entry/src/main/cpp/types/libcore_ohos）引用同一份声明：两处内容完全相同。
+const outputs = {
+  [join(here, 'src/generated.rs')]: rs.join('\n'),
+  [join(here, 'index.d.ts')]: d.join('\n'),
+  [join(here, '../../entry/src/main/cpp/types/libcore_ohos/index.d.ts')]: d.join('\n'),
+};
 let drift = 0;
 for (const [p, text] of Object.entries(outputs)) {
   let old = '';
