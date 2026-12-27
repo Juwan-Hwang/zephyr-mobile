@@ -4,8 +4,12 @@
  *   engine.reportConnectFailure，让首页按错误码显示原因。engine.connect 自己失败（如没有订阅）→ 停掉扩展并回报。
  * - disconnect：engine.disconnect → vpn.stop。
  * - 运行中扩展自己变 IDLE（系统设置里关掉 VPN、被别的 VPN 顶掉）→ engine.disconnect，开关跟着回到“未连接”。
+ * - §23.c：每次 engine.connect 前取生效订阅（列表第一个）的 runtimeConfigNotes，非空时打一行 info
+ *   `runtime config keeps subscription keys: …`（hilog，不进 UI）；取不到就跳过。
  * vpn 为 undefined（DevEco 预览器没有 UIAbility）时只驱动引擎，界面照常可点。
  */
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { Diagnostics } from '../engine/Diagnostics';
 import { ConnectionStatus, ErrorCode, ZephyrErrorInfo } from '../engine/Model';
 import { EventStream, Subscription as StreamSub } from '../engine/Stream';
 import { ZephyrEngine, ZephyrError } from '../engine/ZephyrEngine';
@@ -74,6 +78,7 @@ export class ConnectionCoordinator {
     try {
       const vpn = this.vpn;
       if (vpn === undefined) {
+        await this.logRuntimeNotes();
         await this.engine.connect();
         return;
       }
@@ -111,8 +116,26 @@ export class ConnectionCoordinator {
     }
   }
 
+  /** §23.c：返回打出的那一行（测试用）；没有订阅 / 没有保留键 / 引擎不支持 → undefined。 */
+  async logRuntimeNotes(): Promise<string | undefined> {
+    const subs = this.engine.subscriptions().value;
+    if (subs.length === 0) {
+      return undefined;
+    }
+    try {
+      const line = Diagnostics.runtimeNotesLine(await this.engine.runtimeConfigNotes(subs[0].id));
+      if (line !== undefined) {
+        hilog.info(0x5A50, 'Zephyr', '%{public}s', line);
+      }
+      return line;
+    } catch (e) {
+      return undefined;
+    }
+  }
+
   private async engineConnect(): Promise<void> {
     try {
+      await this.logRuntimeNotes();
       await this.engine.connect();
     } catch (e) {
       const err = ZephyrError.from(e as Object);
