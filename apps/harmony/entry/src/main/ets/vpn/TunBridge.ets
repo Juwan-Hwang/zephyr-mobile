@@ -8,10 +8,11 @@
  */
 import { fileIo } from '@kit.CoreFileKit';
 import { MihomoNative } from './MihomoNative';
+import { configFingerprint, ZmLogLine, ZmLogs } from './LiveChannel';
 
 /**
  * 生成运行时配置：活动订阅 + Zephyr 设置 + tun fd，控制面走私有 unix socket（Android CoreEngine.runtimeConfig
- * 的等价物）。resolve undefined = 没有活动订阅。由 core-ohos 提供，目前没有实现（见 ZephyrVpnExtAbility）。
+ * 的等价物）。resolve undefined = 没有活动订阅。由 core-ohos runtimeConfig 提供（CoreRuntimeConfig.provider）。
  */
 export type RuntimeConfigProvider = (tunFd: number, controllerUnix: string) => Promise<string | undefined>;
 
@@ -39,19 +40,61 @@ export class SimulatedTunBridge implements TunBridge {
   }
 }
 
-/** 真实路径：runtimeConfig(fd) → zm_start。mihomo 直接从 fd 读包。 */
+/** zm_start 之后从内核日志里认 TUN 是否起来（对照 Android TunStartCheck：mihomo 的 ReCreateTun 失败只记日志）。 */
+export class TunStartCheck {
+  static readonly TUN_ERROR: string = 'Start TUN listening error:';
+  static readonly TUN_OK: string = '[TUN] Tun adapter listening at';
+  static readonly PREFIX: string = 'tun start failed: ';
+
+  /** 第一个 TUN 结论：'' = 在听；非空 = 失败原因；undefined = 还没有结论。 */
+  static outcome(messages: string[]): string | undefined {
+    for (const m of messages) {
+      const i = m.indexOf(TunStartCheck.TUN_ERROR);
+      if (i >= 0) {
+        const r = m.substring(i + TunStartCheck.TUN_ERROR.length).trim();
+        return r.length > 0 ? r : 'unknown';
+      }
+      if (m.indexOf(TunStartCheck.TUN_OK) >= 0) {
+        return '';
+      }
+    }
+    return undefined;
+  }
+}
+
+/** zm_reload 一次的结果。skipped：onlyIfChanged 且重建出的配置与正在跑的相同（§16.f E33）。 */
+export interface BridgeReload {
+  skipped: boolean;
+  /** undefined = 成功；否则内核 / 生成配置的错误串。 */
+  error?: string;
+  /** 生成配置阶段失败时的原始异常（调用方按 §16.b① 分码）；内核失败时 undefined。 */
+  configError?: Object;
+}
+
+/** 真实路径：runtimeConfig(fd) → zm_start；运行中 reload(新配置来源) → zm_reload（同一 fd）。 */
 export class NativeTunBridge implements TunBridge {
   readonly createsTun: boolean = true;
   readonly name: string = 'native';
+  /** zm_start 之后等 TUN 结论的上限（同 Android 1.5 s）；没等到不算失败。 */
+  static readonly TUN_VERDICT_MS: number = 1500;
   private mihomo: MihomoNative;
   private homeDir: string;
   private config: RuntimeConfigProvider;
   private started: boolean = false;
+  private tunFd: number = -1;
+  /** 正在跑的配置的指纹（configFingerprint），正文含节点凭据，不留。 */
+  private loaded: string = '';
+  /** zm_start 之前的准备（§20.d 地理数据）；失败不阻断启动。 */
+  prepare: (() => Promise<void>) | undefined = undefined;
 
   constructor(mihomo: MihomoNative, homeDir: string, config: RuntimeConfigProvider) {
     this.mihomo = mihomo;
     this.homeDir = homeDir;
     this.config = config;
+  }
+
+  get running(): boolean {
+    return this.started;
   }
 
   async start(tunFd: number): Promise<string | undefined> {
@@ -68,18 +111,79 @@ export class NativeTunBridge implements TunBridge {
     if (cfg === undefined) {
       return 'no active subscription';
     }
+    const prep = this.prepare;
+    if (prep !== undefined) {
+      try {
+        await prep();
+      } catch (e) {
+        // 地理数据缺了由 zm_start 报 `geodata missing:`（§20.b），这里不拦。
+      }
+    }
     try {
       this.mihomo.setMemoryLimit(TunBridges.MEMORY_LIMIT);
       // 上次崩溃留下的 socket 会让监听失败。
       if (fileIo.accessSync(sock)) {
         fileIo.unlinkSync(sock);
       }
-      const err = await this.mihomo.start(this.homeDir, cfg, sock);
+      const since = TunBridges.logSeq(this.mihomo);
+      let err = await this.mihomo.start(this.homeDir, cfg, sock);
+      if (err === undefined) {
+        const tun = await TunBridges.tunVerdict(this.mihomo, since, NativeTunBridge.TUN_VERDICT_MS);
+        if (tun !== undefined && tun.length > 0) {
+          this.mihomo.stop();
+          err = TunStartCheck.PREFIX + tun;
+        }
+      }
       this.started = err === undefined;
+      if (this.started) {
+        this.tunFd = tunFd;
+        this.loaded = configFingerprint(cfg);
+      }
       return err;
     } catch (e) {
       return e instanceof Error ? (e as Error).message : 'zm_start failed';
     }
+  }
+
+  /**
+   * 热重载（§16.b③）：用新的配置来源（UI 改过的意图）按同一 tun fd 重建配置 → zm_reload。
+   * onlyIfChanged 且指纹不变 → skipped。未运行 → error 'not running'。
+   */
+  async reload(config: RuntimeConfigProvider, onlyIfChanged: boolean): Promise<BridgeReload> {
+    if (!this.started || this.tunFd < 0) {
+      const r: BridgeReload = { skipped: false, error: 'not running' };
+      return r;
+    }
+    let cfg: string | undefined;
+    try {
+      cfg = await config(this.tunFd, TunBridges.controllerSocket(this.homeDir));
+    } catch (e) {
+      const r: BridgeReload = {
+        skipped: false, error: e instanceof Error ? (e as Error).message : 'runtime config failed', configError: e as Object
+      };
+      return r;
+    }
+    if (cfg === undefined) {
+      const r: BridgeReload = { skipped: false, error: 'no active subscription' };
+      return r;
+    }
+    const fp = configFingerprint(cfg);
+    if (onlyIfChanged && fp === this.loaded) {
+      const r: BridgeReload = { skipped: true };
+      return r;
+    }
+    let err: string | undefined;
+    try {
+      err = await this.mihomo.reload(cfg);
+    } catch (e) {
+      err = e instanceof Error ? (e as Error).message : 'zm_reload failed';
+    }
+    if (err === undefined) {
+      this.config = config;
+      this.loaded = fp;
+    }
+    const r: BridgeReload = { skipped: false, error: err };
+    return r;
   }
 
   stop(): void {
@@ -87,6 +191,8 @@ export class NativeTunBridge implements TunBridge {
       return;
     }
     this.started = false;
+    this.tunFd = -1;
+    this.loaded = '';
     try {
       this.mihomo.stop();
       this.mihomo.freeOSMemory();
@@ -165,6 +271,38 @@ export class TunBridges {
   /** mihomo home 目录下的控制 socket；zm_start 与 REST 客户端同一路径。 */
   static controllerSocket(homeDir: string): string {
     return homeDir + '/ctl.sock';
+  }
+
+  /** 环形缓冲当前最新序号（Android Mihomo.logSeq）；取不到 = 0。 */
+  static logSeq(m: MihomoNative): number {
+    try {
+      return ZmLogs.parse(m.logs(Number.MAX_SAFE_INTEGER, 'error', 1)).seq;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  /** 等 since 之后日志里的 TUN 结论（TunStartCheck.outcome），最多 timeoutMs；没有结论 → undefined。 */
+  static async tunVerdict(m: MihomoNative, since: number, timeoutMs: number): Promise<string | undefined> {
+    const deadline = Date.now() + timeoutMs;
+    while (true) {
+      let msgs: string[] = [];
+      try {
+        msgs = ZmLogs.parse(m.logs(since, 'info', 200)).lines.map((l: ZmLogLine) => l.msg);
+      } catch (e) {
+        return undefined;
+      }
+      const o = TunStartCheck.outcome(msgs);
+      if (o !== undefined) {
+        return o;
+      }
+      if (Date.now() >= deadline) {
+        return undefined;
+      }
+      await new Promise<void>((resolve: () => void) => {
+        setTimeout(resolve, 50);
+      });
+    }
   }
 
   /** mihomo home：filesDir/mihomo（不存在则建）。 */

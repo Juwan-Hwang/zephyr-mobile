@@ -114,6 +114,13 @@ export interface StartIntentInput {
   localProxy?: IntentLocalProxy;
 }
 
+/** amend() 的输入：只含热生效字段。 */
+export interface IntentAmend {
+  mode: string;
+  dns?: IntentDns;
+  localProxy?: IntentLocalProxy;
+}
+
 export const START_INTENT_VERSION: number = 1;
 
 function isStringArray(v: Object | undefined | null): boolean {
@@ -228,6 +235,34 @@ export class StartIntentStore {
       dns: decodeDns(input.dns),
       tunStack: decodeStack(input.tunStack),
       localProxy: decodeLocalProxy(input.localProxy)
+    };
+    writeFileAtomic(this.dir, INTENT_FILE, StartIntentStore.encode(next));
+    return next;
+  }
+
+  /**
+   * 热重载前（§16.b③ / E15）：改写当前意图里**热生效**的字段——模式、DNS、本地代理——generation 不变（扩展不当它是新会话）。
+   * MTU / IPv6 / TUN 栈“需重连”（§16.c），tun 已按旧值建好，这里不动。没有意图或已断开 → undefined（不写）。
+   */
+  amend(patch: IntentAmend): StartIntent | undefined {
+    const cur = this.read();
+    if (cur === undefined || !cur.active) {
+      return undefined;
+    }
+    const next: StartIntent = {
+      v: START_INTENT_VERSION,
+      generation: cur.generation,
+      active: cur.active,
+      at: Date.now(),
+      auto: cur.auto,
+      mode: patch.mode,
+      mtu: cur.mtu,
+      ipv6: cur.ipv6,
+      excludedApps: cur.excludedApps.slice(),
+      allowSimulated: cur.allowSimulated,
+      dns: decodeDns(patch.dns),
+      tunStack: cur.tunStack,
+      localProxy: decodeLocalProxy(patch.localProxy)
     };
     writeFileAtomic(this.dir, INTENT_FILE, StartIntentStore.encode(next));
     return next;

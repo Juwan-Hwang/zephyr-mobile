@@ -8,7 +8,8 @@
  */
 import { ZephyrEngine } from '../engine/ZephyrEngine';
 import { MockEngine } from '../engine/MockEngine';
-import { VpnController } from '../vpn/VpnController';
+import { VpnController, VpnRuntimeHooks } from '../vpn/VpnController';
+import { NativeEngine } from '../engine/native/NativeEngine';
 import { ConnectionCoordinator } from './ConnectionCoordinator';
 import { LogsModel } from './LogsModel';
 import { MemoryBackend, SettingsStore } from './SettingsStore';
@@ -42,6 +43,10 @@ export class AppServices {
     this.settings = settings;
     this.vpn = vpn;
     this.connection = new ConnectionCoordinator(engine, vpn);
+    // 真实引擎：热重载 / 意图改写经 VpnController 的跨进程文件（§16.b③）。
+    if (engine instanceof NativeEngine && vpn !== undefined) {
+      (engine as NativeEngine).setRuntimeHooks(new VpnRuntimeHooks(vpn));
+    }
     this.logs = new LogsModel(engine);
   }
 
@@ -68,6 +73,9 @@ export class AppServices {
   }
 
   dispose(): void {
+    if (this.engine instanceof NativeEngine) {
+      (this.engine as NativeEngine).setRuntimeHooks(undefined);
+    }
     this.settings.dispose();
     this.connection.dispose();
     this.logs.stop();
