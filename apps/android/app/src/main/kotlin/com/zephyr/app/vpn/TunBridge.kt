@@ -10,6 +10,7 @@ import com.zephyr.engine.ZephyrException
 import com.zephyr.engine.Settings
 import com.zephyr.engine.ZephyrEngine
 import com.zephyr.engine.core.CoreEngine
+import com.zephyr.engine.core.LoadedConfig
 import com.zephyr.engine.core.Mihomo
 import com.zephyr.engine.core.TunStartCheck
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +50,8 @@ interface TunBridge {
      */
     class Embedded(private val ctx: Context, private val engine: CoreEngine, private val settings: Settings, private val mode: ProxyMode) : TunBridge {
         override val createsTun = true
+        /** What the running core loaded: subscription updates skip `zm_reload` when the rebuilt config is the same. */
+        private val loaded = LoadedConfig()
         override suspend fun attach(fd: ParcelFileDescriptor): ZephyrError? {
             val sock = controllerSocket(ctx)
             engine.tunnelStarting = true // §16.b ③: changes from here on are queued, applied once after start
@@ -97,10 +100,18 @@ interface TunBridge {
                 // this the tun fd is never read and every app's traffic goes nowhere. Stop and report the real reason.
                 ?: Mihomo.tunStartError(since)?.also { withContext(Dispatchers.IO) { Mihomo.stop() } }
             if (err == null) engine.tunnelStarted() // usage ledger: a fresh core counts from zero (audit E39)
-            if (err == null) engine.reloader = {
+            if (err == null) loaded.record(config)
+            if (err == null) engine.reloader = { onlyIfChanged ->
                 // Scene/exception/override changes that need new groups or rules: same fd, fresh config.
+                // Subscription updates pass onlyIfChanged: the same config as the running one is not reloaded (desktop f157078f).
                 val s = engine.settings().first(); val m = engine.connectionState().first().mode
-                reloadWith(engine.runtimeConfig(fd.fd, sock.path, s, m)) { withContext(Dispatchers.IO) { Mihomo.reload(it) } }
+                reloadWith(engine.runtimeConfig(fd.fd, sock.path, s, m)) { cfg ->
+                    when (val o = loaded.reload(cfg, onlyIfChanged) { withContext(Dispatchers.IO) { Mihomo.reload(it) } }) {
+                        LoadedConfig.Outcome.Skipped -> { android.util.Log.i("Zephyr", "subscription update: config unchanged, no reload"); null }
+                        LoadedConfig.Outcome.Reloaded -> null
+                        is LoadedConfig.Outcome.Failed -> o.error
+                    }
+                }
             }
             // §16.b③ 连接中: settings changed while connecting (e.g. 本地代理 port / 需要密码) are applied once, right after start.
             if (err == null) {

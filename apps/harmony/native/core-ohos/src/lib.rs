@@ -1,17 +1,21 @@
-//! core-ohos：core-mobile 的 napi-ohos 薄层（M0，只导出少量 API 验证链路）。
+//! core-ohos：core-mobile 的 napi-ohos 薄层。
 //!
 //! ArkTS 侧：`import core from 'libcore_ohos.so'`，类型见 `index.d.ts`。
-//! 不做业务逻辑；新增导出时保持"一对一转发 + 类型转换"。
+//! 不做业务逻辑：core-mobile 的每个 UniFFI 导出一对一转发，只做类型转换。
+//! - `generated.rs`：由 `gen-bindings.mjs` 从 core-mobile 源码生成（Record / Enum 转换与全部方法）；
+//! - `support.rs`：手写的错误、数值、BigInt、后台线程与进度回调辅助；
+//! - 本文件：两个 UniFFI Object（MobileCore、MihomoClient）的 napi 类与构造函数，及 core-ohos 自身的 version / greeting。
 
 use std::sync::Arc;
 
 use napi_derive_ohos::napi;
-use napi_ohos::{Error, Result, Status};
-use zephyr_mobile_core::{engine::core_greeting, MobileCore as Core, MobileError};
+use napi_ohos::Result;
+use zephyr_mobile_core::{engine::core_greeting, mihomo::MihomoClient as Mihomo, MobileCore as Core};
 
-fn to_napi(e: MobileError) -> Error {
-    Error::new(Status::GenericFailure, e.to_string())
-}
+// 注意：`#[napi] impl` 只认在它之前展开过的 `#[napi(js_name = …)] struct`，否则用 Rust 名注册，
+// 而 napi 按 TypeId 合并类、最后注册的名字生效（ArkTS 侧会看到 `JsMobileCore`）。
+// 所以 generated / support 模块声明放在本文件末尾，两个类的 struct 先展开。
+use support::to_napi;
 
 /// core-ohos 自身版本（Cargo 包版本）。
 #[napi]
@@ -19,56 +23,16 @@ pub fn version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
-/// zephyr-core 链接探针（转发 core-mobile 的 `core_greeting`）。
+/// zephyr-core 链接探针（与生成的 `coreGreeting` 相同，保留给 M0 的调用方）。
 #[napi]
 pub fn greeting() -> String {
     core_greeting()
 }
 
-#[napi(object)]
-pub struct SubscriptionsSummary {
-    pub count: i32,
-    pub total_nodes: i64,
-}
-
-#[napi(object)]
-pub struct BuildReport {
-    pub total: i64,
-    pub skipped: i64,
-    pub added: i64,
-    pub removed: i64,
-    pub kept: i64,
-    pub took_millis: i64,
-}
-
-/// 包装 core-mobile 的 `MobileCore`。
-/// §15.c 节点漏斗（`nodeFunnel` / §19.a `sceneFunnel` 共用）。
-#[napi(object)]
-pub struct NodeFunnel {
-    pub source_count: u32,
-    pub pool_size: i64,
-    pub tested: i64,
-    pub reachable: i64,
-    pub under_threshold: i64,
-    pub threshold_ms: i32,
-}
-
-impl From<zephyr_mobile_core::node_api::NodeFunnel> for NodeFunnel {
-    fn from(f: zephyr_mobile_core::node_api::NodeFunnel) -> Self {
-        Self {
-            source_count: f.source_count,
-            pool_size: f.pool_size as i64,
-            tested: f.tested as i64,
-            reachable: f.reachable as i64,
-            under_threshold: f.under_threshold as i64,
-            threshold_ms: f.threshold_ms,
-        }
-    }
-}
-
+/// 包装 core-mobile 的 `MobileCore`；方法在 `generated.rs`。
 #[napi(js_name = "MobileCore")]
 pub struct JsMobileCore {
-    inner: Arc<Core>,
+    pub(crate) inner: Arc<Core>,
 }
 
 #[napi]
@@ -78,41 +42,24 @@ impl JsMobileCore {
     pub fn new(data_dir: String) -> Result<Self> {
         Ok(Self { inner: Core::new(data_dir).map_err(to_napi)? })
     }
+}
 
-    /// 同步：订阅数与节点总数。
-    #[napi]
-    pub fn subscriptions_summary(&self) -> SubscriptionsSummary {
-        let s = self.inner.subscriptions_summary();
-        SubscriptionsSummary { count: s.count, total_nodes: s.total_nodes }
-    }
+/// 包装 core-mobile 的 `MihomoClient`（mihomo external-controller 的 unix socket 客户端）；方法在 `generated.rs`。
+#[napi(js_name = "MihomoClient")]
+pub struct JsMihomoClient {
+    pub(crate) inner: Arc<Mihomo>,
+}
 
-    /// 异步（tokio 阻塞线程池，不占 ArkTS 主线程）：用 mock 生成器建库，scale=1.0 约 1300 万节点。
-    #[napi]
-    pub async fn rebuild_mock_nodes(&self, scale: f64) -> Result<BuildReport> {
-        let core = self.inner.clone();
-        let r = napi_ohos::tokio::task::spawn_blocking(move || core.rebuild_mock_nodes(scale))
-            .await
-            .map_err(|e| Error::new(Status::GenericFailure, format!("join: {e}")))?
-            .map_err(to_napi)?;
-        Ok(BuildReport {
-            total: r.total as i64,
-            skipped: r.skipped as i64,
-            added: r.diff.added as i64,
-            removed: r.diff.removed as i64,
-            kept: r.diff.kept as i64,
-            took_millis: r.took_millis as i64,
-        })
-    }
-
-    /// 同步：§15.c 全局节点漏斗（场景 sheet lede、§18.a 节点页判断句）。
-    #[napi]
-    pub fn node_funnel(&self, now_millis: i64, max_age_millis: i64, threshold_ms: i32) -> Result<NodeFunnel> {
-        self.inner.node_funnel(now_millis, max_age_millis, threshold_ms).map(NodeFunnel::from).map_err(to_napi)
-    }
-
-    /// 同步：§19.a 场景漏斗（首页场景卡迷你漏斗）；未知 sceneId 抛错（SceneNotFound）。
-    #[napi]
-    pub fn scene_funnel(&self, scene_id: String, now_millis: i64, max_age_millis: i64, threshold_ms: i32) -> Result<NodeFunnel> {
-        self.inner.scene_funnel(scene_id, now_millis, max_age_millis, threshold_ms).map(NodeFunnel::from).map_err(to_napi)
+#[napi]
+impl JsMihomoClient {
+    /// socket_path：控制 socket 路径。构造不连接，调用方法时才连。
+    #[napi(constructor)]
+    pub fn new(socket_path: String) -> Self {
+        Self { inner: Mihomo::new(socket_path) }
     }
 }
+
+pub mod generated;
+#[cfg(all(target_os = "linux", not(target_env = "ohos")))]
+mod host_shim;
+pub mod support;
