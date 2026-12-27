@@ -29,6 +29,7 @@ jobs:
     outputs:
       ios: ${{ steps.d.outputs.ios }}
       android: ${{ steps.d.outputs.android }}
+      ohos: ${{ steps.d.outputs.ohos }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -38,17 +39,18 @@ jobs:
         run: |
           ios=$([ -f apps/ios/project.yml ] && echo true || echo false)
           android=$([ -f apps/android/settings.gradle.kts ] && echo true || echo false)
-          # PR 只跑受影响的平台：共享层（core/mihomo/tokens/contract/tools/CI）改动两端都跑
+          ohos=$([ -d apps/harmony/native ] && echo true || echo false)
+          # PR 只跑受影响的平台：共享层（core/mihomo/tokens/contract/tools/CI）改动各端都跑
           if [ -n "$BASE" ]; then
             changed=$(git diff --name-only "$BASE"...HEAD)
             shared='^(core-mobile/|mihomo-mobile/|tokens/|contract/|tools/|vendor/|\.github/|\.gitmodules$)'
-            if ! echo "$changed" | grep -qE "$shared"; then
-              echo "$changed" | grep -q '^apps/ios/' || ios=false
-              echo "$changed" | grep -q '^apps/android/' || android=false
+            if ! grep -qE "$shared" <<<"$changed"; then
+              grep -q '^apps/ios/' <<<"$changed" || ios=false
+              grep -q '^apps/android/' <<<"$changed" || android=false
+              grep -q '^apps/harmony/' <<<"$changed" || ohos=false
             fi
           fi
-          echo "ios=$ios" >> "$GITHUB_OUTPUT"
-          echo "android=$android" >> "$GITHUB_OUTPUT"
+          { echo "ios=$ios"; echo "android=$android"; echo "ohos=$ohos"; } >> "$GITHUB_OUTPUT"
   contract:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -134,6 +136,60 @@ jobs:
           go vet ./...
       - name: mihomo 补丁（mihomo-mobile/patches/series）能打上 + go vet（含 GOOS=android）+ 补丁自带测试
         run: tools/build-mihomo.sh check-patches
+  ohos:
+    # M4（#241）：鸿蒙原生库。工具链 tools/setup-ohos-toolchain.sh（go-patch go1.27.3 + OpenHarmony 6.1 SDK native，SHA256 钉死，整目录缓存）；
+    # libzmihomo.so（tools/build-mihomo.sh ohos，含 TLS / DT_NEEDED / 导出检查）、core-mobile 交叉编译（--no-default-features，core-ohos 的依赖方式）、
+    # libcore_ohos.so（apps/harmony/native/core-ohos/build.sh + check-ohos-so.sh）、mihomo 补丁检查。
+    # 暂不阻塞合并：SDK 整包约 2.5 GB（GitHub 镜像 openharmony-rs/ohos-sdk，失败回落华为云），缓存未命中时下载偶发失败；
+    # go-patch 上游 2026-12-01 换过一次同版本资产。连续稳定后再去掉 continue-on-error。
+    needs: detect
+    if: needs.detect.outputs.ohos == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - uses: actions/cache@v4
+        with:
+          path: ~/ohos-toolchain
+          key: ohos-toolchain-${{ runner.os }}-${{ hashFiles('tools/setup-ohos-toolchain.sh') }}
+      - name: 鸿蒙工具链（go-patch go1.27.3 + OpenHarmony 6.1 SDK native；已缓存则只校验）
+        run: tools/setup-ohos-toolchain.sh "$HOME/ohos-toolchain"
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.27', cache-dependency-path: mihomo-mobile/go.sum }
+      - name: mihomo 补丁（mihomo-mobile/patches/series，含 ohos 的 gvisor-fstat-tun.patch）能打上 + vet + 补丁自带测试
+        run: tools/build-mihomo.sh check-patches
+      - name: libzmihomo.so（ohos arm64，go-patch GOOS=openharmony，c-shared；脚本内查静态 TLS / DT_NEEDED / zm_* 导出）
+        run: tools/build-mihomo.sh ohos
+      - name: libzmihomo.so 再过一遍鸿蒙端的 check-ohos-so.sh
+        run: apps/harmony/native/scripts/check-ohos-so.sh --arch arm64 --expect "$(grep -h '^//export ' mihomo-mobile/*.go | awk '{print $2}' | tr '\n' ' ')" build/ohos/arm64-v8a/libzmihomo.so
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: aarch64-unknown-linux-ohos }
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ohos
+          workspaces: |
+            core-mobile
+            apps/harmony/native/core-ohos
+      - name: core-mobile → aarch64-unknown-linux-ohos（--no-default-features，不带 uniffi）
+        working-directory: core-mobile
+        run: |
+          export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_LINKER=$OHOS_LLVM_BIN/aarch64-unknown-linux-ohos-clang
+          export CC_aarch64_unknown_linux_ohos=$OHOS_LLVM_BIN/aarch64-unknown-linux-ohos-clang
+          export CXX_aarch64_unknown_linux_ohos=$OHOS_LLVM_BIN/aarch64-unknown-linux-ohos-clang++
+          export AR_aarch64_unknown_linux_ohos=$OHOS_LLVM_BIN/llvm-ar
+          cargo build --lib --target aarch64-unknown-linux-ohos --no-default-features
+      - name: libcore_ohos.so（apps/harmony/native/core-ohos/build.sh，release + check-ohos-so.sh）
+        run: CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" apps/harmony/native/core-ohos/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ohos-native
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            build/ohos/arm64-v8a/libzmihomo.so
+            apps/harmony/native/out/arm64-v8a/libcore_ohos.so
   ios26:
     # J-4：iOS 26 Liquid Glass 快照录图 / 校验线。macos-15（Xcode 16）只编译 ZGlass 的回退分支，玻璃只能在这里看到。
     # 只跑 scheme ZephyrGlass（宿主 ZephyrGlassHost + ZephyrGlassSnapshotTests，#311），scheme Zephyr 的 142 张基线不在这里跑。
