@@ -52,7 +52,7 @@ export default function mockFixturesTest(): void {
     it('nodes: id, summary, hash', 0, () => {
       fx.nodes.forEach((n: FxNode) => {
         const s: NodeSummary = MockCatalog.summary(n.region, n.index);
-        expect(MockCatalog.idOf(n.region, n.index)).assertEqual(n.id);
+        expect(Number(MockCatalog.idOf(n.region, n.index))).assertEqual(n.id);
         same([s.name, s.tag, s.protocol, s.carrier, s.latencyMs ?? null],
           [n.name, n.tag, n.protocol, n.carrier, n.cachedLatency], 'node ' + n.id);
         expect(MockCatalog.hsh(n.region, n.index)).assertEqual(n.hash);
@@ -73,7 +73,7 @@ export default function mockFixturesTest(): void {
           rows.push(header);
           for (let k = 0; k < g.count && rows.length < q.firstRows.length; k++) {
             const j = r.indexInRegion(g, k);
-            const row: FxRow = { id: MockCatalog.idOf(g.region, j), name: MockCatalog.nodeName(g.region, j) };
+            const row: FxRow = { id: Number(MockCatalog.idOf(g.region, j)), name: MockCatalog.nodeName(g.region, j) };
             rows.push(row);
           }
           if (rows.length >= q.firstRows.length) {

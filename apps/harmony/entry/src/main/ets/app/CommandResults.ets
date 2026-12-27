@@ -4,7 +4,7 @@
  * 每组最多 5 行，组末「显示全部 n 项」原地展开；回车执行高亮行，否则（没有可应用的预览卡时）执行分组后第一行。
  * 实体键盘 ↓ / Tab、↑ / Shift+Tab 在可见行间移动高亮，不循环。纯逻辑，node 测试与 ohosTest 共用。
  */
-import { ProxyMode } from '../engine/Model';
+import { NodeId, ProxyMode } from '../engine/Model';
 
 export enum CommandGroup {
   COMMAND = 0,
@@ -50,12 +50,12 @@ export class CommandTarget {
   /** MODE：模式；TOGGLE：'1' 连接 / '0' 断开；SCENE：场景 id；NODES：查询；PAGE：页面；RULE：输入。 */
   readonly value: string;
   /** NODES 只用来让行 key 唯一（打开的是带查询的节点库，同 iOS openNodeQuery）。 */
-  readonly nodeId: number;
+  readonly nodeId: NodeId | undefined;
 
-  constructor(kind: CommandTargetKind, value: string, nodeId?: number) {
+  constructor(kind: CommandTargetKind, value: string, nodeId?: NodeId) {
     this.kind = kind;
     this.value = value;
-    this.nodeId = nodeId ?? -1;
+    this.nodeId = nodeId;
   }
 
   static mode(m: ProxyMode): CommandTarget {
@@ -70,7 +70,7 @@ export class CommandTarget {
     return new CommandTarget(CommandTargetKind.SCENE, id);
   }
 
-  static nodes(query: string, nodeId: number): CommandTarget {
+  static nodes(query: string, nodeId: NodeId): CommandTarget {
     return new CommandTarget(CommandTargetKind.NODES, query, nodeId);
   }
 
@@ -111,7 +111,7 @@ export class CommandTarget {
   }
 
   describe(): string {
-    return this.kind + ':' + this.value + (this.nodeId >= 0 ? ':' + this.nodeId : '');
+    return this.kind + ':' + this.value + (this.nodeId !== undefined ? ':' + this.nodeId.toString() : '');
   }
 }
 

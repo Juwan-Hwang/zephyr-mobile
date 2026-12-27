@@ -116,7 +116,7 @@ export class MockEngine implements ZephyrEngine {
   private logBus: EventStream<LogLine> = new EventStream<LogLine>();
   private failoverBus: EventStream<SceneFailoverNotice> = new EventStream<SceneFailoverNotice>();
 
-  private tested: Map<number, number> = new Map<number, number>();
+  private tested: Map<NodeId, number> = new Map<NodeId, number>();
   private testedCount: number = BASE_TESTED;
   private queries: Map<number, NodeQuery> = new Map<number, NodeQuery>();
   private nextToken: number = 1;
@@ -672,7 +672,7 @@ export class MockEngine implements ZephyrEngine {
 
   async node(id: NodeId): Promise<NodeDetail> {
     const s = this.anyNode(id);
-    const h = MockCatalog.hsh(7, id & 0x7FFFFFFF);
+    const h = MockCatalog.hsh(7, Number(id) & 0x7FFFFFFF);
     const latency = this.latencyOf(id);
     const d: NodeDetail = {
       summary: withLatency(s, latency),
@@ -723,8 +723,8 @@ export class MockEngine implements ZephyrEngine {
   }
 
   private latencyDelay(id: NodeId): number {
-    const r = Math.floor(id / MockCatalog.ID_STRIDE);
-    const j = id % MockCatalog.ID_STRIDE;
+    const r = MockCatalog.regionOf(id);
+    const j = MockCatalog.indexOf(id);
     return 80 + MockCatalog.hsh(j, r) % 321; // 80–400 ms
   }
 
