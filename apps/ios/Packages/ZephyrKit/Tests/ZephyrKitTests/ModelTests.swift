@@ -47,7 +47,7 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(TunSettings().stack, .gvisor)
         XCTAssertEqual(TunSettings().mtu, 9000)
         XCTAssertEqual(DnsSettings().nameservers, ["https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"])
-        XCTAssertEqual(DnsSettings().fallback, ["https://1.1.1.1/dns-query"])
+        XCTAssertEqual(DnsSettings().fallback, [])  // 契约 v0.11 §23.a
         XCTAssertTrue(DnsSettings().fakeIp)
         XCTAssertFalse(DnsSettings().ipv6)
     }
@@ -71,6 +71,17 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(s.tun.stack, .gvisor)
         XCTAssertEqual(s.dns.nameservers, DnsSettings.defaultNameservers)
         XCTAssertEqual(s.dns.fallback, DnsSettings.defaultFallback)
+        XCTAssertEqual(s.dns.fallback, [])
+    }
+
+    /// 契约 v0.11 §23.a：落盘值恰好是 v0.10 的默认 fallback（仅 1.1.1.1）时平台原样保留，由核心按空处理。
+    func testPreviousDefaultFallbackKeptAsIs() throws {
+        let data = try legacySettingsJSON(stack: "gvisor", nameservers: DnsSettings.defaultNameservers,
+                                          fallback: ["https://1.1.1.1/dns-query"])
+        let s = try JSONDecoder().decode(Settings.self, from: data)
+        XCTAssertEqual(s.dns.fallback, ["https://1.1.1.1/dns-query"])
+        XCTAssertEqual(s.dns.nameservers, DnsSettings.defaultNameservers)
+        XCTAssertEqual(s.tun.stack, .gvisor)
     }
 
     /// DNS 不是旧出厂值（用户 / 导入改过）时一律保留，栈也不动。
