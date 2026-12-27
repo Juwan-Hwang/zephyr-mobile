@@ -23,7 +23,7 @@ export namespace http {
   interface HttpRequest { request(url: string, options?: HttpRequestOptions): Promise<HttpResponse>; destroy(): void }
   function createHttp(): HttpRequest;
 }
-export class VpnExtensionContext { filesDir: string; applicationInfo: common.ApplicationInfo }
+export class VpnExtensionContext { filesDir: string; applicationInfo: common.ApplicationInfo; resourceManager: import('./kit.LocalizationKit').resourceManager.ResourceManager }
 export class VpnExtensionAbility {
   context: VpnExtensionContext;
   onCreate(want: Want): void;
@@ -46,4 +46,10 @@ export namespace vpnExtension {
     searchDomains?: Array<string>; mtu?: number; isIPv4Accepted?: boolean; isIPv6Accepted?: boolean;
     isInternal?: boolean; isBlocking?: boolean; trustedApplications?: Array<string>; blockedApplications?: Array<string>;
   }
+}
+export namespace socket {
+  interface NetAddress { address: string; port?: number; family?: number }
+  interface TCPConnectOptions { address: NetAddress; timeout?: number }
+  interface TCPSocket { connect(options: TCPConnectOptions): Promise<void>; close(): Promise<void> }
+  function constructTCPSocketInstance(): TCPSocket;
 }

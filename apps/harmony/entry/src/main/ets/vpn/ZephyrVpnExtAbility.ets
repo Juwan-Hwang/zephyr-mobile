@@ -31,6 +31,10 @@ import {
 import { NativeTunBridge, RuntimeConfigProvider, SimulatedTunBridge, TunBridge, TunBridges } from './TunBridge';
 import { buildVpnConfig } from './VpnConfigBuilder';
 import { CoreRuntimeConfig } from './CoreRuntimeConfig';
+import { BundledGeodata } from './BundledGeodata';
+import { LiveSampler, ReloadOutcome } from './LiveSampler';
+import { CoreCall, CoreErrors } from '../engine/CoreErrors';
+import type { MobileCore } from 'libcore_ohos.so';
 import { CARD_LIVE_REFRESH_MS } from '../widget/CardSnapshot';
 import { CardPush } from '../widget/CardPush';
 
@@ -64,6 +68,9 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
 
   /** 运行时配置来源（core-ohos runtimeConfig，见 CoreRuntimeConfig）；undefined → Simulated / 失败。 */
   private configProvider: RuntimeConfigProvider | undefined = undefined;
+  private core: MobileCore | undefined = undefined;
+  /** 流量 / 用量 / 日志采样与热重载轮询（LiveSampler，文件见 LiveChannel）。 */
+  private sampler: LiveSampler | undefined = undefined;
 
   onCreate(want: Want): void {
     const filesDir = this.context.filesDir;
@@ -85,6 +92,12 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
       }
       const ze = ZephyrError.from(e);
       hilog.error(DOMAIN, TAG, 'start failed: %{public}s %{public}s', ze.code, ze.message);
+      const smp = this.sampler;
+      if (smp !== undefined) {
+        // 日志页看得到为什么没连上（内核行 + 扩展这一行）。
+        smp.drainLogs();
+        smp.log('error', 'start failed: ' + ze.code + ' ' + ze.message);
+      }
       this.teardown().finally(() => {
         this.report(intent.generation, VpnPhase.FAILED, ze.code, ze.message);
         this.stopSelf();
@@ -118,13 +131,23 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
       this.check(intent.generation);
     }
     const mihomo = Mihomo.get();
+    const sampler = new LiveSampler(filesDir, intent.generation);
+    this.sampler = sampler;
+    sampler.prepare(mihomo);
     // Mock 引擎（允许模拟）且没有内核时不必打开核心（千万级节点库的 mmap 不白占扩展进程内存）。
     if (!intent.allowSimulated || mihomo.available) {
       const core = await CoreRuntimeConfig.load(filesDir);
       this.check(intent.generation);
-      this.configProvider = core !== undefined ? CoreRuntimeConfig.provider(core, intent) : undefined;
+      this.core = core;
+      const cred = core !== undefined ? await CoreRuntimeConfig.credentialFor(intent) : undefined;
+      this.check(intent.generation);
+      this.configProvider = core !== undefined ? CoreRuntimeConfig.provider(core, intent, cred) : undefined;
     }
-    this.bridge = TunBridges.pick(mihomo, TunBridges.homeDir(filesDir), this.configProvider, intent.allowSimulated);
+    const home = TunBridges.homeDir(filesDir);
+    this.bridge = TunBridges.pick(mihomo, home, this.configProvider, intent.allowSimulated);
+    if (this.bridge instanceof NativeTunBridge) {
+      (this.bridge as NativeTunBridge).prepare = () => this.prepareGeodata(mihomo, home);
+    }
     hilog.info(DOMAIN, TAG, 'bridge %{public}s (mihomo napi %{public}s)', this.bridge.name,
       mihomo.available ? 'available' : 'missing');
     if (!this.bridge.createsTun) {
@@ -153,12 +176,83 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
     }
 
     const err = await this.bridge.start(fd);
-    this.check(intent.generation);
+    try {
+      this.check(intent.generation);
+    } catch (e) {
+      // 启动途中被销毁 / 被新意图取代：teardown 可能早于 zm_start 返回，这里补停，免得内核留在后台跑（HeyDeer #357）。
+      this.bridge.stop();
+      throw e;
+    }
     if (err !== undefined) {
       throw new ZephyrError(ErrorCode.CORE_CRASHED, err);
     }
+    const native = this.bridge instanceof NativeTunBridge ? this.bridge as NativeTunBridge : undefined;
+    sampler.start(native === undefined ? undefined : (onlyIfChanged: boolean) => this.reloadWith(native, onlyIfChanged));
+    sampler.log('info', 'tunnel running (' + this.bridge.name + ')');
     this.report(intent.generation, VpnPhase.RUNNING);
     this.startCardLoop();
+  }
+
+  /**
+   * §20.d，每次 zm_start 前：rawfile 快照里内核目录缺的拷进去 → seedKernelGeodata（核心 geo/ 下已有的）→ 快照齐全时
+   * zm_set_geodata_timeout(0)（不联网），否则默认 15 s。都不阻断启动：仍缺时 zm_start 报 `geodata missing:`。
+   */
+  private async prepareGeodata(mihomo: MihomoNative, home: string): Promise<void> {
+    const rm = this.context.resourceManager;
+    const bundled = BundledGeodata.bundled(rm);
+    const copied = BundledGeodata.install(rm, home, (name: string, e: Object) => {
+      this.extLog('warning', 'geodata copy failed: ' + name + ': ' + (e instanceof Error ? (e as Error).message : String(e)));
+    });
+    if (copied.length > 0) {
+      this.extLog('info', 'geodata installed: ' + copied.join(', '));
+    }
+    const core = this.core;
+    if (core !== undefined) {
+      try {
+        const seeded = await core.seedKernelGeodata(home);
+        if (seeded.length > 0) {
+          this.extLog('info', 'geodata seeded: ' + seeded.join(', '));
+        }
+      } catch (e) {
+        this.extLog('warning', 'seedKernelGeodata failed: ' + CoreErrors.from(e as Object, CoreCall.OTHER).message);
+      }
+    }
+    try {
+      mihomo.setGeodataTimeout(BundledGeodata.allPresent(bundled, home) ? 0 : -1);
+    } catch (e) {
+      // 旧库没有该符号：保持默认。
+    }
+  }
+
+  /**
+   * UI 的热重载请求（LiveSampler 轮询 reload.json）：重读意图（UI 已 amend 热生效字段）→ 新配置来源 → 同一 tun fd 重建配置
+   * → zm_reload。§16.b③：生成配置失败按 §16.b① 分码（多为 storage_full / internal），zm_reload 失败 core_crashed。
+   */
+  private async reloadWith(bridge: NativeTunBridge, onlyIfChanged: boolean): Promise<ReloadOutcome> {
+    const core = this.core;
+    const intent = this.intents === undefined ? undefined : this.intents.read();
+    if (core === undefined || intent === undefined || !intent.active || intent.generation !== this.generation) {
+      const o: ReloadOutcome = { skipped: false, error: new ZephyrError(ErrorCode.NOT_RUNNING, 'tunnel not running') };
+      return o;
+    }
+    const cred = await CoreRuntimeConfig.credentialFor(intent);
+    const r = await bridge.reload(CoreRuntimeConfig.provider(core, intent, cred), onlyIfChanged);
+    if (r.error === undefined) {
+      const o: ReloadOutcome = { skipped: r.skipped };
+      return o;
+    }
+    const err = r.configError !== undefined ? CoreErrors.from(r.configError, CoreCall.OTHER)
+      : new ZephyrError(ErrorCode.CORE_CRASHED, r.error);
+    const o: ReloadOutcome = { skipped: false, error: err };
+    return o;
+  }
+
+  private extLog(level: string, message: string): void {
+    hilog.info(DOMAIN, TAG, '%{public}s', message);
+    const s = this.sampler;
+    if (s !== undefined) {
+      s.log(level, message);
+    }
   }
 
   /** mihomo 的每个出站 socket 先 protect(fd)（绑物理网络，不回环进 tun）；protect 失败按拒连（fail-closed）。 */
@@ -241,6 +335,10 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
 
   private async teardown(): Promise<void> {
     this.stopCardLoop();
+    const smp = this.sampler;
+    if (smp !== undefined) {
+      smp.stop();
+    }
     this.bridge.stop();
     this.bridge = new SimulatedTunBridge();
     try {

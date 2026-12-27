@@ -8,9 +8,12 @@ declare namespace fileIo {
   function fsyncSync(fd: number): void;
   function closeSync(file: number | File): void;
   function renameSync(oldPath: string, newPath: string): void;
-  function readTextSync(filePath: string): string;
+  function readTextSync(filePath: string, options?: { offset?: number; length?: number; encoding?: string }): string;
+  function statSync(file: string | number): Stat;
+  function readSync(fd: number, buffer: ArrayBuffer, options?: { offset?: number; length?: number }): number;
+  function listFileSync(path: string): string[];
   function unlinkSync(path: string): void;
-  interface Stat { readonly size: number; }
+  interface Stat { readonly size: number; readonly ino: bigint; }
   function open(path: string, mode?: number): Promise<File>;
   function stat(file: string | number): Promise<Stat>;
   function read(fd: number, buffer: ArrayBuffer, options?: { offset?: number; length?: number }): Promise<number>;

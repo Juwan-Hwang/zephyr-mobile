@@ -92,6 +92,14 @@ class NapiMihomoNative implements MihomoNative {
     }
   }
 
+  setGeodataTimeout(ms: number): void {
+    try {
+      mihomo.setGeodataTimeout(ms);
+    } catch (e) {
+      throw wrap(e as Object);
+    }
+  }
+
   setSocketHook(hook: SocketHook | undefined): void {
     try {
       mihomo.setSocketHook(hook === undefined ? null : hook, MihomoOhos.HOOK_TIMEOUT_MS);
