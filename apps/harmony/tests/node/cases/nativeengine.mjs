@@ -111,3 +111,125 @@ if (process.env.CORE_OHOS_NODE) {
   }
   if (bad2) { console.log('runtimeconfig FAILED'); process.exit(1); } else console.log('runtimeconfig ok');
 }
+
+// ── M1c：运行中内核（扩展写的文件 + RuntimeHooks 热重载 / 回滚，§16.b③）─────────────────────────────
+if (process.env.CORE_OHOS_NODE) {
+  const { LiveStore, KernelLogWriter, emptyUsage } = await import('../.out/rt/vpn/LiveChannel.ts');
+  const { LocalProxyCredentials } = await import('../.out/rt/vpn/LocalProxyCredentials.ts');
+  const { copySettings } = await import('../.out/rt/engine/Model.ts');
+  const d3 = mkdtempSync(join(tmpdir(), 'zlv-'));
+  let bad3 = 0;
+  const ok3 = (c, m) => { if (!c) { bad3++; console.log('FAIL', m); } };
+  try {
+    const e = await NativeEngine.create(d3);
+    e.setUrlTesterLoader(async () => undefined);
+    const mem = { v: undefined, read: async function () { return this.v; }, write: async function (x) { this.v = x; } };
+    e.setCredentialStore(new LocalProxyCredentials(mem));
+    const YAML = 'proxies:\n  - {name: 日本 01, server: 127.0.0.1, port: 1, type: trojan, password: p}\n'
+      + '  - {name: 日本 02, server: 127.0.0.1, port: 2, type: trojan, password: p}\nrules:\n  - MATCH,日本 01\n';
+    await e.importSubscription('clipboard', YAML);
+    const hooks = { startingNow: false, reloads: [], amends: 0, fail: undefined,
+      starting() { return this.startingNow; }, amend() { this.amends++; },
+      async reload(only) { this.reloads.push(only); if (this.fail) throw this.fail; return true; } };
+    e.setRuntimeHooks(hooks);
+    // 未连接：不重载；连接中：排队，connect 后补一次
+    const scenes = e.scenes().value;
+    const sc = scenes.find((x) => x.available > 1) ?? scenes[0];
+    const q = await e.queryNodes('');
+    const rows = (await e.nodeRows(q.token, 0, 10)).rows;
+    await e.applySceneChange(sc.id, rows[0].id);
+    ok3(hooks.reloads.length === 0, 'disconnected → no reload');
+    hooks.startingNow = true;
+    await e.setSceneException(sc.id, 'claude', rows[1].id);
+    await e.setSceneException(sc.id, 'claude', undefined);
+    ok3(hooks.reloads.length === 0, 'connecting → queued');
+    hooks.startingNow = false;
+    await e.connect();
+    ok3(hooks.reloads.length === 1 && hooks.reloads[0] === false && hooks.amends === 1, 'connect flushes once ' + JSON.stringify(hooks.reloads));
+    // 已连接 + 重载失败 → 回滚 + 抛错（applySceneChange：热切或重载都失败，因为没有控制口 / hooks 失败）
+    const { ZephyrError } = await import('../.out/rt/engine/ZephyrEngine.ts');
+    hooks.fail = new ZephyrError('core_crashed', 'zm_reload: boom');
+    const before = e.scenes().value.find((x) => x.id === sc.id).selected.id;
+    let code3 = 'resolved';
+    try { await e.applySceneChange(sc.id, rows[1].id); } catch (x) { code3 = x.code; }
+    ok3(code3 !== 'resolved' && e.scenes().value.find((x) => x.id === sc.id).selected.id === before, 'apply rolled back ' + code3);
+    code3 = 'resolved';
+    try { await e.setSceneException(sc.id, 'claude', rows[1].id); } catch (x) { code3 = x.code; }
+    const exNow = e.scenes().value.find((x) => x.id === sc.id).exceptions.find((x) => x.appId === 'claude');
+    ok3(code3 === 'core_crashed' && exNow === undefined, 'exception rolled back');
+    // 设置热生效字段失败 → 设置恢复
+    const s0 = e.settings().value;
+    const s1 = copySettings(s0); s1.dns.nameservers = ['9.9.9.9']; s1.latencyTtlHours = 6;
+    code3 = 'resolved';
+    try { await e.updateSettings(s1); } catch (x) { code3 = x.code; }
+    ok3(code3 === 'core_crashed' && e.settings().value.dns.nameservers.join() === s0.dns.nameservers.join() && e.settings().value.latencyTtlHours === s0.latencyTtlHours, 'settings rolled back');
+    const s2 = copySettings(s0); s2.tun.mtu = 1400;
+    const n0 = hooks.reloads.length;
+    await e.updateSettings(s2);
+    ok3(hooks.reloads.length === n0 && e.settings().value.tun.mtu === 1400, 'MTU needs reconnect, no reload');
+    hooks.fail = undefined;
+    // 本地代理：换密码 + 开着要密码 → 重载；失败放回旧密码
+    const c1 = await e.localProxyCredential();
+    ok3(LocalProxyCredentials.isValid(c1) && (await e.localProxyCredential()) === c1, 'credential');
+    const s3 = copySettings(e.settings().value); s3.localProxyEnabled = true; s3.localProxyAuth = true;
+    await e.updateSettings(s3);
+    hooks.fail = new ZephyrError('core_crashed', 'x');
+    code3 = 'resolved';
+    try { await e.resetLocalProxyCredential(); } catch (x) { code3 = x.code; }
+    ok3(code3 === 'core_crashed' && (await e.localProxyCredential()) === c1, 'reset rolled back');
+    hooks.fail = undefined;
+    ok3((await e.resetLocalProxyCredential()) !== c1, 'reset ok');
+    // 流量 / 用量 / 日志：扩展写的文件
+    const store = new LiveStore(d3);
+    const now = Date.now();
+    store.writeTraffic({ v: 1, generation: 1, at: now, upBps: 5, downBps: 7, upTotal: 0, downTotal: 0 });
+    const got = [];
+    const sub = e.traffic().subscribe((t) => got.push(t));
+    e.pollTraffic(); e.pollTraffic();
+    sub.cancel();
+    ok3(got.length === 1 && got[0].downBps === 7, 'traffic from live.json ' + JSON.stringify(got));
+    store.writeTraffic({ v: 1, generation: 1, at: now - 10000, upBps: 1, downBps: 1, upTotal: 0, downTotal: 0 });
+    e.pollTraffic();
+    ok3(got.length === 1, 'stale live.json ignored');
+    const led = emptyUsage(''); 
+    store.writeUsage({ v: 1, ledger: led, recent: [{ at: now - 2000, upBps: 1, downBps: 2 }], savedAt: now });
+    const rt = await e.recentTraffic(10);
+    ok3(rt.length === 2 && rt[0].at === now - 2000 && rt[1].downBps === 7, 'recentTraffic merges ' + JSON.stringify(rt));
+    const u0 = await e.usageToday();
+    ok3(u0.todayBytes === 0 && u0.hourly.length === 24, 'empty ledger → zero');
+    const d = new Date(now); const day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const led2 = emptyUsage(day); led2.hourly[d.getHours()] = 1234; led2.onlineMs = 5000; led2.lastTotal = 1234; led2.lastAt = now;
+    store.writeUsage({ v: 1, ledger: led2, recent: [], savedAt: now });
+    const u1 = await e.usageToday();
+    ok3(u1.todayBytes === 1234 && u1.onlineMillisToday === 5000 && u1.regionsToday >= 1, 'usageToday ' + JSON.stringify(u1));
+    const w = new KernelLogWriter(d3, 1);
+    w.appendAll([{ seq: 1, level: 'warning', msg: 'dial failed', at: now }]);
+    const logs = [];
+    const ls = e.logs().subscribe((l) => logs.push(l));
+    e.pollLogs();
+    ls.cancel();
+    ok3(logs.some((l) => l.message === 'dial failed' && l.level === 'warning'), 'logs from kernel-log.jsonl');
+    // 控制口不在：组成员 / 轨迹报错而不是假数据
+    ok3(await code(e.connectionTrace('a.example')) !== 'resolved', 'trace without ctl.sock fails');
+    ok3(await code(e.groupMembers('GLOBAL', 0, 10)) !== 'resolved', 'groupMembers without ctl.sock fails');
+    // 测速：已连接但本进程没有内核 → 握手（node 替身一律失败 → 超时 -1）
+    const ups = [];
+    const lu = e.latencyUpdates().subscribe((x) => ups.push(...x));
+    await e.testLatency([rows[0].id]);
+    lu.cancel();
+    ok3(ups.length === 1 && ups[0].latencyMs === -1 && ups[0].id === rows[0].id, 'tcp latency recorded ' + JSON.stringify(ups, (k, v) => typeof v === 'bigint' ? String(v) : v));
+    const det = await e.node(rows[0].id);
+    ok3(det.latencyMs === -1, 'cached -1');
+    // 场景重测：没有控制口 → 只扫池（scanProgress 走完回到 undefined）
+    const r = await e.retestScene(sc.id);
+    ok3(r.id === sc.id && e.scanProgress().value === undefined, 'retestScene');
+    await e.disconnect();
+    // 未连接：组成员空页、轨迹 not_running
+    ok3((await e.groupMembers('GLOBAL', 0, 10)).total === 0, 'groupMembers disconnected → empty');
+    ok3(await code(e.connectionTrace('a.example')) === 'not_running', 'trace disconnected → not_running');
+    ok3((await e.recentTraffic(10)).length === 0, 'recentTraffic disconnected → empty');
+  } finally {
+    rmSync(d3, { recursive: true, force: true });
+  }
+  if (bad3) { console.log('nativeengine live FAILED'); process.exit(1); } else console.log('nativeengine live ok');
+}
