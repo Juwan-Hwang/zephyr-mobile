@@ -85,8 +85,6 @@
     <string name="home_global_body_any">تمر كل حركة المرور عبر عقدة واحدة. المشاهد متوقفة مؤقتًا.</string>
     <string name="home_global_use_rule">استخدام وضع القاعدة</string>
     <string name="home_global_change_node">تغيير العقدة</string>
-    <string name="home_global_change_note">ستخرج كل التطبيقات عبر \u2068%1$s\u2069.</string>
-    <string name="home_global_change_to">التغيير إلى \u2068%1$s\u2069</string>
     <plurals name="home_subs_more">
         <item quantity="zero">%1$d اشتراك إضافي</item>
         <item quantity="one">اشتراك إضافي واحد</item>
@@ -113,6 +111,8 @@
     <string name="home_failure_vpn_permission">يلزم إذن VPN</string>
     <string name="home_failure_network">الشبكة غير متاحة</string>
     <string name="home_failure_core">تعذّر تشغيل النواة</string>
+    <string name="home_failure_geodata">بيانات الموقع الجغرافي مفقودة</string>
+    <string name="home_failure_details_a11y">تفاصيل الخطأ</string>
     <string name="home_action_switch_mode">تبديل الوضع</string>
     <string name="home_action_preview_exit">معاينة المخرج</string>
     <string name="home_action_retest">إعادة الاختبار</string>
@@ -517,6 +517,7 @@
     <string name="subs_swipe_delete">حذف</string>
     <string name="subs_error_update">تعذّر تحديث \u2068%1$s\u2069</string>
     <string name="subs_error_delete">تعذّر حذف \u2068%1$s\u2069</string>
+    <string name="subs_error_activate">تعذّر التبديل إلى \u2068%1$s\u2069</string>
     <string name="subs_remaining">المتبقي</string>
     <string name="subs_all_title">كل الاشتراكات</string>
     <plurals name="subs_others">
@@ -552,18 +553,19 @@
     <string name="onboarding_change_later">يمكنك تغيير ذلك في أي وقت من الإعدادات.</string>
 
     <!-- ── Settings ── -->
-    <string name="settings_trusted_wifi">شبكات Wi‑Fi الموثوقة</string>
+    <string name="settings_trusted_wifi">شبكات Wi‑Fi بدون وكيل</string>
     <string name="settings_local_proxy">منفذ الوكيل المحلي</string>
     <string name="settings_section_connection">الاتصال</string>
     <string name="settings_on_demand">الاتصال عند الطلب</string>
+    <string name="settings_on_demand_hint">يعيد الاتصال تلقائيًا بعد انقطاعه</string>
     <string name="settings_trusted_wifi_hint">قطع الاتصال تلقائيًا عند الانضمام إليها</string>
     <string name="settings_trusted_wifi_location">اسمح بالوصول إلى الموقع للتعرّف على أسماء شبكات Wi‑Fi</string>
     <string name="settings_trusted_wifi_location_off">شغّل خدمة الموقع في النظام للتعرّف على أسماء شبكات Wi‑Fi</string>
     <string name="settings_trusted_wifi_always_on">تتم إدارته بواسطة «VPN الدائم التشغيل» في النظام</string>
-    <string name="notif_paused_trusted">تم قطع الاتصال على شبكة Wi‑Fi الموثوقة «%1$s». ستتم إعادة الاتصال تلقائيًا عند مغادرتها.</string>
+    <string name="notif_paused_trusted">تم قطع الاتصال على «%1$s». يعيد الاتصال عند المغادرة.</string>
     <string name="settings_password_required">طلب كلمة المرور</string>
     <string name="trusted_wifi_disconnect">قطع الاتصال على شبكات Wi‑Fi هذه</string>
-    <string name="trusted_wifi_footer">على الشبكات الموثوقة مثل المنزل أو العمل، يقطع Zephyr الاتصال تلقائيًا، ثم يعيد الاتصال عند الحاجة بعد مغادرتها.</string>
+    <string name="trusted_wifi_footer">يقطع الاتصال على شبكات Wi‑Fi هذه ويعيده عند مغادرتها.</string>
     <string name="trusted_wifi_networks">الشبكات</string>
     <string name="trusted_wifi_add_hint">إضافة اسم Wi‑Fi</string>
     <string name="local_proxy_footer">عند التشغيل، يستمع Zephyr على 127.0.0.1 فقط، فلا يمكن للأجهزة الأخرى على شبكتك الاتصال به.</string>
@@ -610,6 +612,7 @@
     <string name="settings_accent_pink">وردي</string>
     <string name="settings_section_privacy">الخصوصية</string>
     <string name="settings_share_diagnostics">مشاركة بيانات التشخيص</string>
+    <string name="settings_share_diagnostics_hint">يُضاف فقط عند مشاركة السجلات. لا يُرفع أبدًا.</string>
     <string name="settings_section_diagnostics">التشخيص</string>
     <string name="settings_local_data_note">تُحفظ الاشتراكات والعقد وبيانات حركة المرور على هذا الجهاز فقط.</string>
     <string name="settings_section_about">حول</string>
@@ -688,6 +691,21 @@
     <string name="settings_save_failed">تعذّر حفظ الإعداد</string>
     <!-- Contract §18.b status terms (glossary state.ok / state.expired / state.failed) -->
     <string name="state_ok">طبيعي</string>
-    <string name="state_expired">منتهي</string>
+    <string name="state_expired">منتهي الصلاحية</string>
     <string name="state_failed">فشل</string>
+    <!-- #208: policy groups page and global-mode node picking -->
+    <string name="library_groups">مجموعات السياسات</string>
+    <string name="groups_offline">اتصل لعرض مجموعات السياسات</string>
+    <string name="groups_none">لا توجد مجموعات سياسات</string>
+    <string name="groups_type_select">يدوي</string>
+    <string name="groups_type_url_test">الأسرع</string>
+    <string name="groups_type_fallback">احتياطي</string>
+    <string name="groups_type_load_balance">موازنة الحمل</string>
+    <string name="groups_type_relay">ترحيل</string>
+    <string name="groups_read_only">تختار هذه المجموعة عقدتها تلقائيًا.</string>
+    <string name="nodes_detail_use_global">استخدام في الوضع الشامل</string>
+    <string name="nodes_sort">ترتيب</string>
+    <string name="nodes_sort_default">الافتراضي</string>
+    <string name="nodes_sort_name">الاسم</string>
+    <string name="nodes_sort_too_many">عدد العقد كبير جدًا للترتيب. ضيّق القائمة أولًا.</string>
 </resources>

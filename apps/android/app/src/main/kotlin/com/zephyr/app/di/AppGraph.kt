@@ -29,7 +29,14 @@ object AppGraph {
     var network: com.zephyr.app.vpn.NetworkMonitor? = null; private set
     /** False under [override] (screenshot tests / previews), where no SettingsStore exists. */
     val hasSettings: Boolean get() = ::settings.isInitialized
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /**
+     * Issue #208: a failure in any fire-and-forget job here (toggle from the QS tile, widget, notification) used to
+     * reach the thread's uncaught handler and kill the whole process. [guard] logs it to the logs page instead.
+     */
+    val guard: kotlinx.coroutines.CoroutineExceptionHandler = kotlinx.coroutines.CoroutineExceptionHandler { ctx, t ->
+        report(ctx[kotlinx.coroutines.CoroutineName]?.name ?: "app", t)
+    }
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + guard)
     @Volatile private var ready = false
 
     /** Demo mode (prototype "2:14:07" state) for store screenshots: build with -Pzephyr.demo=true. */
@@ -42,7 +49,9 @@ object AppGraph {
         val core = CoreEngine(
             MockEngine(scope = appScope, demo = demo),
             dataDir = java.io.File(app.filesDir, "core").apply { mkdirs() }.path,
-            mockData = BuildConfig.DEBUG,
+            // Issue #1 (S25 Ultra): mock only when the native libraries are missing / failed to load, or in demo
+            // mode; a debug build on a real device with the cores packaged shows the real (possibly empty) store.
+            mockDataFor = { nativeLoaded -> CoreEngine.useMockData(BuildConfig.DEBUG, demo, nativeLoaded) },
             appVersion = BuildConfig.VERSION_NAME, // §16.i fetch User-Agent
             live = run {
                 // Same socket TunBridge.Embedded hands to zm_start; only dialled while mihomo runs in-process.
@@ -55,6 +64,8 @@ object AppGraph {
         val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
         core.online = { cm?.activeNetwork != null }
         engine = core
+        // Issue #208: the crash the previous process recorded (CrashRecord, installed by ZephyrApplication) goes to 日志.
+        CrashRecord(java.io.File(app.filesDir, CrashRecord.FILE_NAME)).takeLine()?.let { core.appLog(com.zephyr.engine.LogLevel.ERROR, it) }
         if (BuildConfig.DEBUG && BuildConfig.CORE_SEED > 0.0) appScope.launch { runCatching { core.seedMockNodes(BuildConfig.CORE_SEED) } }
         settings = SettingsStore(app, engine, appScope)
         network = com.zephyr.app.vpn.NetworkMonitor(app).also { m ->
@@ -66,16 +77,15 @@ object AppGraph {
             }
             // Contract §16.a⑤: 「按需连接」 also reconnects when the network comes back from none (e.g. the tunnel
             // failed to come up offline). The running service handles every other switch itself.
+            // Issue #1: the first snapshot only records (unknown → known is not "the network came back").
             appScope.launch {
-                var had = m.state.value.network != null
+                val back = com.zephyr.app.vpn.NetworkReturn()
                 m.state.collect { snap ->
-                    val has = snap.network != null
-                    if (has && !had && !com.zephyr.app.vpn.ZephyrVpnService.running) {
+                    if (back.update(snap.network != null) && !com.zephyr.app.vpn.ZephyrVpnService.running) {
                         settings.loaded.await()
                         val on = runCatching { core.settings().first().onDemand }.getOrDefault(false)
                         com.zephyr.app.vpn.OnDemand.reconnectIfWanted(app, on, "network up")
                     }
-                    had = has
                 }
             }
         }
@@ -88,6 +98,18 @@ object AppGraph {
         }
         Notifications.ensureChannels(app)
         ready = true
+    }
+
+    /**
+     * A failure that must not crash the process (issue #208): logcat (tag Zephyr) and the logs page (日志) get the
+     * same one-line reason. Safe before [init] and in JVM tests.
+     */
+    fun report(where: String, t: Throwable) {
+        if (t is kotlinx.coroutines.CancellationException) return
+        val line = "$where failed: ${t.javaClass.name}: ${t.message}"
+        runCatching { android.util.Log.e("Zephyr", line, t) }
+        val core = if (::engine.isInitialized) engine as? CoreEngine else null
+        runCatching { core?.appLog(com.zephyr.engine.LogLevel.ERROR, line) }
     }
 
     /** For tests / previews: swaps the engine without a Context (no settings/connection). */

@@ -27,7 +27,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -84,6 +86,8 @@ fun HomeStatus(
     sceneCount: Int,
     onToggle: (Boolean) -> Unit,
     onMode: (ProxyMode) -> Unit,
+    /** Contract §22.b: the engine's `redactDiagnostic` (core); the default is the no-core fallback. */
+    redact: (String) -> String = com.zephyr.engine.Diagnostics::fallbackRedact,
 ) {
     val c = ZTheme.colors
     val on = connection.status == ConnectionStatus.CONNECTED || connection.status == ConnectionStatus.CONNECTING
@@ -122,7 +126,7 @@ fun HomeStatus(
             val since = connection.since
             ZText(
                 when {
-                    connection.status == ConnectionStatus.FAILED -> stringResource(failureText(connection.error?.code))
+                    connection.status == ConnectionStatus.FAILED -> stringResource(failureText(connection.error))
                     connection.status == ConnectionStatus.CONNECTED && since != null -> ZFormat.duration(now - since)
                     else -> pluralStringResource(R.plurals.home_scene_count, sceneCount, sceneCount)
                 },
@@ -130,27 +134,67 @@ fun HomeStatus(
                 color = c.text3,
             )
         }
+        // Issue #1 (S25 Ultra): the raw reason, one line by default; tap to expand. Only while the failure shows.
+        val detail = connection.error?.takeIf { connection.status == ConnectionStatus.FAILED }?.let { failureDetail(it, redact) }
+        if (detail != null) FailureDetail(detail)
     }
 }
+
+/** Expandable "why it failed" line under the failure hint (issue #1): ZephyrError.message after core redaction (§22.b). */
+@Composable
+private fun FailureDetail(detail: String) {
+    val c = ZTheme.colors
+    var open by remember(detail) { mutableStateOf(false) }
+    val rot by animateFloatAsState(if (open) 180f else 0f, ZAnim.standard(), label = "detailChev")
+    Spacer(Modifier.height(6.dp))
+    Row(
+        Modifier.fillMaxWidth().zPressable(label = stringResource(R.string.home_failure_details_a11y)) { open = !open }.padding(vertical = 4.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        ZText(
+            detail,
+            Modifier.weight(1f, fill = false),
+            style = ZTheme.type.caption,
+            color = c.text3,
+            maxLines = if (open) FAILURE_DETAIL_LINES else 1,
+        )
+        Spacer(Modifier.width(4.dp))
+        ZIcon(ZIcons.ChevronDown, Modifier.padding(top = 2.dp).graphicsLayer { rotationZ = rot }, tint = c.text3, size = 12.dp)
+    }
+}
+
+/** Expanded detail line cap; the core already cut the text to 240 characters (§22.b). */
+private const val FAILURE_DETAIL_LINES = 6
+
+/**
+ * Contract §22.b (U27 revised): the error's own message, shown only after [redact] (core `redactDiagnostic`: whitespace
+ * folded, URLs redacted, cut to 240 characters); the platform does not fold or cut on its own. Null when nothing is left.
+ */
+internal fun failureDetail(e: com.zephyr.engine.ZephyrError, redact: (String) -> String): String? =
+    redact(e.message).trim().takeIf { it.isNotEmpty() }
 
 @Composable
 private fun ModePicker(mode: ProxyMode, onMode: (ProxyMode) -> Unit) {
     val c = ZTheme.colors
-    var open by remember { mutableStateOf(false) }
+    val toggle = remember { PopupToggle() }
+    val open = toggle.open
     val rot by animateFloatAsState(if (open) 180f else 0f, ZAnim.standard(), label = "chev")
     Box {
-        Row(Modifier.zPressable(label = stringResource(R.string.home_switch_mode)) { open = true }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.zPressable(label = stringResource(R.string.home_switch_mode)) { toggle.toggle() }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             ZText(stringResource(mode.labelRes), style = ZTheme.type.bodyStrong.copy(fontSize = 14.sp, lineHeight = 20.sp))
             Spacer(Modifier.width(4.dp))
             ZIcon(ZIcons.ChevronDown, Modifier.then(Modifier), tint = c.text2, size = 14.dp)
         }
         if (open) {
-            Popup(onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
-                ZSurface(Modifier.padding(top = 36.dp).width(200.dp), style = ZSurfaceStyle.Raised, shape = ZTheme.shapes.surface) {
+            // Issue #1: the popup window starts below the trigger (no transparent padding over it), so a second tap on
+            // the trigger is an outside touch → dismiss, then PopupToggle's same-gesture guard keeps it closed.
+            val top = with(LocalDensity.current) { 36.dp.roundToPx() }
+            Popup(popupPositionProvider = remember(top) { BelowAnchor(top) }, onDismissRequest = { toggle.dismiss() }, properties = PopupProperties(focusable = true)) {
+                ZSurface(Modifier.width(200.dp), style = ZSurfaceStyle.Raised, shape = ZTheme.shapes.surface) {
                     Column(Modifier.padding(vertical = 6.dp)) {
                         ProxyMode.entries.forEach { m ->
                             Row(
-                                Modifier.fillMaxWidth().zPressable(row = true, haptic = m != mode) { open = false; onMode(m) }.padding(horizontal = 16.dp, vertical = 12.dp),
+                                Modifier.fillMaxWidth().zPressable(row = true, haptic = m != mode) { toggle.close(); onMode(m) }.padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f)) {
@@ -167,7 +211,12 @@ private fun ModePicker(mode: ProxyMode, onMode: (ProxyMode) -> Unit) {
     }
 }
 
-/** One line under "连接失败": what to do next, never a raw error. */
+/** One line under "连接失败": what to do next, never a raw error (that is [failureDetail]'s line). */
+@StringRes
+internal fun failureText(error: com.zephyr.engine.ZephyrError?): Int =
+    // Issue #1: `geodata missing:` gets its own hint instead of the generic "core couldn't start".
+    if (com.zephyr.app.vpn.ReconnectBackoff.isGeodataMissing(error)) R.string.home_failure_geodata else failureText(error?.code)
+
 @StringRes
 internal fun failureText(code: com.zephyr.engine.ErrorCode?): Int = when (code) {
     com.zephyr.engine.ErrorCode.SUBSCRIPTION_NOT_FOUND -> R.string.home_failure_no_subscription

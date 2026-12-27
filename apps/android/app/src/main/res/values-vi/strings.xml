@@ -66,8 +66,6 @@
     <string name="home_global_body_any">Mọi lưu lượng đi qua một nút. Ngữ cảnh đã tạm dừng.</string>
     <string name="home_global_use_rule">Dùng chế độ quy tắc</string>
     <string name="home_global_change_node">Đổi nút</string>
-    <string name="home_global_change_note">Mọi ứng dụng sẽ ra mạng qua %1$s.</string>
-    <string name="home_global_change_to">Đổi sang %1$s</string>
     <plurals name="home_subs_more">
         <item quantity="other">%1$d gói đăng ký khác</item>
     </plurals>
@@ -84,6 +82,8 @@
     <string name="home_failure_vpn_permission">Cần quyền VPN</string>
     <string name="home_failure_network">Mạng không khả dụng</string>
     <string name="home_failure_core">Không khởi động được lõi</string>
+    <string name="home_failure_geodata">Thiếu dữ liệu địa lý</string>
+    <string name="home_failure_details_a11y">Chi tiết lỗi</string>
     <string name="home_action_switch_mode">đổi chế độ</string>
     <string name="home_action_preview_exit">xem trước đầu ra</string>
     <string name="home_action_retest">kiểm tra lại</string>
@@ -140,8 +140,8 @@
     <string name="scene_funnel_reachable">Kết nối được</string>
     <string name="scene_funnel_under">Dưới %1$d ms</string>
     <string name="home_mini_funnel_a11y">Kết nối được %1$s, dưới 200 mili giây %2$s</string>
-    <string name="scene_tickbar_timeouts">Hết thời gian: %1$s</string>
-    <string name="scene_tickbar_a11y">%1$s ứng viên, %2$s dưới 200 mili giây, %3$s hết thời gian</string>
+    <string name="scene_tickbar_timeouts">Hết thời gian chờ: %1$s</string>
+    <string name="scene_tickbar_a11y">%1$s ứng viên, %2$s dưới 200 mili giây, %3$s hết thời gian chờ</string>
     <string name="scene_note">Kết quả chọn lọc chỉ được lưu trong Zephyr. Cấu hình đăng ký không thay đổi.</string>
     <string name="scene_note_tested">%1$s Kiểm tra lần cuối %2$s.</string>
     <string name="command_placeholder">Tìm kiếm hoặc nhập lệnh</string>
@@ -352,6 +352,7 @@
     <string name="subs_swipe_delete">Xóa</string>
     <string name="subs_error_update">Không thể cập nhật %1$s</string>
     <string name="subs_error_delete">Không thể xóa %1$s</string>
+    <string name="subs_error_activate">Không thể chuyển sang %1$s</string>
     <string name="subs_remaining">Còn lại</string>
     <string name="subs_all_title">Tất cả đăng ký</string>
     <plurals name="subs_others">
@@ -373,18 +374,19 @@
     <string name="onboarding_optimized_desc">Kiểm tra nút hằng ngày qua Wi‑Fi. AI và Video chỉ dùng các nút đạt yêu cầu. Khoảng 3 MB mỗi lần.</string>
     <string name="onboarding_continue">Tiếp tục</string>
     <string name="onboarding_change_later">Bạn có thể thay đổi bất cứ lúc nào trong Cài đặt.</string>
-    <string name="settings_trusted_wifi">Wi‑Fi tin cậy</string>
+    <string name="settings_trusted_wifi">Wi‑Fi không dùng proxy</string>
     <string name="settings_local_proxy">Cổng proxy cục bộ</string>
     <string name="settings_section_connection">Kết nối</string>
     <string name="settings_on_demand">Kết nối theo yêu cầu</string>
+    <string name="settings_on_demand_hint">Tự động kết nối lại khi bị rớt</string>
     <string name="settings_trusted_wifi_hint">Tự động ngắt kết nối khi tham gia</string>
     <string name="settings_trusted_wifi_location">Cho phép truy cập vị trí để nhận diện tên Wi‑Fi</string>
     <string name="settings_trusted_wifi_location_off">Bật vị trí hệ thống để nhận diện tên Wi‑Fi</string>
     <string name="settings_trusted_wifi_always_on">Do «VPN luôn bật» của hệ thống quản lý</string>
-    <string name="notif_paused_trusted">Đã ngắt kết nối trên Wi‑Fi tin cậy “%1$s”. Sẽ tự kết nối lại khi bạn rời đi.</string>
+    <string name="notif_paused_trusted">Đã ngắt kết nối trên “%1$s”. Sẽ kết nối lại khi bạn rời đi.</string>
     <string name="settings_password_required">Yêu cầu mật khẩu</string>
     <string name="trusted_wifi_disconnect">Ngắt kết nối khi dùng các Wi‑Fi này</string>
-    <string name="trusted_wifi_footer">Trên mạng tin cậy như ở nhà hoặc nơi làm việc, Zephyr tự động ngắt kết nối và kết nối lại khi cần sau khi bạn rời đi.</string>
+    <string name="trusted_wifi_footer">Tự ngắt kết nối trên các Wi‑Fi này và kết nối lại khi bạn rời đi.</string>
     <string name="trusted_wifi_networks">Mạng</string>
     <string name="trusted_wifi_add_hint">Thêm tên Wi‑Fi</string>
     <string name="local_proxy_footer">Khi bật, Zephyr chỉ lắng nghe trên 127.0.0.1, nên các thiết bị khác trong mạng không thể kết nối.</string>
@@ -426,6 +428,7 @@
     <string name="settings_accent_pink">Hồng</string>
     <string name="settings_section_privacy">Quyền riêng tư</string>
     <string name="settings_share_diagnostics">Chia sẻ dữ liệu chẩn đoán</string>
+    <string name="settings_share_diagnostics_hint">Chỉ thêm khi bạn chia sẻ nhật ký. Không bao giờ tải lên.</string>
     <string name="settings_section_diagnostics">Chẩn đoán</string>
     <string name="settings_local_data_note">Đăng ký, nút và dữ liệu lưu lượng chỉ được lưu trên thiết bị này.</string>
     <string name="settings_section_about">Giới thiệu</string>
@@ -486,4 +489,19 @@
     <string name="state_ok">Bình thường</string>
     <string name="state_expired">Đã hết hạn</string>
     <string name="state_failed">Thất bại</string>
+    <!-- #208: policy groups page and global-mode node picking -->
+    <string name="library_groups">Nhóm chính sách</string>
+    <string name="groups_offline">Kết nối để xem nhóm chính sách</string>
+    <string name="groups_none">Không có nhóm chính sách</string>
+    <string name="groups_type_select">Thủ công</string>
+    <string name="groups_type_url_test">Nhanh nhất</string>
+    <string name="groups_type_fallback">Dự phòng</string>
+    <string name="groups_type_load_balance">Cân bằng tải</string>
+    <string name="groups_type_relay">Chuyển tiếp</string>
+    <string name="groups_read_only">Nhóm này tự chọn nút.</string>
+    <string name="nodes_detail_use_global">Dùng cho chế độ toàn cục</string>
+    <string name="nodes_sort">Sắp xếp</string>
+    <string name="nodes_sort_default">Mặc định</string>
+    <string name="nodes_sort_name">Tên</string>
+    <string name="nodes_sort_too_many">Quá nhiều nút để sắp xếp. Hãy thu hẹp danh sách trước.</string>
 </resources>

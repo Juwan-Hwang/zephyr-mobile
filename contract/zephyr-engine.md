@@ -218,6 +218,9 @@ v0.1 追加：`stale_token`（查询句柄已淘汰，UI 重新 queryNodes 即�
 - v0.4（2026-11-18）追加 §16：发版审计（#209）的契约补定义——网络与路由、错误码映射、设置默认值、指令语义、格式与无障碍、本地代理凭据、日志级别、订阅拉取、平台差异登记。只追加，不改名。
 - v0.6（2026-11-21）追加 §18：设计评审执行——`NodeIndex.reachableCount`（可选）与节点页头部判断句、状态文字术语（状态不只靠颜色）、三端（含鸿蒙）列。只追加，不改名。
 - v0.7（2026-11-22）追加 §19：场景漏斗 `sceneFunnel`（首页场景卡迷你漏斗按场景取数，回应 #1 J-1），三端（含鸿蒙）列。只追加，不改名。
+- v0.8（2026-11-25）追加 §20：内核地理数据——`zm_start` 前置检查（有界下载、`geodata missing:` 错误、`zm_set_geodata_timeout`）、`runtimeConfig` 的 `geox-url` 镜像默认值、`seedKernelGeodata`、安装包分发快照。只追加，不改名。
+- v0.11（2026-11-27）追加 §23：默认 DNS fallback 改为空（旧默认按空处理）；Android 上进程识别一律关；`runtimeConfigNotes`（订阅保留的解析 / 嗅探键，排障日志用）。只追加，不改名。
+- v0.10（2026-11-26）追加 §22：`setActiveSubscription`（订阅列表点选设为生效订阅）；U27 修订——折叠的「错误详情」可显示经 `redactDiagnostic` 脱敏的原文。只追加，不改名。
 - v0.5（2026-11-21）追加 §17：鸿蒙（HarmonyOS，角色 D，#241）列——§11 平台层、§16.a②④⑤、§16.f、§16.i④ 的鸿蒙行为，鸿蒙平台差异（无控制中心磁贴、无实况窗、无换图标），导航结构与内部深链的决定。只追加，不改名。
 
 ## 13. v0.1 追加（2026-11-06 14:20，只追加不改名）
@@ -237,7 +240,7 @@ record DnsSettings { fakeIp: Bool, nameservers: [String], fallback: [String], ip
 enum TunStack { system, gvisor, mixed }
 record TunSettings { stack: TunStack, mtu: Int32, ipv6: Bool, strictRoute: Bool }
 ```
-默认值（Mock 与首次启动一致）：`DnsSettings(fakeIp: true, nameservers: ["https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"], fallback: ["https://1.1.1.1/dns-query"], ipv6: false)`，`TunSettings(stack: gvisor, mtu: 9000, ipv6: false, strictRoute: true)`。iOS NE 默认 gvisor；Android 同。
+默认值（Mock 与首次启动一致）：`DnsSettings(fakeIp: true, nameservers: ["https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"], fallback: [], ipv6: false)`（v0.11 起 fallback 默认空，见 §23.a），`TunSettings(stack: gvisor, mtu: 9000, ipv6: false, strictRoute: true)`。iOS NE 默认 gvisor；Android 同。
 
 ### 规则测试与 IPv6
 - 输入 IPv6 字面量（含 `[...]`）按 IP 处理：域名层（1–5）跳过，只走 IP 层（IP-CIDR6/GEOIP）与 MATCH。fixtures 无样本；Mock 落到 MATCH 即正确。
@@ -390,6 +393,7 @@ record SceneFailover { failed: NodeRow, failureCount: UInt32, apply: SceneApply 
 - 今日用量（§2 usageToday，iOS）：扩展按 mihomo 累计计数写 App Group/core/usage.json（UsageLedger：24 小时桶、在线毫秒，计数器归零按重启处理，跨天清零），App 只读；regionsToday = 当前各场景/全局出口的不同地区数；fastestLatencyMs = 24 h 内最快节点。
 - 命令搜索（§9）：平台用真实引擎实现同一套规则（testRule / queryNodes / fastestNodes），不再依赖 mock。
 - 订阅规则层：核心在导入/更新/删除订阅后自动把生效订阅（列表第一个，与运行配置同源）的 rules 编译为第 2 层"订阅规则"（rules/001.zr），MATCH 去向作为最终策略；第 1 层"Zephyr 覆写"恒存在（可为空），层序号稳定。此前订阅规则未进入 testRule / ruleStats，属缺陷。
+- 进程重启（2026-11-25 追加）：`MobileCore(dataDir)` 构造时从 `rules/` 恢复已编译的全部层（最终策略取生效订阅的 MATCH），重启后 `ruleStats` / `testRule` 与重启前一致，平台无需在启动时补调任何接口；单个层文件损坏时跳过该层。此前重启后 `ruleStats().total == 0`，直到下次导入/更新订阅，属缺陷。
 - 规则集（规则页第 3 层起）：核心 `ruleProviders(nowMillis) -> [RuleProvider{name, url, behavior, format, intervalSecs, policy, layerIndex, ruleCount?, updatedAt?, due}]`（生效订阅里被 RULE-SET 引用的 http 规则集，按首次引用顺序，layerIndex = 2 + 位置）；平台拉正文后 `compileRuleProvider(name, body, nowMillis) -> RuleLayerInfo`（mrs 格式暂不支持）。层说明按 interval：每小时 / 每天 / 每周 / 每月 / 手动更新。订阅变化后过期层自动删除。iOS：导入/更新订阅后后台刷新到期规则集（`refreshRuleProviders(force:)`）。GEOIP / GEOSITE 规则行暂不编译（mihomo 路由不受影响）。
 
 ### 14.v GEOSITE / GEOIP 层（2026-11-08，只追加）
@@ -602,7 +606,7 @@ IPv6：fe80::/10, fc00::/7, ff00::/8（::1 本就不进 TUN）
 | `Cancelled` | `cancelled` | UI 不提示 |
 
 - 平台自身的错误：VPN 授权被用户拒绝 → `vpn_permission_denied`（**只有**这一种；iOS `startVPNTunnel` / 保存配置的其他失败 → `internal`，扩展启动失败按扩展写回的 errorCode）；拉取订阅见 §16.i；离线（无可用网络）→ `network_unavailable`。
-- `message` 只进日志，UI 一律按 code 本地化（§0.5）；任何把 `message` 原文显示给用户的地方都按缺陷处理（U27）。
+- `message` 只进日志，UI 一律按 code 本地化（§0.5）；任何把 `message` 原文显示给用户的地方都按缺陷处理（U27）。**v0.10 修订见 §22.b**：折叠的「错误详情」例外。
 
 **② 没有订阅时连接（E07）**
 - 引擎 `connect()` 在订阅列表为空时抛 **`subscription_not_found`**（不再用 `subscription_invalid`：用户没有订阅，不是订阅坏了）。
@@ -865,7 +869,7 @@ isPublicFetchAddress(ip: String) -> Bool            // 顶层函数；DNS 结果
 | 场景自动切换 | 见上表 E21（确认前：后台不跑） |
 | 陈旧场景自动重测 | 同上表 E28（确认前：回前台补测） |
 | 订阅自动更新 | 回前台检查 + 后台延迟任务（`workScheduler`，系统决定时机，按 §16.c 约束网络）：**鸿蒙：待 D 在 M1–M5 确认**可用的最短间隔 |
-| 服务卡片刷新 | 连接状态变化时主动更新 + 定时更新；**须有零点刷新**（同 E44）；最短刷新间隔：**鸿蒙：待 D 在 M1–M5 确认** |
+| 服务卡片刷新 | 连接状态变化时主动更新；连接期间每 60 s 主动 `formProvider.updateForm`（同 Android 小组件，不依赖系统定时），由连接期间常驻的 VPN 扩展进程（`VpnExtensionAbility`，流量记账也在这里）发起，不能依赖 UI 进程（退到后台会被冻结）；**须有零点刷新**（同 E44，`scheduledUpdateTime 00:00`）。60 s 为 2026-11-22 定值（#241），M1–M5 真机轮次若发现系统限流再改 |
 | 实况窗 / 常驻通知 | 实况窗不做；常驻通知：**鸿蒙：待 D 在 M1–M5 确认** |
 
 ### 17.d 订阅拉取走不走隧道（补 §16.i④ 鸿蒙列）
@@ -960,4 +964,83 @@ sceneFunnel(sceneId: String, nowMillis: Int64, maxAgeMillis: Int64, thresholdMs:
 | 数据 | `CoreEngine` 转发 `sceneFunnel`（绑定已重新生成）；Mock 按 mock 候选（同地区 + 4K 过滤）算，不另编 | `CoreEngine` 转发 `sceneFunnel`；Mock 同左 | core-ohos 同名转发 `sceneFunnel`（§14.w 规则，`index.d.ts` 补声明）；Mock 同左 |
 | 首页场景卡 | 迷你漏斗（§9.3）每个场景行用各自的 `sceneFunnel`；接入前过渡：只在**当前场景卡**画一条全局 `nodeFunnel` 漏斗，其余行保留「n 个可用」文字 | 同左 | 同左（M 阶段跟进） |
 | 取不到 / `poolSize == 0` | 不画迷你漏斗，显示「n 个可用」 | 同左 | 同左 |
+
+
+## 20. v0.8 追加（2026-11-25，内核地理数据 / 启动不再卡 90 秒，#1，只追加）
+
+### 20.a 现象与原因
+订阅含 `GEOIP` / `GEOSITE` 规则（或 DNS `fallback` + 默认 `fallback-filter.geoip`、`nameserver-policy` 的 `geosite:`）时，mihomo 解析配置要读内核目录（`zm_start` 的 `home_dir`）里的 `geoip.metadb` / `GeoSite.dat`；没有就从 `geox-url` 现场下载，超时写死 90 秒。大陆网络在 VPN 起来前常连不上 GitHub，`zm_start` 卡 90 秒后报 `can't download MMDB … context deadline exceeded`。核心 `geoSources` / `compileGeo`（§14.v）下载到 `core/geo/` 的文件只给规则页用，mihomo 不读。
+
+### 20.b mihomo-mobile（`zm_start` / `zm_reload` 前置检查）
+- 解析前先算配置要用的地理数据文件（规则与 sub-rules 里的 `GEOIP` / `SRC-GEOIP`（`LAN` 除外）、`GEOSITE`、`IP-ASN`；DNS 同上）。都在且有效 → 不联网。
+- 缺失或损坏 → 在**总时限**内（默认 15 s）从配置的 `geox-url` 下载，写临时文件、校验后改名；下载走 `zm_set_socket_hook`（若装了）。
+- 仍拿不到 → 立即返回错误串，以 `geodata missing:` 开头，写明文件名、哪类规则要用、内核目录、下载地址与原因。平台把它原样写进日志 / 首页错误详情，不要再自动重试同一配置。
+- `void zm_set_geodata_timeout(int64_t ms)`：改上面的总时限；`0` = 只用本地文件、不下载（缺了立刻报错）；负数恢复默认 15000。
+- `geodata-mode: true` 时 GEOIP 读 `GeoIP.dat`，否则读 `geoip.metadb`；`GeoSite.dat` 两种模式都用。
+
+### 20.c core（运行时配置与种子）
+- `runtimeConfig` 给订阅**没写**的 `geox-url` 键补国内可达镜像 `https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/{geoip.dat, geosite.dat, geoip.metadb, GeoLite2-ASN.mmdb}`；订阅写了的保持不动；`geodata-mode` 跟订阅走。`geoSources` 的默认下载地址同样换成该镜像。
+- `seedKernelGeodata(kernelHome) -> [String]`：把核心已有的 `geo/geosite.dat` → 内核目录 `GeoSite.dat`、`geo/geoip.dat` → `GeoIP.dat`（只拷内核目录里没有的，名字不区分大小写；先写临时名再改名），返回拷入的文件名。平台在每次 `zm_start` 前调用即可（文件已在时几乎无开销）。
+
+### 20.d 平台（推荐做法，三端）
+1. 随安装包分发 `tools/fetch-geodata.sh` 拉下的固定快照（`geoip.metadb` + `GeoSite.dat`，sha256 见 `tools/geodata.lock`），首次启动 / 升级后若内核目录里没有就拷进去（Android：`assets/geodata/` → `filesDir/mihomo/`；iOS：App bundle → App Group 内核目录；鸿蒙：rawfile → 内核目录）。做法与体积说明见 `docs/geodata.md`。
+2. 每次 `zm_start` 前调 `seedKernelGeodata(内核目录)`。
+3. `zm_start` 返回 `geodata missing:` 时：显示错误详情（不是只显示「连接失败」），不立即自动重连。
+
+## 21. v0.9 追加（2026-11-26，Android 非 root 起 TUN 不再读 packages.xml，#1，只追加）
+
+### 21.a 现象与原因
+S25 Ultra（Android 16，非 root）上 `zm_start` 后日志 `Start TUN listening error: build android rules: read packages list: open /data/system/packages.xml: permission denied`，TUN 没起来。mihomo v1.19.33 的 `listener/sing_tun/server.go` 在建 TUN 前**无条件**调 `buildAndroidRules`，`server_android.go`（`android && !cmfa`）里 `getPackageManager()` → sing-tun `PackageManager.Start()` 读 `/data/system/packages.xml`；新系统普通应用无权读。另外 mihomo 的 `ReCreateTun` 只记日志不返回错误，所以平台要按 §20 之后的做法从日志里捕获 `Start TUN listening error`（Android 已做）。
+
+### 21.b mihomo-mobile（补丁 `mihomo-mobile/patches/android-package-rules.patch`，只在 Android 构建时打）
+- 只有 tun 配了 `include-package` / `exclude-package` 时才创建包管理器（读 packages.xml）；都没配 → 不碰 packages.xml，`include-android-user` / uid 规则照常生效。
+- 配了包名但读不到 → TUN 启动失败，错误写明 `tun include-package/exclude-package need the Android package list (/data/system/packages.xml), which this app cannot read; remove include-package/exclude-package or use include-uid/exclude-uid`（不悄悄丢掉分应用规则，以免走错应用）。
+- 按进程 / 包名匹配（`PROCESS-NAME` 等）时拿不到包列表 → 静默返回错误，mihomo 保留已查到的 uid 与进程路径，不刷日志。
+- iOS、鸿蒙、桌面构建不受影响（鸿蒙仍只打 `gvisor-fstat-tun.patch`）。补丁清单在 `mihomo-mobile/patches/series`，`tools/build-mihomo.sh android` 在临时目录里打补丁再 `-replace`，仓库 `go.mod` / `go.sum` 不变；CI core 作业 `tools/build-mihomo.sh check-patches` 校验每个补丁能打上、`go vet`（含 `GOOS=android GOARCH=arm64`）并在 linux 上跑补丁自带的测试。
+
+### 21.c 平台
+- 无需改动。core 生成的运行时配置不写 `include-package` / `exclude-package`；平台若将来要做分应用代理，用系统 VPN API（Android `VpnService.Builder.addAllowedApplication` / `addDisallowedApplication`），不要写进 mihomo 的 tun 配置。
+- 升级 mihomo 版本时补丁须能干净打上（`check-patches` 会失败提示），否则先改补丁。
+
+## 22. v0.10 追加（2026-11-26，生效订阅切换 / 错误详情，#1，只追加）
+
+### 22.a `setActiveSubscription`
+回应 #1 真机反馈第 2 条（B 23:07、C 22:01）：用户找不到切换当前订阅的地方。§14 的定义不变——**生效订阅 = 订阅列表第一个**，运行配置、规则页第 2 层同源；本节只补一个调整顺序的接口。
+
+```
+setActiveSubscription(id: String) throws -> [Subscription]   // 移到第一位，返回调整后的列表
+```
+- 核心 `MobileCore.setActiveSubscription(id)`：把该订阅移到列表第一位并落盘，其余订阅相对顺序不变；随后同步第 2 层订阅规则并热加载规则（同 `syncSubscriptionRules`）。已是第一位时不写盘。节点库不重建（各订阅的节点本来都在库里）。
+- 不存在 → `SubscriptionNotFound` → `subscription_not_found`。
+- 平台：订阅列表点选某行即调用；隧道运行中随后用新的第一个订阅重写配置并 `reloadConfig`（失败按 §16.b③）。列表当前行显示「使用中」标记（文案走 glossary）。第一个订阅自动生效、删除生效订阅后回退到下一个，核心已保证，平台不另存「当前订阅 id」。
+- MockEngine：同语义（移到第一位）。
+
+### 22.b 错误详情（U27 修订）
+B 在 #1（11-25 23:50）请 A 定夺：首页可展开的「错误详情」显示 `ZephyrError.message` / 内核日志尾部原文，与 U27 冲突。**定：修改 U27，允许折叠的「错误详情」显示原文，但必须先脱敏。**
+- 标题与正文提示照旧按 code 本地化（§0.5）；原文只出现在默认折叠的「错误详情」里，作为排障补充，不作为用户主要看到的说明。
+- 显示前一律经核心顶层函数：
+```
+redactDiagnostic(text: String) -> String
+```
+  折叠空白；`http://` / `https://` URL 换成 `redactUrl` 的脱敏形式（去掉 token、路径与凭据）；截断到 240 字（超出加 `…`）。三端（含鸿蒙）调用同一函数，不各自实现。
+- 日志页与「分享日志」保持现状（§16.c U19），不受本节影响。
+- 其余位置（Toast、横幅、通知、小组件）显示 `message` 原文仍按缺陷处理。
+
+## 23. v0.11 追加（2026-11-27，S25 微信 / QQ 直连排障，#1 C 18:40 / 19:08，只追加）
+
+### 23.a 默认 DNS fallback 改为空
+旧默认 `fallback: ["https://1.1.1.1/dns-query"]` 由 mihomo 直连拨号，大陆不可达；非 CN 或空结果要等它超时，走代理的 UDP（QUIC）因本地解析超时失败、境外 GEOIP 匹配首包变慢（C 日志 18:31:14 / 27 / 37）。
+- §13 默认值改为 `fallback: []`。三端与 MockEngine 同步改默认值。
+- 迁移由核心做：`DnsSettings.fallback` **恰好等于**旧默认（单项 `https://1.1.1.1/dns-query`）时，运行配置按空处理（核心 `LEGACY_DEFAULT_FALLBACK` / `effective_fallback`）。平台不必各自迁移已存设置；设置页显示可以照旧，下次保存时写成空即可。用户自己改过的值（含 `#组名` 经代理写法）原样使用。
+- 订阅自带 `nameserver` / `fallback` 仍被 Zephyr 设置整段替换（不变）；是否改为「订阅写了就不覆盖」另议，本节不改。
+
+### 23.b Android 上进程识别一律关
+Android 普通应用拿不到连接所属进程（SELinux 拒 NETLINK_INET_DIAG 与 /proc/net；未配 include/exclude-package 时不读包列表，§21），`PROCESS-NAME` / `PROCESS-PATH` 本来就不会命中，`strict` 只会让每条连接白白查一次。核心在 Android 构建上无论 `RuntimeOptions.findProcess` 传什么都写 `find-process-mode: off`；iOS 照旧由平台传 false。规则页对 PROCESS 规则的展示不变。
+
+### 23.c `runtimeConfigNotes`
+```
+runtimeConfigNotes(subscriptionId: String) throws -> [String]
+```
+返回该订阅里被运行配置**原样保留**、会影响解析或直连目的地的键名：`dns.default-nameserver`、`dns.direct-nameserver`、`dns.direct-nameserver-follow-policy`、`dns.nameserver-policy`、`dns.proxy-server-nameserver`、`dns.fallback-filter`、`dns.respect-rules`、`dns.fake-ip-filter`、`dns.use-hosts`、`dns.use-system-hosts`、`hosts`、`sniffer(enable=…)`、`sniffer.<协议>.override-destination`。只有键名和开关，不含取值。不存在 → `subscription_not_found`。
+- 平台：`start` / `reloadConfig` 前调用一次，非空时打一行 info 日志 `runtime config keeps subscription keys: …`；不进 UI。
 

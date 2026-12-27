@@ -82,7 +82,7 @@ final class CoreEngineLiveTests: XCTestCase {
     func testConnectWritesConfigThenStartsTunnel() async throws {
         let (e, t) = make()
         do { try await e.connect(); XCTFail("无订阅不能连接") } catch let err as ZephyrError {
-            XCTAssertEqual(err.code, .subscriptionInvalid)
+            XCTAssertEqual(err.code, .subscriptionNotFound)
         }
         XCTAssertEqual(t.started, 0)
         _ = try await e.importSubscription(source: .url, payload: "https://sub.example.com/a")
@@ -134,6 +134,60 @@ final class CoreEngineLiveTests: XCTestCase {
         try await e.connect()
         _ = try await e.updateSubscription(id: sub.id)
         XCTAssertEqual(t.reloads, 1)
+    }
+
+    /// 契约 §22.a：两个订阅（不同 YAML）时点选第二个——已连接：配置换成它并热重载一次；再点它不重载；
+    /// 未连接：只重写配置不重载；不存在 → subscription_not_found。
+    func testSetActiveSubscriptionRewritesConfigAndReloads() async throws {
+        let t = FakeTunnel(dir: dir)
+        let e = CoreEngine(dataDir: dir.appendingPathComponent("core"), mockData: false, fetcher: { url in
+            let h = url.host?.split(separator: ".").first.map(String.init) ?? "x"
+            return CoreEngine.FetchedBody(body: """
+            proxies:
+              - {name: "\(h)-node", server: \(h)-srv.example, port: 443, type: vless, uuid: 00000000-0000-0000-0000-000000000001}
+            rules:
+              - DOMAIN-SUFFIX,\(h).test,DIRECT
+              - MATCH,DIRECT
+            """, fileName: "\(h).yaml")
+        }, tunnel: t)
+        let alpha = try await e.importSubscription(source: .url, payload: "https://alpha.example.net/sub")
+        let beta = try await e.importSubscription(source: .url, payload: "https://beta.example.net/sub")
+        try await e.connect()
+        XCTAssertTrue(try String(contentsOf: t.configURL, encoding: .utf8).contains("alpha-srv"), "连接用列表第一个")
+        let reloads0 = t.lock.withLock { t.reloads }
+
+        let list = try await e.setActiveSubscription(id: beta.id)
+        XCTAssertEqual(list.map(\.id), [beta.id, alpha.id])
+        let yaml = try String(contentsOf: t.configURL, encoding: .utf8)
+        XCTAssertTrue(yaml.contains("beta-srv") && !yaml.contains("alpha-srv"), yaml)
+        XCTAssertEqual(t.lock.withLock { t.reloads }, reloads0 + 1, "运行中热重载一次")
+        var subs = e.subscriptions().makeAsyncIterator()
+        let streamed = await subs.next()
+        XCTAssertEqual(streamed?.map(\.id), [beta.id, alpha.id])
+
+        _ = try await e.setActiveSubscription(id: beta.id)
+        XCTAssertEqual(t.lock.withLock { t.reloads }, reloads0 + 1, "已是当前订阅不重载")
+
+        try await e.disconnect()
+        _ = try await e.setActiveSubscription(id: alpha.id)
+        XCTAssertTrue(try String(contentsOf: t.configURL, encoding: .utf8).contains("alpha-srv"), "断开时也重写配置")
+        XCTAssertEqual(t.lock.withLock { t.reloads }, reloads0 + 1, "未连接不重载")
+
+        do { _ = try await e.setActiveSubscription(id: "nope"); XCTFail("应抛") } catch let err as ZephyrError {
+            XCTAssertEqual(err.code, .subscriptionNotFound)
+        }
+    }
+
+    /// 契约 §22.b：错误详情经核心 redactDiagnostic——URL 里的 token / 凭据去掉、空白折叠、超长截断。
+    func testRedactDiagnosticUsesCore() {
+        let (e, _) = make()
+        let r = e.redactDiagnostic(text: "fetch  failed:\n https://user:pw@sub.example.com/api/subscribe?token=SECRET （超时）")
+        XCTAssertFalse(r.contains("SECRET") || r.contains("pw@") || r.contains("subscribe"), r)
+        XCTAssertTrue(r.hasPrefix("fetch failed: https://"), r)
+        XCTAssertEqual(e.redactDiagnostic(text: "geodata missing: GeoSite.dat"), "geodata missing: GeoSite.dat")
+        let long = e.redactDiagnostic(text: String(repeating: "错", count: 300))
+        XCTAssertEqual(long.count, 241)
+        XCTAssertTrue(long.hasSuffix("…"))
     }
 
     /// REVIEW-Q2 X-P1-6：控制中心 / 小组件由扩展进程直接启动隧道，断开时的配置变更也要落盘，但不重载。
@@ -510,5 +564,48 @@ final class CoreEngineLiveTests: XCTestCase {
         XCTAssertEqual(core.latencyTtlHours(), 6)
         let reopened = CoreEngine(dataDir: dir.appendingPathComponent("core"), mockData: false)
         XCTAssertEqual(reopened.core?.latencyTtlHours(), 6, "重启后按落盘设置下发")
+    }
+
+    private static func subBody(_ tag: String) -> String {
+        """
+        proxies:
+          - {name: "\(tag) 01", server: \(tag)1.example, port: 443, type: trojan, password: p}
+        rules:
+          - DOMAIN-SUFFIX,only-\(tag).example,DIRECT
+          - MATCH,DIRECT
+        """
+    }
+
+    /// #1 真机反馈（2026-11-25）：当前订阅 = 列表第一个（契约 §14，与规则页第 2 层同源）。
+    /// 第一个导入的订阅（含引导页导入，同走 importSubscription）连接即用；删除当前订阅后由下一个接替。
+    func testCurrentSubscriptionIsFirstAndFallsBackOnDelete() async throws {
+        let t = FakeTunnel(dir: dir)
+        let e = CoreEngine(dataDir: dir.appendingPathComponent("core"), mockData: false, fetcher: { url in
+            let tag = url.host?.hasPrefix("b.") == true ? "b" : "a"
+            return CoreEngine.FetchedBody(body: CoreEngineLiveTests.subBody(tag), fileName: "\(tag.uppercased()).yaml")
+        }, tunnel: t)
+        let a = try await e.importSubscription(source: .url, payload: "https://a.example.com/sub")
+        let b = try await e.importSubscription(source: .url, payload: "https://b.example.com/sub")
+
+        // 第一个导入的订阅自动成为当前订阅，导入后立即可连接。
+        var it = e.subscriptions().makeAsyncIterator()
+        let listed = await it.next()
+        XCTAssertEqual(listed?.map(\.id), [a.id, b.id])
+        try await e.connect()
+        var yaml = try String(contentsOf: t.configURL, encoding: .utf8)
+        XCTAssertTrue(yaml.contains("only-a.example"), "连接用第一个订阅")
+        XCTAssertFalse(yaml.contains("only-b.example"))
+        try await e.disconnect()
+
+        // 删除当前订阅：下一个自动接替。
+        try await e.deleteSubscription(id: a.id)
+        var it2 = e.subscriptions().makeAsyncIterator()
+        let remaining = await it2.next()
+        XCTAssertEqual(remaining?.first?.id, b.id)
+        try await e.connect()
+        yaml = try String(contentsOf: t.configURL, encoding: .utf8)
+        XCTAssertTrue(yaml.contains("only-b.example"), "删除当前订阅后改用下一个")
+        XCTAssertFalse(yaml.contains("only-a.example"))
+        try await e.disconnect()
     }
 }

@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.flatMapLatest
@@ -69,16 +70,24 @@ data class HomeUi(
     val slots: Map<String, List<NodeSummary>> = emptyMap(),
     /** Mini funnel per scene row (spec §9.3, contract v0.7 §19.a `sceneFunnel`); missing = not counted, row keeps its text. */
     val funnels: Map<String, com.zephyr.engine.NodeFunnel> = emptyMap(),
-    /** Global mode: the exit now, and the inline "更换节点" proposal when open (prototype `gcf`). */
+    /** Global mode: the exit now. */
     val globalNode: NodeSummary? = null,
-    val globalProposal: NodeSummary? = null,
-    val globalChange: com.zephyr.engine.ExitChange? = null,
 )
 
 class HomeViewModel(private val engine: ZephyrEngine = AppGraph.engine) : ViewModel() {
     val connection: StateFlow<ConnectionState> = engine.connectionState().stateIn(viewModelScope, SharingStarted.Eagerly, ConnectionState())
     val scenes: StateFlow<List<Scene>> = engine.scenes().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val subscriptions: StateFlow<List<Subscription>> = engine.subscriptions().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * Issue #1 (S25 Ultra): nodes in the imported profiles, read from the store (core `subscriptionsSummary`) whenever
+     * the scenes or the subscription list move — not from the running core, so it is there before the first connect
+     * and after a failed one. Rows with no exit yet show it instead of "0 个可用".
+     */
+    val profileNodes: StateFlow<Long> = kotlinx.coroutines.flow.merge(engine.scenes().map { }, engine.subscriptions().map { })
+        .map { runCatching { engine.subscriptionsSummary().totalNodes }.getOrDefault(0L) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
     private val _ui = MutableStateFlow(HomeUi())
     val ui: StateFlow<HomeUi> = _ui.asStateFlow()
@@ -95,6 +104,18 @@ class HomeViewModel(private val engine: ZephyrEngine = AppGraph.engine) : ViewMo
     private var toastJob: Job? = null
     private var toastSerial = 0L
 
+    /** Home's 「节点」 row and its sheet (#208: choosing a node is one tap from Home). */
+    val picker = NodePicker(
+        engine, viewModelScope, connection,
+        onSwitched = { name, undo -> showToast(uiText(R.string.home_switched_to, name), null, null, undo) },
+        onError = { what, e ->
+            android.util.Log.w("Zephyr", "node picker failed", e)
+            showToast(errorText(what, (e as? com.zephyr.engine.ZephyrException)?.error?.code), null, null)
+        },
+        currentGlobal = { globalNow() },
+        switchGlobal = { switchGlobal(it) },
+    )
+
     init {
         viewModelScope.launch { _ui.update { it.copy(usage = engine.usageToday()) } }
         // Core switched a dead scene exit to a hot standby: say so, offer the undo (contract §14 场景自动切换).
@@ -108,7 +129,7 @@ class HomeViewModel(private val engine: ZephyrEngine = AppGraph.engine) : ViewMo
         viewModelScope.launch {
             connection.map { it.mode }.distinctUntilChanged().collectLatest { m ->
                 if (m == ProxyMode.GLOBAL) runCatching { globalNow() }.getOrNull()?.let { n -> _ui.update { it.copy(globalNode = n) } }
-                else _ui.update { it.copy(globalProposal = null) }
+
             }
         }
         // Minute clock for the slow rows; the 1 Hz one is [live], and only while the screen collects it.
@@ -142,6 +163,9 @@ class HomeViewModel(private val engine: ZephyrEngine = AppGraph.engine) : ViewMo
     val live: StateFlow<HomeLive> = kotlinx.coroutines.flow.combine(clock, trafficLive) { now, (t, sp) -> HomeLive(t, sp, now) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeLive())
 
+    /** Contract §22.b: Home's 错误详情 goes through the engine (core `redactDiagnostic`). */
+    fun redactDiagnostic(text: String): String = engine.redactDiagnostic(text)
+
     fun setMode(mode: ProxyMode) = launchCatching(R.string.home_action_switch_mode) { engine.setMode(mode) }
 
     /**
@@ -151,7 +175,7 @@ class HomeViewModel(private val engine: ZephyrEngine = AppGraph.engine) : ViewMo
     fun prefetchSlots(scene: Scene) = viewModelScope.launch {
         val pool = runCatching { engine.sceneCandidates(scene.id, null) }.getOrDefault(emptyList())
         val byRegion = (pool + scene.selected).filter { it.id >= 0 && it.region.isNotBlank() }.groupBy { it.region.uppercase() }
-        val slots = byRegion.map { (r, ns) -> ns.firstOrNull { it.id == scene.selected.id } ?: ns.minBy { it.latencyMs ?: Int.MAX_VALUE } }
+        val slots = byRegion.map { (r, ns) -> ns.firstOrNull { it.id == scene.selected.id } ?: ns.minBy { it.latencyMs?.takeIf { ms -> ms >= 0 } ?: Int.MAX_VALUE } }
             .sortedWith(compareBy({ REGION_ORDER.indexOf(it.region.uppercase()).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it.region.uppercase() }))
         _ui.update { it.copy(slots = it.slots + (scene.id to slots)) }
     }
@@ -160,10 +184,12 @@ class HomeViewModel(private val engine: ZephyrEngine = AppGraph.engine) : ViewMo
      * J-1: this row's own funnel (contract v0.7 §19.a), same freshness window as the scene candidates (设置 › 结果保留)
      * and the 200 ms slow threshold. A failure or an empty range drops the entry, so the row writes "n 个可用" again.
      */
-    fun prefetchFunnel(scene: Scene) = viewModelScope.launch {
+    fun prefetchFunnel(scene: Scene) = viewModelScope.launch { refreshFunnel(scene.id) }
+
+    private suspend fun refreshFunnel(sceneId: String) {
         val ttl = runCatching { engine.settings().first().latencyTtlHours }.getOrDefault(24).coerceAtLeast(1) * 3_600_000L
-        val f = runCatching { engine.sceneFunnel(scene.id, ttl, MINI_FUNNEL_THRESHOLD_MS) }.getOrNull()
-        _ui.update { it.copy(funnels = if (f != null && f.poolSize > 0) it.funnels + (scene.id to f) else it.funnels - scene.id) }
+        val f = runCatching { engine.sceneFunnel(sceneId, ttl, MINI_FUNNEL_THRESHOLD_MS) }.getOrNull()
+        _ui.update { it.copy(funnels = if (f != null && f.poolSize > 0) it.funnels + (sceneId to f) else it.funnels - sceneId) }
     }
 
     /** A candidate tapped in the scene sheet: same inline confirm as the swipe (exit IP line, 更改/取消). */
@@ -185,7 +211,16 @@ class HomeViewModel(private val engine: ZephyrEngine = AppGraph.engine) : ViewMo
     fun retest(sceneId: String) {
         if (sceneId in _retesting.value) return
         _retesting.update { it + sceneId }
-        launchCatching(R.string.home_action_retest) { try { engine.retestScene(sceneId) } finally { _retesting.update { it - sceneId } } }
+        launchCatching(R.string.home_action_retest) {
+            kotlinx.coroutines.coroutineScope {
+                // #208 bug 3: the row's funnel used to be read only when the scene's testedAt moved. A retest writes node
+                // latencies but testedAt is the exit-trace time (video / custom never get one), so the funnel kept the
+                // numbers from before the scan (已测速 0). Re-read it as the scan advances and once it ends.
+                val watch = launch { engine.scanProgress().filterNotNull().distinctUntilChanged().collect { refreshFunnel(sceneId) } }
+                try { engine.retestScene(sceneId) } finally { watch.cancel(); _retesting.update { it - sceneId } }
+                refreshFunnel(sceneId)
+            }
+        }
     }
 
     fun setSource(scene: Scene, source: com.zephyr.engine.SceneSource) = launchCatching(R.string.home_action_switch_source) {
@@ -211,30 +246,29 @@ class HomeViewModel(private val engine: ZephyrEngine = AppGraph.engine) : ViewMo
         showToast(uiText(R.string.home_switched_to, p.node.name), p.scene.id, previous)
     }
 
-    /** Prototype `#gChange`: toggles an inline proposal (fastest other node), confirmed with "更改为X". */
-    fun toggleGlobalChange() = launchCatching(R.string.home_action_load_nodes) {
-        if (_ui.value.globalProposal != null) { _ui.update { it.copy(globalProposal = null) }; return@launchCatching }
-        val cur = globalNow()
-        val page = engine.groupMembers(com.zephyr.engine.core.CoreEngine.GLOBAL, 0, 500).rows
-        val best = page.filter { it.protocol.uppercase() !in NON_NODES && it.name != cur?.name && it.id >= 0 }
-            .minByOrNull { it.latencyMs ?: Int.MAX_VALUE } ?: throw com.zephyr.engine.ZephyrException(com.zephyr.engine.ErrorCode.NODE_NOT_FOUND, "no other node")
-        val x = runCatching { engine.previewGlobalChange(best.id) }.getOrNull()
-        _ui.update { it.copy(globalNode = cur, globalProposal = best, globalChange = x) }
+    /** #208: a node picked on the nodes page (detail sheet 「用作全局节点」) becomes the global exit. */
+    fun useGlobalNode(node: NodeSummary) = launchCatching(R.string.home_action_switch_node) {
+        if (_ui.value.globalNode == null) runCatching { globalNow() }.getOrNull()?.let { n -> _ui.update { it.copy(globalNode = n) } }
+        if (node.id == _ui.value.globalNode?.id) return@launchCatching
+        switchGlobal(node)
     }
 
-    fun confirmGlobal() = launchCatching(R.string.home_action_switch_node) {
-        val to = _ui.value.globalProposal ?: return@launchCatching
-        val from = _ui.value.globalNode
+    private suspend fun switchGlobal(to: NodeSummary) {
+        val from = _ui.value.globalNode ?: runCatching { globalNow() }.getOrNull()
         engine.setGlobalNode(to.id)
-        _ui.update { it.copy(globalProposal = null, globalNode = to) }
+        _ui.update { it.copy(globalNode = to) }
         showToast(uiText(R.string.home_switched_to, to.name), null, null, from?.let { f -> { engine.setGlobalNode(f.id); _ui.update { u -> u.copy(globalNode = f) } } })
     }
 
-    private suspend fun globalNow(): NodeSummary? {
+    /**
+     * The global exit as a library row. Core: its own record; otherwise the connection's globalNodeId; last, the
+     * GLOBAL group's choice (mock only — the live engine leaves GLOBAL out of policyGroups, contract §4).
+     */
+    internal suspend fun globalNow(): NodeSummary? {
         (engine as? com.zephyr.engine.core.CoreEngine)?.globalNode()?.let { return it }
-        val name = engine.policyGroups().first().firstOrNull { it.name == com.zephyr.engine.core.CoreEngine.GLOBAL }?.selected
-        val rows = engine.groupMembers(com.zephyr.engine.core.CoreEngine.GLOBAL, 0, 500).rows
-        return rows.firstOrNull { it.name == name } ?: connection.value.globalNodeId?.let { id -> rows.firstOrNull { it.id == id } }
+        connection.value.globalNodeId?.let { id -> runCatching { engine.node(id) }.getOrNull()?.let { d -> return d.summary.copy(latencyMs = d.latencyMs ?: d.summary.latencyMs) } }
+        val name = engine.policyGroups().first().firstOrNull { it.name == com.zephyr.engine.core.CoreEngine.GLOBAL }?.selected ?: return null
+        return runCatching { engine.groupMembers(com.zephyr.engine.core.CoreEngine.GLOBAL, 0, 500).rows }.getOrNull()?.firstOrNull { it.name == name }
     }
 
     fun cancelPending() = _ui.update { it.copy(pending = null) }
@@ -311,8 +345,6 @@ class HomeViewModel(private val engine: ZephyrEngine = AppGraph.engine) : ViewMo
     }
 
     companion object {
-        /** Group/built-in members of GLOBAL that are not exits. */
-        private val NON_NODES = setOf("SELECTOR", "URLTEST", "FALLBACK", "LOADBALANCE", "RELAY", "DIRECT", "REJECT", "REJECTDROP", "PASS", "COMPATIBLE")
         const val SPARK_POINTS = 90
         /** Contract §19.a: home passes `latency.threshold-slow` (200 ms). */
         const val MINI_FUNNEL_THRESHOLD_MS = 200

@@ -73,8 +73,6 @@
     <string name="home_global_body_any">تمام ٹریفک ایک ہی نوڈ سے گزرتا ہے۔ مناظر موقوف ہیں۔</string>
     <string name="home_global_use_rule">قاعدہ موڈ استعمال کریں</string>
     <string name="home_global_change_node">نوڈ تبدیل کریں</string>
-    <string name="home_global_change_note">تمام ایپس \u2068%1$s\u2069 سے باہر جائیں گی۔</string>
-    <string name="home_global_change_to">\u2068%1$s\u2069 پر تبدیل کریں</string>
     <plurals name="home_subs_more">
         <item quantity="one">%1$d مزید سبسکرپشن</item>
         <item quantity="other">%1$d مزید سبسکرپشنز</item>
@@ -93,6 +91,8 @@
     <string name="home_failure_vpn_permission">VPN کی اجازت درکار ہے</string>
     <string name="home_failure_network">نیٹ ورک دستیاب نہیں</string>
     <string name="home_failure_core">کور شروع نہیں ہو سکا</string>
+    <string name="home_failure_geodata">جغرافیائی ڈیٹا موجود نہیں</string>
+    <string name="home_failure_details_a11y">خرابی کی تفصیلات</string>
     <string name="home_action_switch_mode">موڈ کی تبدیلی</string>
     <string name="home_action_preview_exit">ایگزٹ کا پیش منظر</string>
     <string name="home_action_retest">دوبارہ ٹیسٹ</string>
@@ -401,6 +401,7 @@
     <string name="subs_swipe_delete">حذف کریں</string>
     <string name="subs_error_update">\u2068%1$s\u2069 اپ ڈیٹ نہیں ہو سکا</string>
     <string name="subs_error_delete">\u2068%1$s\u2069 حذف نہیں ہو سکا</string>
+    <string name="subs_error_activate">\u2068%1$s\u2069 پر منتقل نہیں ہو سکا</string>
     <string name="subs_remaining">باقی</string>
     <string name="subs_all_title">تمام سبسکرپشنز</string>
     <plurals name="subs_others">
@@ -428,18 +429,19 @@
     <string name="onboarding_change_later">آپ اسے کسی بھی وقت ترتیبات میں بدل سکتے ہیں۔</string>
 
     <!-- ── Settings ── -->
-    <string name="settings_trusted_wifi">قابلِ اعتماد Wi‑Fi</string>
+    <string name="settings_trusted_wifi">پراکسی کے بغیر Wi‑Fi</string>
     <string name="settings_local_proxy">مقامی پراکسی پورٹ</string>
     <string name="settings_section_connection">کنکشن</string>
     <string name="settings_on_demand">ضرورت پر منسلک کریں</string>
+    <string name="settings_on_demand_hint">رابطہ ٹوٹنے پر خود بخود دوبارہ منسلک ہوتا ہے</string>
     <string name="settings_trusted_wifi_hint">ان سے جڑنے پر خود بخود منقطع ہو جائے</string>
     <string name="settings_trusted_wifi_location">Wi‑Fi کے نام پہچاننے کے لیے مقام تک رسائی کی اجازت دیں</string>
     <string name="settings_trusted_wifi_location_off">Wi‑Fi کے نام پہچاننے کے لیے سسٹم کا مقام آن کریں</string>
     <string name="settings_trusted_wifi_always_on">سسٹم کے «ہمیشہ آن VPN» کے زیرِ انتظام</string>
-    <string name="notif_paused_trusted">قابلِ اعتماد Wi‑Fi «%1$s» پر منقطع کیا گیا۔ وہاں سے نکلنے پر خودکار طور پر دوبارہ جڑ جائے گا۔</string>
+    <string name="notif_paused_trusted">«%1$s» پر منقطع کیا گیا۔ نکلنے پر دوبارہ منسلک ہو گا۔</string>
     <string name="settings_password_required">پاس ورڈ درکار</string>
     <string name="trusted_wifi_disconnect">ان Wi‑Fi نیٹ ورکس پر منقطع کریں</string>
-    <string name="trusted_wifi_footer">گھر یا دفتر جیسے قابلِ اعتماد نیٹ ورکس پر Zephyr خود بخود منقطع ہو جاتا ہے اور وہاں سے جانے پر ضرورت کے مطابق دوبارہ منسلک ہو جاتا ہے۔</string>
+    <string name="trusted_wifi_footer">ان Wi‑Fi نیٹ ورکس پر منقطع ہوتا ہے اور نکلنے پر دوبارہ منسلک ہوتا ہے۔</string>
     <string name="trusted_wifi_networks">نیٹ ورکس</string>
     <string name="trusted_wifi_add_hint">Wi‑Fi کا نام شامل کریں</string>
     <string name="local_proxy_footer">آن ہونے پر Zephyr صرف 127.0.0.1 پر سنتا ہے، اس لیے آپ کے نیٹ ورک کے دوسرے ڈیوائسز منسلک نہیں ہو سکتے۔</string>
@@ -482,6 +484,7 @@
     <string name="settings_accent_pink">گلابی</string>
     <string name="settings_section_privacy">رازداری</string>
     <string name="settings_share_diagnostics">تشخیصی ڈیٹا شیئر کریں</string>
+    <string name="settings_share_diagnostics_hint">صرف لاگز شیئر کرنے پر شامل ہوتا ہے۔ کبھی اپ لوڈ نہیں ہوتا۔</string>
     <string name="settings_section_diagnostics">تشخیص</string>
     <string name="settings_local_data_note">سبسکرپشنز، نوڈز اور ٹریفک ڈیٹا صرف اسی ڈیوائس پر محفوظ ہوتے ہیں۔</string>
     <string name="settings_section_about">بارے میں</string>
@@ -551,7 +554,22 @@
     <!-- Contract §16.c: the settings write failed and the change was rolled back. -->
     <string name="settings_save_failed">ترتیب محفوظ نہیں ہو سکی</string>
     <!-- Contract §18.b status terms (glossary state.ok / state.expired / state.failed) -->
-    <string name="state_ok">معمول کے مطابق</string>
-    <string name="state_expired">ختم شدہ</string>
+    <string name="state_ok">ٹھیک</string>
+    <string name="state_expired">میعاد ختم</string>
     <string name="state_failed">ناکام</string>
+    <!-- #208: policy groups page and global-mode node picking -->
+    <string name="library_groups">پالیسی گروپس</string>
+    <string name="groups_offline">پالیسی گروپس دیکھنے کے لیے کنیکٹ کریں</string>
+    <string name="groups_none">کوئی پالیسی گروپ نہیں</string>
+    <string name="groups_type_select">دستی</string>
+    <string name="groups_type_url_test">تیز ترین</string>
+    <string name="groups_type_fallback">متبادل</string>
+    <string name="groups_type_load_balance">لوڈ بیلنس</string>
+    <string name="groups_type_relay">ریلے</string>
+    <string name="groups_read_only">یہ گروپ اپنا نوڈ خود منتخب کرتا ہے۔</string>
+    <string name="nodes_detail_use_global">گلوبل موڈ میں استعمال کریں</string>
+    <string name="nodes_sort">ترتیب</string>
+    <string name="nodes_sort_default">ڈیفالٹ</string>
+    <string name="nodes_sort_name">نام</string>
+    <string name="nodes_sort_too_many">ترتیب دینے کے لیے نوڈز بہت زیادہ ہیں۔ پہلے فہرست محدود کریں۔</string>
 </resources>

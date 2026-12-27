@@ -69,8 +69,6 @@
     <string name="home_global_body_any">Tüm trafik tek bir düğümden geçiyor. Senaryolar duraklatıldı.</string>
     <string name="home_global_use_rule">Kural modunu kullan</string>
     <string name="home_global_change_node">Düğümü değiştir</string>
-    <string name="home_global_change_note">Tüm uygulamalar %1$s üzerinden çıkacak.</string>
-    <string name="home_global_change_to">%1$s ile değiştir</string>
     <plurals name="home_subs_more">
         <item quantity="one">%1$d abonelik daha</item>
         <item quantity="other">%1$d abonelik daha</item>
@@ -89,6 +87,8 @@
     <string name="home_failure_vpn_permission">VPN izni gerekli</string>
     <string name="home_failure_network">Ağ kullanılamıyor</string>
     <string name="home_failure_core">Çekirdek başlatılamadı</string>
+    <string name="home_failure_geodata">Coğrafi veriler eksik</string>
+    <string name="home_failure_details_a11y">Hata ayrıntıları</string>
     <string name="home_action_switch_mode">Mod değiştirme</string>
     <string name="home_action_preview_exit">Çıkış önizlemesi</string>
     <string name="home_action_retest">Yeniden test</string>
@@ -381,6 +381,7 @@
     <string name="subs_swipe_delete">Sil</string>
     <string name="subs_error_update">%1$s güncellenemedi</string>
     <string name="subs_error_delete">%1$s silinemedi</string>
+    <string name="subs_error_activate">%1$s seçilemedi</string>
     <string name="subs_remaining">Kalan</string>
     <string name="subs_all_title">Tüm abonelikler</string>
     <plurals name="subs_others">
@@ -404,18 +405,19 @@
     <string name="onboarding_optimized_desc">Düğümleri her gün Wi‑Fi üzerinden test eder. AI ve Video yalnızca testi geçen düğümleri kullanır. Her seferinde yaklaşık 3 MB.</string>
     <string name="onboarding_continue">Devam</string>
     <string name="onboarding_change_later">Bunu istediğiniz zaman Ayarlar’dan değiştirebilirsiniz.</string>
-    <string name="settings_trusted_wifi">Güvenilir Wi‑Fi</string>
+    <string name="settings_trusted_wifi">Proxy kullanılmayan Wi‑Fi</string>
     <string name="settings_local_proxy">Yerel proxy portu</string>
     <string name="settings_section_connection">Bağlantı</string>
     <string name="settings_on_demand">İsteğe bağlı bağlan</string>
+    <string name="settings_on_demand_hint">Bağlantı koparsa otomatik olarak yeniden bağlanır</string>
     <string name="settings_trusted_wifi_hint">Bu ağlarda bağlantıyı otomatik olarak kes</string>
     <string name="settings_trusted_wifi_location">Wi‑Fi adlarını tanımak için konum erişimine izin verin</string>
     <string name="settings_trusted_wifi_location_off">Wi‑Fi adlarını tanımak için sistem konumunu açın</string>
     <string name="settings_trusted_wifi_always_on">Sistemin «Her zaman açık VPN» ayarı tarafından yönetiliyor</string>
-    <string name="notif_paused_trusted">Güvenilen Wi‑Fi «%1$s» ağında bağlantı kesildi. Ayrıldığınızda otomatik olarak yeniden bağlanır.</string>
+    <string name="notif_paused_trusted">«%1$s» ağında bağlantı kesildi. Ayrıldığınızda yeniden bağlanır.</string>
     <string name="settings_password_required">Parola gerektir</string>
     <string name="trusted_wifi_disconnect">Bu Wi‑Fi ağlarında bağlantıyı kes</string>
-    <string name="trusted_wifi_footer">Ev veya iş gibi güvenilir ağlarda Zephyr bağlantıyı otomatik olarak keser; ayrıldığınızda gerektiğinde yeniden bağlanır.</string>
+    <string name="trusted_wifi_footer">Bu Wi‑Fi ağlarında bağlantıyı keser, ayrıldığınızda yeniden bağlanır.</string>
     <string name="trusted_wifi_networks">Ağlar</string>
     <string name="trusted_wifi_add_hint">Wi‑Fi adı ekle</string>
     <string name="local_proxy_footer">Açık olduğunda Zephyr yalnızca 127.0.0.1 adresini dinler; böylece ağınızdaki diğer cihazlar bağlanamaz.</string>
@@ -458,6 +460,7 @@
     <string name="settings_accent_pink">Pembe</string>
     <string name="settings_section_privacy">Gizlilik</string>
     <string name="settings_share_diagnostics">Tanılama verilerini paylaş</string>
+    <string name="settings_share_diagnostics_hint">Yalnızca günlükleri paylaştığınızda eklenir. Asla yüklenmez.</string>
     <string name="settings_section_diagnostics">Tanılama</string>
     <string name="settings_local_data_note">Abonelikler, düğümler ve trafik verileri yalnızca bu cihazda saklanır.</string>
     <string name="settings_section_about">Hakkında</string>
@@ -520,4 +523,19 @@
     <string name="state_ok">Normal</string>
     <string name="state_expired">Süresi doldu</string>
     <string name="state_failed">Başarısız</string>
+    <!-- #208: policy groups page and global-mode node picking -->
+    <string name="library_groups">Politika grupları</string>
+    <string name="groups_offline">Politika gruplarını görmek için bağlanın</string>
+    <string name="groups_none">Politika grubu yok</string>
+    <string name="groups_type_select">Elle</string>
+    <string name="groups_type_url_test">En hızlı</string>
+    <string name="groups_type_fallback">Yedek</string>
+    <string name="groups_type_load_balance">Yük dengeleme</string>
+    <string name="groups_type_relay">Aktarma</string>
+    <string name="groups_read_only">Bu grup düğümünü otomatik seçer.</string>
+    <string name="nodes_detail_use_global">Küresel modda kullan</string>
+    <string name="nodes_sort">Sırala</string>
+    <string name="nodes_sort_default">Varsayılan</string>
+    <string name="nodes_sort_name">Ad</string>
+    <string name="nodes_sort_too_many">Sıralamak için çok fazla düğüm var. Önce listeyi daraltın.</string>
 </resources>

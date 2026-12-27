@@ -70,8 +70,6 @@
     <string name="home_global_body_any">所有流量均经由同一节点。场景已暂停。</string>
     <string name="home_global_use_rule">使用规则模式</string>
     <string name="home_global_change_node">更换节点</string>
-    <string name="home_global_change_note">所有 App 的出口都将变为%1$s。</string>
-    <string name="home_global_change_to">更改为%1$s</string>
     <plurals name="home_subs_more">
         <item quantity="other">更多 %1$d 个订阅</item>
     </plurals>
@@ -88,6 +86,8 @@
     <string name="home_failure_vpn_permission">需要允许 VPN 连接</string>
     <string name="home_failure_network">网络不可用</string>
     <string name="home_failure_core">内核未能启动</string>
+    <string name="home_failure_geodata">缺少地理数据</string>
+    <string name="home_failure_details_a11y">错误详情</string>
     <string name="home_action_switch_mode">切换模式</string>
     <string name="home_action_preview_exit">预览出口</string>
     <string name="home_action_retest">重新检测</string>
@@ -373,6 +373,7 @@
     <string name="subs_swipe_delete">删除</string>
     <string name="subs_error_update">无法更新 %1$s</string>
     <string name="subs_error_delete">无法删除 %1$s</string>
+    <string name="subs_error_activate">无法切换至 %1$s</string>
     <string name="subs_remaining">剩余</string>
     <string name="subs_all_title">全部订阅</string>
     <plurals name="subs_others">
@@ -398,18 +399,19 @@
     <string name="onboarding_change_later">可随时在设置中更改。</string>
 
     <!-- ── Settings ── -->
-    <string name="settings_trusted_wifi">受信任的 Wi‑Fi</string>
+    <string name="settings_trusted_wifi">不走代理的 Wi‑Fi</string>
     <string name="settings_local_proxy">本地代理端口</string>
     <string name="settings_section_connection">连接</string>
     <string name="settings_on_demand">按需连接</string>
+    <string name="settings_on_demand_hint">断线后自动重连</string>
     <string name="settings_trusted_wifi_hint">连接后自动断开</string>
     <string name="settings_trusted_wifi_location">允许访问位置信息以识别 Wi‑Fi 名称</string>
     <string name="settings_trusted_wifi_location_off">打开系统定位以识别 Wi‑Fi 名称</string>
     <string name="settings_trusted_wifi_always_on">由系统『始终开启的 VPN』管理</string>
-    <string name="notif_paused_trusted">已在受信任的 Wi‑Fi「%1$s」上断开，离开后自动重新连接</string>
+    <string name="notif_paused_trusted">已在「%1$s」上自动断开，离开后自动重新连接</string>
     <string name="settings_password_required">需要密码</string>
     <string name="trusted_wifi_disconnect">连上这些 Wi‑Fi 时自动断开</string>
-    <string name="trusted_wifi_footer">在家或公司等可信网络中，Zephyr 会自动断开，离开后按需重新连接。</string>
+    <string name="trusted_wifi_footer">连接到这些 Wi‑Fi 时自动断开，离开后自动重新连接。</string>
     <string name="trusted_wifi_networks">网络</string>
     <string name="trusted_wifi_add_hint">添加 Wi‑Fi 名称</string>
     <string name="local_proxy_footer">开启后仅监听 127.0.0.1，局域网中的其他设备无法连接。</string>
@@ -451,6 +453,7 @@
     <string name="settings_accent_pink">粉色</string>
     <string name="settings_section_privacy">隐私</string>
     <string name="settings_share_diagnostics">共享诊断数据</string>
+    <string name="settings_share_diagnostics_hint">仅在分享日志时附加，不会上传</string>
     <string name="settings_section_diagnostics">诊断</string>
     <string name="settings_local_data_note">订阅、节点与流量数据仅保存在此设备上。</string>
     <string name="settings_section_about">关于</string>
@@ -521,4 +524,19 @@
     <string name="state_ok">正常</string>
     <string name="state_expired">已过期</string>
     <string name="state_failed">失败</string>
+    <!-- #208: policy groups page and global-mode node picking -->
+    <string name="library_groups">策略组</string>
+    <string name="groups_offline">连接后查看策略组</string>
+    <string name="groups_none">没有策略组</string>
+    <string name="groups_type_select">手动选择</string>
+    <string name="groups_type_url_test">自动选最快</string>
+    <string name="groups_type_fallback">故障转移</string>
+    <string name="groups_type_load_balance">负载均衡</string>
+    <string name="groups_type_relay">链式代理</string>
+    <string name="groups_read_only">此组自动选择节点。</string>
+    <string name="nodes_detail_use_global">用于全局模式</string>
+    <string name="nodes_sort">排序</string>
+    <string name="nodes_sort_default">默认顺序</string>
+    <string name="nodes_sort_name">名称</string>
+    <string name="nodes_sort_too_many">节点过多，缩小范围后可排序</string>
 </resources>

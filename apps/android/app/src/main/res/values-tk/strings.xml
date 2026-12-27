@@ -69,8 +69,6 @@
     <string name="home_global_body_any">Ähli trafik bir düwün arkaly geçýär. Ssenariýler togtadyldy.</string>
     <string name="home_global_use_rule">Düzgün režimini ulan</string>
     <string name="home_global_change_node">Düwüni çalyş</string>
-    <string name="home_global_change_note">Ähli programmalar %1$s arkaly çykar.</string>
-    <string name="home_global_change_to">%1$s bilen çalyş</string>
     <plurals name="home_subs_more">
         <item quantity="one">Ýene %1$d abuna</item>
         <item quantity="other">Ýene %1$d abuna</item>
@@ -89,6 +87,8 @@
     <string name="home_failure_vpn_permission">VPN rugsady gerek</string>
     <string name="home_failure_network">Tor elýeterli däl</string>
     <string name="home_failure_core">Ýadro işe girizilmedi</string>
+    <string name="home_failure_geodata">Geografiki maglumatlar ýok</string>
+    <string name="home_failure_details_a11y">Ýalňyşlyk barada jikme-jiklikler</string>
     <string name="home_action_switch_mode">Režimi çalyşmak</string>
     <string name="home_action_preview_exit">Çykyşy öňünden görmek</string>
     <string name="home_action_retest">Gaýtadan barlamak</string>
@@ -381,6 +381,7 @@
     <string name="subs_swipe_delete">Poz</string>
     <string name="subs_error_update">%1$s täzeläp bolmady</string>
     <string name="subs_error_delete">%1$s pozup bolmady</string>
+    <string name="subs_error_activate">%1$s saýlap bolmady</string>
     <string name="subs_remaining">Galan</string>
     <string name="subs_all_title">Ähli abunalar</string>
     <plurals name="subs_others">
@@ -404,18 +405,19 @@
     <string name="onboarding_optimized_desc">Düwünleri her gün Wi‑Fi arkaly barlaýar. AI we Wideo diňe barlagdan geçen düwünleri ulanýar. Her gezek takmynan 3 MB.</string>
     <string name="onboarding_continue">Dowam et</string>
     <string name="onboarding_change_later">Muny islän wagtyňyz Sazlamalarda üýtgedip bilersiňiz.</string>
-    <string name="settings_trusted_wifi">Ynamdar Wi‑Fi</string>
+    <string name="settings_trusted_wifi">Proksisiz Wi‑Fi</string>
     <string name="settings_local_proxy">Ýerli proksi porty</string>
     <string name="settings_section_connection">Birikme</string>
     <string name="settings_on_demand">Zerur bolanda birikdir</string>
+    <string name="settings_on_demand_hint">Baglanyşyk kesilende awtomatik täzeden birigýär</string>
     <string name="settings_trusted_wifi_hint">Bu tora goşulanda birikmäni awtomatik kes</string>
     <string name="settings_trusted_wifi_location">Wi‑Fi atlaryny tanamak üçin ýerleşiş rugsadyny beriň</string>
     <string name="settings_trusted_wifi_location_off">Wi‑Fi atlaryny tanamak üçin ulgamyň ýerleşişini açyň</string>
     <string name="settings_trusted_wifi_always_on">Ulgamyň «Hemişe açyk VPN» sazlamasy dolandyrýar</string>
-    <string name="notif_paused_trusted">Ynamly Wi‑Fi «%1$s» ulgamynda baglanyşyk kesildi. Çykanyňyzda awtomatik täzeden birigýär.</string>
+    <string name="notif_paused_trusted">«%1$s» ulgamynda kesildi. Çykanyňyzda täzeden birigýär.</string>
     <string name="settings_password_required">Parol talap et</string>
     <string name="trusted_wifi_disconnect">Şu Wi‑Fi torlarynda birikmäni kes</string>
-    <string name="trusted_wifi_footer">Öý ýa-da iş ýaly ynamdar torlarda Zephyr birikmäni awtomatik kesýär we siz gideniňizde zerur bolanda gaýtadan birigýär.</string>
+    <string name="trusted_wifi_footer">Bu Wi‑Fi torlarynda birikmäni kesýär we çykanyňyzda täzeden birigýär.</string>
     <string name="trusted_wifi_networks">Torlar</string>
     <string name="trusted_wifi_add_hint">Wi‑Fi adyny goş</string>
     <string name="local_proxy_footer">Açyk bolsa, Zephyr diňe 127.0.0.1-i diňleýär, şonuň üçin toruňyzdaky beýleki enjamlar birigip bilmeýär.</string>
@@ -458,6 +460,7 @@
     <string name="settings_accent_pink">Gülgüne</string>
     <string name="settings_section_privacy">Gizlinlik</string>
     <string name="settings_share_diagnostics">Diagnostika maglumatlaryny paýlaş</string>
+    <string name="settings_share_diagnostics_hint">Diňe ýazgylary paýlaşanyňyzda goşulýar. Hiç haçan ýüklenmeýär.</string>
     <string name="settings_section_diagnostics">Diagnostika</string>
     <string name="settings_local_data_note">Abunalar, düwünler we trafik maglumatlary diňe şu enjamda saklanýar.</string>
     <string name="settings_section_about">Barada</string>
@@ -520,4 +523,19 @@
     <string name="state_ok">Kadaly</string>
     <string name="state_expired">Möhleti geçdi</string>
     <string name="state_failed">Şowsuz</string>
+    <!-- #208: policy groups page and global-mode node picking -->
+    <string name="library_groups">Syýasat toparlary</string>
+    <string name="groups_offline">Syýasat toparlaryny görmek üçin birikiň</string>
+    <string name="groups_none">Syýasat topary ýok</string>
+    <string name="groups_type_select">El bilen</string>
+    <string name="groups_type_url_test">Iň çalt</string>
+    <string name="groups_type_fallback">Ätiýaçlyk</string>
+    <string name="groups_type_load_balance">Ýüki deňlemek</string>
+    <string name="groups_type_relay">Geçiriji</string>
+    <string name="groups_read_only">Bu topar düwüni awtomatik saýlaýar.</string>
+    <string name="nodes_detail_use_global">Global režimde ulan</string>
+    <string name="nodes_sort">Tertiple</string>
+    <string name="nodes_sort_default">Adaty</string>
+    <string name="nodes_sort_name">Ady</string>
+    <string name="nodes_sort_too_many">Tertiplemek üçin düwünler gaty köp. Ilki sanawy daraldyň.</string>
 </resources>

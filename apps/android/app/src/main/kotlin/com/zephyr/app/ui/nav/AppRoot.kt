@@ -10,12 +10,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.Alignment
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -73,6 +67,7 @@ import kotlinx.coroutines.launch
 @Serializable data class Nodes(val query: String = "", val back: BackTo = BackTo.LIBRARY)
 @Serializable data class Rules(val query: String = "", val back: BackTo = BackTo.LIBRARY)
 @Serializable data class Subs(val back: BackTo = BackTo.LIBRARY)
+@Serializable data class Groups(val back: BackTo = BackTo.LIBRARY)
 @Serializable data class SettingsRoute(val back: BackTo = BackTo.LIBRARY)
 @Serializable object Logs
 @Serializable object Licenses
@@ -130,16 +125,22 @@ fun AppRoot(onToggle: (Boolean) -> Unit, startOnboarding: Boolean, pendingImport
         val cmdBlur by androidx.compose.animation.core.animateDpAsState(if (command) 30.dp else 0.dp, ZAnim.standard(), label = "cmdBlur")
         // Push slides in from the end edge, pop returns toward it: mirrored in RTL (slide offsets are absolute px).
         val dir = com.zephyr.app.ui.common.startToEndSign()
+        // 移除动画 / animator scale 0 → cross-fade only (no sliding pages).
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val reducedMotion = remember { android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+        val motion = remember(dir, reducedMotion) { NavTransitions(dir, reducedMotion) }
         Box(Modifier.fillMaxSize().background(ZTheme.colors.bg)) {
             NavHost(
                 nav, startDestination = if (startOnboarding) Onboarding else Home,
                 modifier = if (cmdBlur > 0.dp) Modifier.blur(cmdBlur) else Modifier,
-                enterTransition = { slideInHorizontally(ZAnim.slow()) { dir * it / 4 } + fadeIn(ZAnim.standard()) },
-                // Review A-P2-8: the page underneath moves too, so a predictive-back drag (which seeks these
-                // transitions) previews it sliding back in from the left instead of a flat cross-fade.
-                exitTransition = { slideOutHorizontally(ZAnim.slow()) { -dir * it / 10 } + fadeOut(ZAnim.standard()) },
-                popEnterTransition = { slideInHorizontally(ZAnim.standard()) { -dir * it / 10 } + fadeIn(ZAnim.standard()) },
-                popExitTransition = { slideOutHorizontally(ZAnim.standard()) { dir * it / 4 } + fadeOut(ZAnim.standard()) },
+                // #208 real-device feedback: see NavMotion — the predictive pair replaces the library's scaleOut(0.7f)
+                // default that made an edge swipe shrink to the centre, stall and cut.
+                enterTransition = motion.enter,
+                exitTransition = motion.exit,
+                popEnterTransition = motion.popEnter,
+                popExitTransition = motion.popExit,
+                predictivePopEnterTransition = motion.predictivePopEnter,
+                predictivePopExitTransition = motion.predictivePopExit,
             ) {
                 composable<Home> {
                     HomeScreen(
@@ -152,13 +153,19 @@ fun AppRoot(onToggle: (Boolean) -> Unit, startOnboarding: Boolean, pendingImport
                             onToday = { nav.navigate(Today) },
                             onSubscriptions = { nav.navigate(Subs(back = BackTo.HOME)) },
                             onScene = { scene = it },
-                            onChangeGlobalNode = { nav.navigate(Nodes(back = BackTo.HOME)) },
                             onActivity = { activity = true },
                         ),
                     )
                 }
                 // Back returns where the page was opened from; from the library it reopens the library (prototype 1287).
-                composable<Nodes> { e -> val r = e.toRoute<Nodes>(); NodesScreen(viewModel { NodesViewModel() }, r.query, back = r.back, onBack = { backTo(r.back) }, onImport = { import = true }) }
+                composable<Nodes> { e ->
+                    val r = e.toRoute<Nodes>()
+                    // #208: in global mode a node's detail sheet can make it the exit for all traffic.
+                    val mode by home.connection.collectAsStateWithLifecycle()
+                    NodesScreen(viewModel { NodesViewModel() }, r.query, back = r.back, onBack = { backTo(r.back) }, onImport = { import = true },
+                        onUseGlobal = if (mode.mode == ProxyMode.GLOBAL) ({ n: com.zephyr.engine.NodeSummary -> home.useGlobalNode(n); backTo(r.back) }) else null)
+                }
+                composable<Groups> { e -> val r = e.toRoute<Groups>(); com.zephyr.app.ui.groups.GroupsScreen(viewModel { com.zephyr.app.ui.groups.GroupsViewModel() }, r.back, onBack = { backTo(r.back) }, onNotice = { home.notify(it) }) }
                 composable<Rules> { e -> val r = e.toRoute<Rules>(); RulesScreen(r.query, back = r.back) { backTo(r.back) } }
                 composable<Subs> { e -> val r = e.toRoute<Subs>(); SubscriptionsScreen(back = r.back, onBack = { backTo(r.back) }, onImport = { import = true }, onNotice = { home.notify(it) }) }
                 composable<SettingsRoute> { e -> val r = e.toRoute<SettingsRoute>(); SettingsScreen(
@@ -171,10 +178,8 @@ fun AppRoot(onToggle: (Boolean) -> Unit, startOnboarding: Boolean, pendingImport
                 composable<WidgetsRoute> { e -> val r = e.toRoute<WidgetsRoute>(); com.zephyr.app.ui.library.WidgetsScreen(r.back) { backTo(r.back) } }
                 composable<Logs> { com.zephyr.app.ui.settings.LogsScreen { nav.popBackStack() } }
                 composable<Licenses> { com.zephyr.app.ui.settings.LicensesScreen { nav.popBackStack() } }
-                composable<Today>(
-                    enterTransition = { slideInVertically(ZAnim.slow()) { it / 3 } + fadeIn(ZAnim.standard()) },
-                    popExitTransition = { slideOutVertically(ZAnim.standard()) { it / 3 } + fadeOut(ZAnim.standard()) },
-                ) {
+                // 今日 rises from below and drops back down (NavTransitions special-cases it, gesture included).
+                composable<Today> {
                     // 今日 is always a black page (review H-P2-13): run its buttons and text on the dark palette.
                     ZephyrTheme(dark = true, accent = ZAccent.valueOf(settings.accent.name)) { TodayScreen { nav.popBackStack() } }
                 }
@@ -190,6 +195,7 @@ fun AppRoot(onToggle: (Boolean) -> Unit, startOnboarding: Boolean, pendingImport
                     LibraryDest.Nodes -> nav.navigate(Nodes())
                     LibraryDest.Subscriptions -> nav.navigate(Subs())
                     LibraryDest.Rules -> nav.navigate(Rules())
+                    LibraryDest.Groups -> nav.navigate(Groups())
                     // scenes is WhileSubscribed: when home is not composed .value can be empty, so subscribe once.
                     LibraryDest.Scenes -> rootScope.launch {
                         scene = home.scenes.value.firstOrNull()

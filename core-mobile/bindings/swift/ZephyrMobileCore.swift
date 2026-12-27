@@ -1034,6 +1034,11 @@ public protocol MobileCoreProtocol : AnyObject {
     func runtimeConfig(subscriptionId: String, options: RuntimeOptions) throws  -> String
     
     /**
+     * 该订阅里被运行配置原样保留的解析 / 嗅探相关键（契约 §23.c），只有键名。平台在 start / reload 时打一行 info 日志。
+     */
+    func runtimeConfigNotes(subscriptionId: String) throws  -> [String]
+    
+    /**
      * 扫描目标（§15.d）：查询结果里该测的节点 id，先未测、再按上次测速时间从旧到新；
      * max_age 内已测的不返回（max_age ≤ 0：只返回从未测过的）。limit 上限 512（一批 latencyTestBatch）。
      * 只看结果集前 65536 个节点，千万级库里也是毫秒级；平台按返回个数显示“正在检测 done/total”。
@@ -1069,6 +1074,20 @@ public protocol MobileCoreProtocol : AnyObject {
     func sceneProbeTargets(sceneId: String) throws  -> [ProbeTarget]
     
     func scenes(nowMillis: Int64) throws  -> [Scene]
+    
+    /**
+     * 把核心已有的地理数据拷进 mihomo 内核目录（zm_start 的 home_dir），内核启动就不必联网下载。
+     * 只拷内核目录里还没有的：geo/geosite.dat → GeoSite.dat；geo/geoip.dat → GeoIP.dat（仅 `geodata-mode: true` 时 mihomo 读它，
+     * 默认模式的 GEOIP 读 geoip.metadb，需随安装包分发，见 docs/geodata.md）。返回拷入的文件名。
+     * 平台在每次 zm_start 前调用（便宜：文件已在就直接返回）。
+     */
+    func seedKernelGeodata(kernelHome: String) throws  -> [String]
+    
+    /**
+     * 设为生效订阅（契约 §22.a）：移到订阅列表第一位，随后同步第 2 层订阅规则并热加载。
+     * 节点库不重建（各订阅的节点都在库里，顺序不影响查询）。隧道运行中平台随后重写配置并 reloadConfig。
+     */
+    func setActiveSubscription(id: String) throws  -> [Subscription]
     
     func setFailoverPolicy(policy: FailoverPolicy) throws 
     
@@ -1644,6 +1663,17 @@ open func runtimeConfig(subscriptionId: String, options: RuntimeOptions)throws  
 }
     
     /**
+     * 该订阅里被运行配置原样保留的解析 / 嗅探相关键（契约 §23.c），只有键名。平台在 start / reload 时打一行 info 日志。
+     */
+open func runtimeConfigNotes(subscriptionId: String)throws  -> [String] {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config_notes(self.uniffiClonePointer(),
+        FfiConverterString.lower(subscriptionId),$0
+    )
+})
+}
+    
+    /**
      * 扫描目标（§15.d）：查询结果里该测的节点 id，先未测、再按上次测速时间从旧到新；
      * max_age 内已测的不返回（max_age ≤ 0：只返回从未测过的）。limit 上限 512（一批 latencyTestBatch）。
      * 只看结果集前 65536 个节点，千万级库里也是毫秒级；平台按返回个数显示“正在检测 done/total”。
@@ -1726,6 +1756,32 @@ open func scenes(nowMillis: Int64)throws  -> [Scene] {
     return try  FfiConverterSequenceTypeScene.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
     uniffi_zephyr_mobile_core_fn_method_mobilecore_scenes(self.uniffiClonePointer(),
         FfiConverterInt64.lower(nowMillis),$0
+    )
+})
+}
+    
+    /**
+     * 把核心已有的地理数据拷进 mihomo 内核目录（zm_start 的 home_dir），内核启动就不必联网下载。
+     * 只拷内核目录里还没有的：geo/geosite.dat → GeoSite.dat；geo/geoip.dat → GeoIP.dat（仅 `geodata-mode: true` 时 mihomo 读它，
+     * 默认模式的 GEOIP 读 geoip.metadb，需随安装包分发，见 docs/geodata.md）。返回拷入的文件名。
+     * 平台在每次 zm_start 前调用（便宜：文件已在就直接返回）。
+     */
+open func seedKernelGeodata(kernelHome: String)throws  -> [String] {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_seed_kernel_geodata(self.uniffiClonePointer(),
+        FfiConverterString.lower(kernelHome),$0
+    )
+})
+}
+    
+    /**
+     * 设为生效订阅（契约 §22.a）：移到订阅列表第一位，随后同步第 2 层订阅规则并热加载。
+     * 节点库不重建（各订阅的节点都在库里，顺序不影响查询）。隧道运行中平台随后重写配置并 reloadConfig。
+     */
+open func setActiveSubscription(id: String)throws  -> [Subscription] {
+    return try  FfiConverterSequenceTypeSubscription.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_set_active_subscription(self.uniffiClonePointer(),
+        FfiConverterString.lower(id),$0
     )
 })
 }
@@ -8460,6 +8516,17 @@ public func parseImportPayload(payload: String)throws  -> ImportPayload {
     )
 })
 }
+/**
+ * 折叠空白；`http://` / `https://` 开头的 URL 换成 `redactUrl` 的脱敏形式（去掉 token、路径与凭据）；
+ * 截断到 240 字。返回可直接显示的文本（仍不本地化，只作补充说明，标题照旧按 code 本地化）。
+ */
+public func redactDiagnostic(text: String) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_zephyr_mobile_core_fn_func_redact_diagnostic(
+        FfiConverterString.lower(text),$0
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -8486,6 +8553,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_func_parse_import_payload() != 49370) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_func_redact_diagnostic() != 44515) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_active_connections() != 8862) {
@@ -8644,6 +8714,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config() != 46462) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_notes() != 29257) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_scan_targets() != 51767) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8663,6 +8736,12 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_scenes() != 51937) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_seed_kernel_geodata() != 38773) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_active_subscription() != 6446) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_failover_policy() != 8372) {

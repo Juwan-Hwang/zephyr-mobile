@@ -83,9 +83,13 @@ final class SubscriptionsModel {
     }
 
     /// “个 · 每 12 小时更新”
-    var headerUnit: String {
-        guard let h = settings.settings?.autoUpdateHours else { return ZL.tr("个") }
-        return ZL.f("个 · 每 %lld 小时更新", Int64(h))
+    /// 页头大数字单位“个”；更新间隔放到下面一行（规范 §9.2：本页的中点留给订阅行“N 个节点 · 到期”）。
+    var headerUnit: String { ZL.tr("个") }
+
+    /// “每 12 小时更新”；设置未载入时不显示。
+    var headerSubtitle: String? {
+        guard let h = settings.settings?.autoUpdateHours else { return nil }
+        return ZL.f("每 %lld 小时更新", Int64(h))
     }
 
     func usage(_ s: Subscription) -> Double? {
@@ -99,10 +103,33 @@ final class SubscriptionsModel {
         return (usage(s) ?? 0) >= Self.warnUsage
     }
 
-    /// “8,204 个节点 · 26 天后到期”；更新中为“正在更新…”；上次更新失败为“8,204 个节点 · 失败”（术语 state.failed）。
+    /// 当前订阅（连接时使用的那个）。契约 §14：生效订阅 = 订阅列表的第一个，与运行配置、规则页第 2 层同源；
+    /// 第一个导入的订阅自动成为当前订阅，删除它后自动由下一个接替。
+    var activeID: String? { subscriptions.first?.id }
+
+    func isActive(_ s: Subscription) -> Bool { s.id == activeID }
+
+    /// 正在切换生效订阅（防连点）。
+    private(set) var activating: String?
+
+    /// 契约 §22.a：点选订阅行设为当前订阅。已是当前订阅、或正在切换时不做事；
+    /// 引擎把它移到第一位（隧道运行中随后重写配置并热重载），列表立即按返回值更新，订阅流随后也会推同样的列表。
+    func activate(_ sub: Subscription) async {
+        guard !isActive(sub), activating == nil else { return }
+        activating = sub.id
+        defer { activating = nil }
+        do {
+            subscriptions = try await engine.setActiveSubscription(id: sub.id)
+            toast = ZToastItem(ZL.s("已切换至%@", sub.name))
+        } catch { report(error) }
+    }
+
+    /// “8,204 个节点 · 26 天后到期”；当前订阅前加“使用中 · ”；更新中为“正在更新…”；
+    /// 上次更新失败为“8,204 个节点 · 失败”（术语 state.failed）。
     func detail(_ s: Subscription) -> String {
         if updating.contains(s.id) || isUpdatingAll { return ZL.tr("正在更新…") }
-        var parts = [ZL.s("%@ 个节点", ZFormat.count(s.nodeCount))]
+        var parts: [String] = isActive(s) ? [ZL.tr("使用中")] : []
+        parts.append(ZL.s("%@ 个节点", ZFormat.count(s.nodeCount)))
         if failedUpdates.contains(s.id) { parts.append(ZL.tr("失败")) }
         else if let e = s.expiresAt { parts.append(ZFormat.expiry(e, now: now())) }
         else if let u = s.updatedAt { parts.append(ZL.s("%@更新", ZFormat.relative(u, now: now()))) }

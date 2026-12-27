@@ -66,8 +66,6 @@
     <string name="home_global_body_any">ဒေတာအားလုံး နုဒ်တစ်ခုမှတစ်ဆင့် သွားသည်။ မြင်ကွင်းများ ခဏရပ်ထားသည်။</string>
     <string name="home_global_use_rule">စည်းမျဉ်း မုဒ် သုံးရန်</string>
     <string name="home_global_change_node">နုဒ် ပြောင်းရန်</string>
-    <string name="home_global_change_note">အက်ပ်အားလုံး %1$s မှတစ်ဆင့် ထွက်မည်။</string>
-    <string name="home_global_change_to">%1$s သို့ ပြောင်းရန်</string>
     <plurals name="home_subs_more" tools:ignore="StringFormatMatches">
         <item quantity="other">နောက်ထပ် စာရင်းသွင်းမှု %1$d ခု</item>
     </plurals>
@@ -84,6 +82,8 @@
     <string name="home_failure_vpn_permission">VPN ခွင့်ပြုချက် လိုအပ်သည်</string>
     <string name="home_failure_network">ကွန်ရက် မရနိုင်ပါ</string>
     <string name="home_failure_core">Core ကို စတင်၍ မရပါ</string>
+    <string name="home_failure_geodata">ပထဝီဒေတာ မရှိပါ</string>
+    <string name="home_failure_details_a11y">အမှား အသေးစိတ်</string>
     <string name="home_action_switch_mode">မုဒ်ပြောင်းခြင်း</string>
     <string name="home_action_preview_exit">ထွက်ပေါက် ကြိုကြည့်ခြင်း</string>
     <string name="home_action_retest">ပြန်စမ်းသပ်ခြင်း</string>
@@ -352,6 +352,7 @@
     <string name="subs_swipe_delete">ဖျက်ရန်</string>
     <string name="subs_error_update">%1$s ကို အပ်ဒိတ်လုပ်၍ မရပါ</string>
     <string name="subs_error_delete">%1$s ကို ဖျက်၍ မရပါ</string>
+    <string name="subs_error_activate">%1$s သို့ ပြောင်း၍ မရပါ</string>
     <string name="subs_remaining">ကျန်ရှိ</string>
     <string name="subs_all_title">စာရင်းသွင်းမှုများ အားလုံး</string>
     <plurals name="subs_others" tools:ignore="StringFormatMatches">
@@ -373,18 +374,19 @@
     <string name="onboarding_optimized_desc">Wi‑Fi ဖြင့် နုဒ်များကို နေ့စဉ် စမ်းသပ်သည်။ AI နှင့် ဗီဒီယိုသည် စမ်းသပ်မှု အောင်သော နုဒ်များကိုသာ သုံးသည်။ တစ်ကြိမ်လျှင် 3 MB ခန့်။</string>
     <string name="onboarding_continue">ဆက်လုပ်ရန်</string>
     <string name="onboarding_change_later">ဆက်တင်များတွင် အချိန်မရွေး ပြောင်းနိုင်သည်။</string>
-    <string name="settings_trusted_wifi">ယုံကြည်ရသော Wi‑Fi</string>
+    <string name="settings_trusted_wifi">ပရောက်စီ မသုံးသော Wi‑Fi</string>
     <string name="settings_local_proxy">စက်တွင်း ပရောက်စီ ပေါ့တ်</string>
     <string name="settings_section_connection">ချိတ်ဆက်မှု</string>
     <string name="settings_on_demand">လိုအပ်မှ ချိတ်ဆက်ရန်</string>
+    <string name="settings_on_demand_hint">ပြတ်သွားလျှင် အလိုအလျောက် ပြန်ချိတ်သည်</string>
     <string name="settings_trusted_wifi_hint">ချိတ်မိလျှင် အလိုအလျောက် အဆက်ဖြတ်</string>
     <string name="settings_trusted_wifi_location">Wi‑Fi အမည်များကို သိရှိရန် တည်နေရာ ခွင့်ပြုပါ</string>
     <string name="settings_trusted_wifi_location_off">Wi‑Fi အမည်များကို သိရှိရန် စနစ်တည်နေရာကို ဖွင့်ပါ</string>
     <string name="settings_trusted_wifi_always_on">စနစ်၏ «အမြဲဖွင့် VPN» က စီမံထားသည်</string>
-    <string name="notif_paused_trusted">ယုံကြည်ရသော Wi‑Fi «%1$s» တွင် ချိတ်ဆက်မှု ဖြတ်ထားသည်။ ထွက်သွားလျှင် အလိုအလျောက် ပြန်ချိတ်ပါမည်။</string>
+    <string name="notif_paused_trusted">«%1$s» တွင် အဆက်ဖြတ်ထားသည်။ ထွက်သွားလျှင် ပြန်ချိတ်မည်။</string>
     <string name="settings_password_required">စကားဝှက် လိုအပ်သည်</string>
     <string name="trusted_wifi_disconnect">ဤ Wi‑Fi များတွင် အဆက်ဖြတ်ရန်</string>
-    <string name="trusted_wifi_footer">အိမ် သို့မဟုတ် အလုပ်ကဲ့သို့ ယုံကြည်ရသော ကွန်ရက်များတွင် Zephyr သည် အလိုအလျောက် အဆက်ဖြတ်ပြီး ထွက်ခွာသောအခါ လိုအပ်သလို ပြန်ချိတ်ဆက်သည်။</string>
+    <string name="trusted_wifi_footer">ဤ Wi‑Fi များတွင် အဆက်ဖြတ်ပြီး ထွက်သွားလျှင် ပြန်ချိတ်သည်။</string>
     <string name="trusted_wifi_networks">ကွန်ရက်များ</string>
     <string name="trusted_wifi_add_hint">Wi‑Fi အမည် ထည့်ရန်</string>
     <string name="local_proxy_footer">ဖွင့်ထားလျှင် Zephyr သည် 127.0.0.1 တွင်သာ နားထောင်သဖြင့် ကွန်ရက်ရှိ အခြားစက်များ ချိတ်ဆက်၍ မရပါ။</string>
@@ -426,6 +428,7 @@
     <string name="settings_accent_pink">ပန်းရောင်</string>
     <string name="settings_section_privacy">ကိုယ်ရေးလုံခြုံမှု</string>
     <string name="settings_share_diagnostics">ပြဿနာရှာ ဒေတာ မျှဝေရန်</string>
+    <string name="settings_share_diagnostics_hint">မှတ်တမ်း မျှဝေမှသာ ထည့်သည်။ မတင်ပါ။</string>
     <string name="settings_section_diagnostics">ပြဿနာရှာဖွေခြင်း</string>
     <string name="settings_local_data_note">စာရင်းသွင်းမှု၊ နုဒ်နှင့် ဒေတာအသုံးပြုမှုကို ဤစက်တွင်သာ သိမ်းသည်။</string>
     <string name="settings_section_about">အကြောင်း</string>
@@ -485,5 +488,20 @@
     <!-- Contract §18.b status terms (glossary state.ok / state.expired / state.failed) -->
     <string name="state_ok">ပုံမှန်</string>
     <string name="state_expired">သက်တမ်းကုန်ပြီ</string>
-    <string name="state_failed">မအောင်မြင်ပါ</string>
+    <string name="state_failed">မအောင်မြင်</string>
+    <!-- #208: policy groups page and global-mode node picking -->
+    <string name="library_groups">မူဝါဒ အုပ်စုများ</string>
+    <string name="groups_offline">မူဝါဒ အုပ်စုများ ကြည့်ရန် ချိတ်ဆက်ပါ</string>
+    <string name="groups_none">မူဝါဒ အုပ်စု မရှိပါ</string>
+    <string name="groups_type_select">ကိုယ်တိုင်</string>
+    <string name="groups_type_url_test">အမြန်ဆုံး</string>
+    <string name="groups_type_fallback">အရန်</string>
+    <string name="groups_type_load_balance">ဝန် မျှဝေမှု</string>
+    <string name="groups_type_relay">ဆက်သွယ်ပို့</string>
+    <string name="groups_read_only">ဤအုပ်စုသည် နုဒ်ကို အလိုအလျောက် ရွေးသည်။</string>
+    <string name="nodes_detail_use_global">ကမ္ဘာလုံးဆိုင်ရာ မုဒ်တွင် သုံးရန်</string>
+    <string name="nodes_sort">စီရန်</string>
+    <string name="nodes_sort_default">မူလ</string>
+    <string name="nodes_sort_name">အမည်</string>
+    <string name="nodes_sort_too_many">စီရန် နုဒ်များ များလွန်းသည်။ စာရင်းကို အရင် ကျဉ်းပါ။</string>
 </resources>

@@ -13,6 +13,7 @@ import com.zephyr.core.mobile.SceneKind as CoreSceneKind
 import com.zephyr.core.mobile.SceneSource as CoreSceneSource
 import com.zephyr.core.mobile.TraceTarget as CoreTraceTarget
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.filter
 import com.zephyr.core.mobile.ProxyMode as CoreMode
 import com.zephyr.engine.ErrorCode
 import com.zephyr.engine.ImportSource
@@ -69,9 +70,15 @@ class CoreEngine(
     /**
      * Whether [fallback]'s synthetic catalogue may stand in for an empty native store. True for debug,
      * screenshots and tests; false in release, where an empty store means "no subscription yet" and the
-     * UI shows its empty state instead of fake nodes.
+     * UI shows its empty state instead of fake nodes. Overridden by [mockDataFor] when that is set.
      */
-    private val mockData: Boolean = true,
+    mockData: Boolean = true,
+    /**
+     * Issue #1 (S25 Ultra): decides [mockData] once the native libraries have (or have not) loaded, so a debug build
+     * on a real device with the cores packaged never shows the mock catalogue. Argument: both native libraries loaded.
+     * Null = use [mockData] as given (tests, screenshots).
+     */
+    mockDataFor: ((nativeLoaded: Boolean) -> Boolean)? = null,
     /** mihomo's REST controller while the embedded core runs, else null (VPN off, tests, screenshots). */
     private val live: () -> LivePort? = { null },
     private val tick: Long = 1_000,
@@ -87,6 +94,12 @@ class CoreEngine(
     private val core: MobileCore? = dataDir?.let { dir ->
         try { MobileCore(dir) } catch (_: Throwable) { null } // UnsatisfiedLinkError / missing .so → mock
     }
+
+    /** See the constructor's `mockData` / `mockDataFor`; resolved after [core] tried to load. */
+    private val mockData: Boolean = mockDataFor?.invoke(core != null && runCatching { Mihomo.available }.getOrDefault(false)) ?: mockData
+
+    /** Whether the mock catalogue stands in for missing native data (debug without native libs, demo). */
+    val usesMockData: Boolean get() = mockData
 
     private val bg = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + io)
 
@@ -134,7 +147,7 @@ class CoreEngine(
             }
             done += n
         }
-        if (done > 0) rulesReady = null
+        if (done > 0) invalidateRules()
         return done
     }
 
@@ -145,6 +158,23 @@ class CoreEngine(
 
     @Volatile private var nodesReady: Boolean? = null
     @Volatile private var rulesReady: Boolean? = null
+
+    /**
+     * Issue #1 (S25 Ultra): bumped whenever the node library may have changed (subscription import / update / delete,
+     * mock seeding), so flows that decided "no nodes yet" at collection time ([scenes]) re-check instead of staying
+     * on the empty / mock branch until the app restarts.
+     */
+    private val libraryVersion = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    /** Node library changed: forget the cached readiness of nodes and rules and wake [libraryVersion] collectors. */
+    private fun invalidateLibrary() {
+        nodesReady = null
+        rulesReady = null
+        libraryVersion.value++
+    }
+
+    /** Rule layers changed (rule sets / GEO compiled): the next [rules] call reads the store again. */
+    private fun invalidateRules() { rulesReady = null }
 
     @Volatile private var corruptRebuilt = false
 
@@ -170,9 +200,11 @@ class CoreEngine(
 
     private suspend fun rules(): MobileCore? {
         val c = core ?: return null
-        rulesReady?.let { return if (it) c else null }
+        if (rulesReady == true) return c
         val ok = withContext(io) { runCatching { rebuildOnCorrupt(c) { c.ruleStats() }.total > 0uL }.getOrDefault(false) }
-        rulesReady = ok
+        // Issue #1: only a positive answer is cached. Rule layers compile after import (subscription rules, then rule
+        // sets / GEO in the background); a cached "not yet" kept 规则 on the mock / empty stats until a restart.
+        rulesReady = ok.takeIf { it }
         return if (ok) c else null
     }
 
@@ -180,7 +212,7 @@ class CoreEngine(
     suspend fun seedMockNodes(scale: Double) {
         val c = core ?: return
         withContext(io) { wrap { c.rebuildMockNodes(scale) } }
-        nodesReady = null
+        invalidateLibrary()
     }
 
     // ── Subscriptions (core-mobile owns parsing/storage; the platform only fetches) ──────────────────
@@ -192,9 +224,21 @@ class CoreEngine(
         return withContext(io) { wrap { c.subscriptions() }.map(::sub) }.also { subsState.value = it }
     }
 
+    /**
+     * Issue #1 (S25 Ultra): Home's 订阅 card was empty while `connect` found `active=sub-1-…`. The list was read from the
+     * store once per process (only while the cache was null) and a failed read ended the flow; now every new collector
+     * (Home coming back, the sheet opening) re-reads the store, and a failed read keeps the last list instead of
+     * ending the stream. Independent of the tunnel: the store is the source, not the running core.
+     */
     override fun subscriptions(): Flow<List<Subscription>> =
         if (!realSubs) fallback.subscriptions()
-        else flow { if (subsState.value == null) refreshSubs(); emitAll(subsState.filterNotNull()) }
+        else flow {
+            try { refreshSubs() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (t: Throwable) {
+                runCatching { android.util.Log.w("Zephyr", "subscriptions: ${t.message}") }
+                if (subsState.value == null) subsState.value = emptyList()
+            }
+            emitAll(subsState.filterNotNull())
+        }
 
     override suspend fun subscriptionsSummary(): SubscriptionsSummary {
         val c = core ?: return if (mockData) fallback.subscriptionsSummary() else SubscriptionsSummary(0, 0)
@@ -255,7 +299,7 @@ class CoreEngine(
         val n = name ?: got.fileName?.takeIf { it.isNotBlank() } ?: defaultName(url ?: body, url != null)
         val hours = autoHours ?: runCatching { fallback.settings().first().autoUpdateHours }.getOrDefault(12)
         val s = wrapImport { c.importSubscription(n, url, FetchedSubscription(got.body, got.userInfo, clock()), hours, null) }
-        nodesReady = null
+        invalidateLibrary()
         return sub(s)
     }
 
@@ -264,7 +308,7 @@ class CoreEngine(
 
     private suspend fun afterImport() {
         refreshSubs()
-        rulesReady = null
+        invalidateLibrary()
         refreshRuleProvidersLater()
     }
 
@@ -284,7 +328,7 @@ class CoreEngine(
         val url = wrap { c.subscriptionFetchUrl(id) } ?: throw ZephyrException(ErrorCode.SUBSCRIPTION_INVALID, "local profile")
         val got = fetchOrThrow(url)
         val d = wrap(ErrorMapping.Call.UPDATE_SUBSCRIPTION) { c.updateSubscription(id, FetchedSubscription(got.body, got.userInfo, clock()), null) }
-        nodesReady = null; rulesReady = null; refreshSubs(); refreshRuleProvidersLater(); diff(d)
+        invalidateLibrary(); refreshSubs(); refreshRuleProvidersLater(); diff(d)
     }
 
     private fun changed(d: SubscriptionDiff) = d.addedNodes > 0 || d.removedNodes > 0 || d.ruleChanges > 0
@@ -324,8 +368,33 @@ class CoreEngine(
     override suspend fun deleteSubscription(id: String) {
         val c = core ?: return if (mockData) fallback.deleteSubscription(id) else throw noCore()
         withContext(io) { wrap { c.deleteSubscription(id) } }
-        nodesReady = null; rulesReady = null
+        invalidateLibrary()
         refreshSubs()
+    }
+
+    /**
+     * Contract §22.a: core moves [id] to the front, saves and re-syncs rule layer 2 (node library untouched). Only when
+     * the order changed: subscribers get the new list and a running tunnel rebuilds its config from the new first
+     * subscription and reloads (§16.b ③: not running → the next start reads it; connecting → queued; a failed reload
+     * is `core_crashed`, the new order stays saved).
+     */
+    override suspend fun setActiveSubscription(id: String): List<Subscription> {
+        val c = core ?: return if (mockData) fallback.setActiveSubscription(id) else throw noCore()
+        val (before, list) = withContext(io) {
+            val b = runCatching { c.subscriptions().firstOrNull()?.id }.getOrNull()
+            b to wrap { c.setActiveSubscription(id) }.map(::sub)
+        }
+        if (before == id) return list
+        subsState.value = list
+        invalidateLibrary() // rule layer 2 and the scenes' source changed with the active subscription
+        reloadIfRunning()
+        return list
+    }
+
+    /** Contract §22.b: core `redactDiagnostic`; the Kotlin fallback only when the native library is not loaded. */
+    override fun redactDiagnostic(text: String): String {
+        if (core == null) return com.zephyr.engine.Diagnostics.fallbackRedact(text)
+        return try { com.zephyr.core.mobile.redactDiagnostic(text) } catch (_: Throwable) { com.zephyr.engine.Diagnostics.fallbackRedact(text) }
     }
 
     // ── Runtime config for the embedded mihomo (TunBridge.Embedded) ─────────────────────────────────
@@ -351,13 +420,28 @@ class CoreEngine(
             dns = DnsConfig(settings.dns.fakeIp, settings.dns.nameservers, settings.dns.fallback, settings.dns.ipv6),
             tun = TunConfig(
                 stack = when (settings.tun.stack) { TunStack.SYSTEM -> TunStackKind.SYSTEM; TunStack.GVISOR -> TunStackKind.GVISOR; TunStack.MIXED -> TunStackKind.MIXED },
-                mtu = settings.tun.mtu, ipv6 = settings.tun.ipv6, strictRoute = settings.tun.strictRoute, fileDescriptor = tunFd,
+                mtu = tunMtu(settings.tun.mtu), ipv6 = settings.tun.ipv6, strictRoute = settings.tun.strictRoute, fileDescriptor = tunFd,
             ),
             mode = when (mode) { ProxyMode.RULE -> CoreMode.RULE; ProxyMode.GLOBAL -> CoreMode.GLOBAL; ProxyMode.DIRECT -> CoreMode.DIRECT },
             controllerSocket = controllerSocket, findProcess = true, logLevel = LOG_LEVEL_DEFAULT, // §16.h
             localProxy = com.zephyr.core.mobile.LocalProxy(proxyPort(settings).toUShort(), proxyAuth(settings)),
         )
-        return withContext(io) { wrap { c.runtimeConfig(id, opts) } }
+        return withContext(io) {
+            wrap { c.runtimeConfig(id, opts) }.also {
+                // §23.c: tell the user's log which DNS/hosts/sniffer keys the subscription keeps (names only).
+                runCatching { c.runtimeConfigNotes(id) }.getOrNull()?.takeIf { n -> n.isNotEmpty() }
+                    ?.let { n -> android.util.Log.i("Zephyr", "runtime config keeps subscription keys: ${n.joinToString(", ")}") }
+            }
+        }
+    }
+
+    /**
+     * Contract §20.c: copies geo data core already holds (geo/geosite.dat → GeoSite.dat, geo/geoip.dat → GeoIP.dat) into
+     * the mihomo home dir when absent there; returns the names copied. Called before every `zm_start`; empty without a core.
+     */
+    suspend fun seedKernelGeodata(kernelHome: String): List<String> {
+        val c = core ?: return emptyList()
+        return withContext(io) { wrap { c.seedKernelGeodata(kernelHome) } }
     }
 
     // ── Loopback mixed port (§16.f E12): the user's "本地代理端口" when enabled, else a private port for service probes ──
@@ -467,7 +551,7 @@ class CoreEngine(
     private fun summary(name: String, type: String?, latency: Int?): NodeSummary {
         val id = LiveNames.idOf(name).also { names[it] = name }
         if (name == "DIRECT") return NodeSummary(id, "直连", "CN", protocol = "DIRECT")
-        return NodeSummary(id = id, name = name, region = LiveNames.regionOf(name), protocol = type?.uppercase() ?: "", latencyMs = latency?.takeIf { it > 0 })
+        return NodeSummary(id = id, name = name, region = LiveNames.regionOf(name), protocol = type?.uppercase() ?: "", latencyMs = LatencyMapping.map(latency))
     }
 
     // ── Scenes (core-mobile owns pools, selection, exceptions; mihomo hot-switches) ─────────────────
@@ -516,18 +600,22 @@ class CoreEngine(
         }
     }
 
-    override fun scenes(): Flow<List<Scene>> = flow {
-        val c = nodes()
-        if (c == null) { emitAll(if (mockData) fallback.scenes() else flowOf(emptyList())); return@flow }
-        // Re-read on every bump (apply/retest) and on a slow tick (selection, exits and latencies move underneath).
-        emitAll(merge(scenesBump, flow { while (true) { delay(tick * 5); emit(0) } }).map {
-            withContext(io) { wrap { c.scenes(clock()) } }.map(::scene)
-        }.distinctUntilChanged())
-    }
+    // Issue #1: re-decides real vs. mock / empty whenever the node library changes (import / update / delete), not
+    // only when the flow is first collected — Home no longer needs an app restart to show the imported scenes.
+    override fun scenes(): Flow<List<Scene>> = libraryVersion.flatMapLatest {
+        flow {
+            val c = nodes()
+            if (c == null) { emitAll(if (mockData) fallback.scenes() else flowOf(emptyList())); return@flow }
+            // Re-read on every bump (apply/retest) and on a slow tick (selection, exits and latencies move underneath).
+            emitAll(merge(scenesBump, flow { while (true) { delay(tick * 5); emit(0) } }).map {
+                withContext(io) { wrap { c.scenes(clock()) } }.map(::scene)
+            })
+        }
+    }.distinctUntilChanged()
 
     override suspend fun sceneCandidates(sceneId: String, region: String?): List<NodeSummary> {
         val c = nodes() ?: return if (mockData) fallback.sceneCandidates(sceneId, region) else emptyList()
-        return withContext(io) { sceneCall(ErrorMapping.Call.SCENE_CANDIDATES) { c.sceneCandidates(sceneId, region, clock()) } }.map { row(it.row).copy(latencyMs = it.latencyMs.takeIf { ms -> ms > 0 }) }
+        return withContext(io) { sceneCall(ErrorMapping.Call.SCENE_CANDIDATES) { c.sceneCandidates(sceneId, region, clock()) } }.map { row(it.row).copy(latencyMs = LatencyMapping.map(it.latencyMs)) }
     }
 
     override suspend fun previewSceneChange(sceneId: String, nodeId: NodeId): ExitChange {
@@ -746,8 +834,8 @@ class CoreEngine(
             val sel = groups[sc.group]?.selected ?: continue
             val nodeId = sc.selected?.id ?: continue
             val tested = withContext(io) { runCatching { l.test(sc.group, LivePort.TEST_URL, 5_000) }.getOrNull() } ?: continue
-            if (tested.none { (it.latencyMs ?: 0) > 0 }) continue
-            val ok = (tested.firstOrNull { it.name == sel }?.latencyMs ?: 0) > 0
+            if (tested.none { LatencyMapping.reachable(it.latencyMs) }) continue
+            val ok = LatencyMapping.reachable(tested.firstOrNull { it.name == sel }?.latencyMs)
             val still = withContext(io) { runCatching { c.scenes(clock()) }.getOrNull() }?.firstOrNull { it.id == sc.id }?.selected?.id
             if (still != nodeId) continue
             if (sc.kind == CoreSceneKind.AI) {
@@ -804,7 +892,7 @@ class CoreEngine(
         id = s.id,
         kind = when (s.kind) { CoreSceneKind.AI -> SceneKind.AI; CoreSceneKind.VIDEO -> SceneKind.VIDEO; CoreSceneKind.OTHER -> SceneKind.OTHER; CoreSceneKind.CUSTOM -> SceneKind.CUSTOM },
         name = s.name, available = s.available,
-        selected = s.selected?.let { row(it).copy(latencyMs = s.selectedLatencyMs?.takeIf { ms -> ms > 0 }) } ?: unselected,
+        selected = s.selected?.let { row(it).copy(latencyMs = LatencyMapping.map(s.selectedLatencyMs)) } ?: unselected,
         exitIp = s.exitIp,
         source = when (s.source) { CoreSceneSource.AUTO -> SceneSource.AUTO; CoreSceneSource.MANUAL -> SceneSource.MANUAL; CoreSceneSource.SUBSCRIPTION_GROUP -> SceneSource.SUBSCRIPTION_GROUP },
         testedAt = s.testedAt, note = s.note,
@@ -843,6 +931,8 @@ class CoreEngine(
 
     override suspend fun setGlobalNode(id: NodeId): ExitChange {
         val c = nodes() ?: return if (mockData) fallback.setGlobalNode(id) else throw noSubscription()
+        // Live group members carry negative name ids (LiveNames.idOf); the core addresses the GLOBAL exit by library row.
+        if (id < 0) return setGlobalNode(libraryIdOf(names[id] ?: throw ZephyrException(ErrorCode.NODE_NOT_FOUND, id.toString())))
         val preview = runCatching { previewGlobalChange(id) }.getOrNull()
         val before = withContext(io) { runCatching { c.globalNode() }.getOrNull() }
         val a = withContext(io) { sceneCall { c.setGlobalNode(id.toULong()) } }
@@ -859,6 +949,16 @@ class CoreEngine(
         return preview ?: ExitChange(null, "", null, "", null)
     }
 
+    /** Library row id of a live member name (exact name match); node_not_found when the library has no such node. */
+    private suspend fun libraryIdOf(name: String): NodeId {
+        val q = queryNodes(name)
+        if (q.total > 0) {
+            val rows = nodeRows(q.token, 0, q.total.coerceAtMost(500).toInt()).rows
+            rows.firstOrNull { it.name == name }?.let { return it.id }
+        }
+        throw ZephyrException(ErrorCode.NODE_NOT_FOUND, name)
+    }
+
     /** Current global exit as a library row (null before the first choice). */
     suspend fun globalNode(): NodeSummary? {
         val c = nodes() ?: return null
@@ -868,7 +968,7 @@ class CoreEngine(
     override suspend fun node(id: NodeId): NodeDetail {
         val c = nodes() ?: return if (mockData) fallback.node(id) else throw noSubscription()
         val d = withContext(io) { wrap(ErrorMapping.Call.NODE_DETAIL) { c.nodeDetail(id.toULong()) } }
-        return NodeDetail(row(d.row), d.server, d.port, d.subscription, d.extra, d.latencyMs?.takeIf { it > 0 }, d.latencyAt)
+        return NodeDetail(row(d.row), d.server, d.port, d.subscription, d.extra, LatencyMapping.map(d.latencyMs), d.latencyAt)
     }
 
     /**
@@ -899,13 +999,27 @@ class CoreEngine(
         }
     }
 
-    /** mihomo log ring buffer, 1 Hz increments while the core runs in-process (§14.w logs). */
-    override fun logs(minLevel: LogLevel): Flow<LogLine> =
+    /**
+     * App-side lines for the logs page (issue #1): why a connect failed, written by the VPN layer. Kept for late
+     * subscribers (the page is usually opened after the failure).
+     */
+    private val appLogs = kotlinx.coroutines.flow.MutableSharedFlow<LogLine>(replay = APP_LOG_REPLAY, extraBufferCapacity = APP_LOG_REPLAY)
+
+    /** Adds one line to the logs page stream (not the mihomo ring buffer). */
+    fun appLog(level: LogLevel, message: String) { appLogs.tryEmit(LogLine(clock(), level, message)) }
+
+    /**
+     * mihomo log ring buffer, 1 Hz increments whenever the library is loaded (§14.w logs) — issue #1: also before
+     * zm_start / after a failed start, so the reason a start failed is visible — merged with [appLog] lines.
+     */
+    override fun logs(minLevel: LogLevel): Flow<LogLine> = merge(appLogs.filter { it.level >= minLevel }, coreLogs(minLevel))
+
+    private fun coreLogs(minLevel: LogLevel): Flow<LogLine> =
         if (mockData && !Mihomo.available) fallback.logs(minLevel)
         else flow {
             var since = 0L
             while (true) {
-                if (Mihomo.running) {
+                if (Mihomo.available) {
                     val raw = withContext(io) { Mihomo.logs(since, minLevel.name.lowercase(), 200) }
                     if (raw != null) {
                         val o = LogsJson.parse(raw)
@@ -918,11 +1032,21 @@ class CoreEngine(
             }
         }
 
+    /**
+     * The subscription's `MATCH` target as the core's rule set holds it (computed from the active subscription, before
+     * any scene rewrites the runtime config). Read by testing a name no rule can match: only an answer from the final
+     * rule (no layer) counts.
+     */
+    override suspend fun finalPolicy(): String? {
+        val c = rules() ?: return if (mockData) fallback.finalPolicy() else null
+        return withContext(io) { runCatching { c.testRule(FINAL_PROBE) }.getOrNull() }?.takeIf { it.layerIndex == null }?.policy?.takeIf { it.isNotBlank() }
+    }
+
     override suspend fun testGroup(group: String) {
         val r = live() ?: return if (mockData) fallback.testGroup(group) else throw notRunning()
         val res = withContext(io) { liveCall(ErrorMapping.Call.TEST_GROUP) { r.test(group, LivePort.TEST_URL, 5_000) } }
         val now = clock()
-        liveLatency.tryEmit(res.map { LatencyUpdate(LiveNames.idOf(it.name).also { id -> names[id] = it.name }, it.latencyMs ?: -1, now) })
+        liveLatency.tryEmit(res.mapNotNull { r0 -> r0.latencyMs?.let { ms -> LatencyUpdate(LiveNames.idOf(r0.name).also { id -> names[id] = r0.name }, ms, now) } })
     }
 
     override fun latencyUpdates(): Flow<List<LatencyUpdate>> = merge(fallback.latencyUpdates(), liveLatency)
@@ -938,7 +1062,10 @@ class CoreEngine(
     override fun traffic(): Flow<TrafficSample> = switching({ _ ->
         flow {
             while (true) {
-                Mihomo.traffic()?.let { t -> val now = clock(); usage.record(t.upTotal + t.downTotal, now); emit(TrafficSample(now, t.upBps, t.downBps)) }
+                Mihomo.traffic()?.let { t ->
+                    val now = clock(); usage.record(t.upTotal + t.downTotal, now)
+                    val s = TrafficSample(now, t.upBps, t.downBps); trafficHistory.record(s); emit(s)
+                }
                 delay(tick)
             }
         }.flowOn(io)
@@ -1030,7 +1157,7 @@ class CoreEngine(
             // §5 / scale-architecture: rows carry the cached latency (within the TTL, -1 = timeout), so tested nodes
             // keep their reading across restarts and are not re-tested on settle (audit E37, same as iOS).
             val lat = runCatching { c.cachedLatencies(p.rows.map { it.id }, clock(), ttl) }.getOrNull()
-            NodePage(p.rows.mapIndexed { i, r -> row(r).copy(latencyMs = lat?.getOrNull(i)) }, p.offset.toLong(), p.total.toLong())
+            NodePage(p.rows.mapIndexed { i, r -> row(r).copy(latencyMs = LatencyMapping.map(lat?.getOrNull(i))) }, p.offset.toLong(), p.total.toLong())
         }
     }
 
@@ -1118,14 +1245,21 @@ class CoreEngine(
 
     // ── Release must never show synthetic numbers (review P0-1) ──────────────────────────────────
     override suspend fun recentTraffic(seconds: Int): List<TrafficSample> =
-        if (mockData) fallback.recentTraffic(seconds) else emptyList()
+        if (mockData) fallback.recentTraffic(seconds) else if (live() != null) trafficHistory.recent(seconds, clock()) else emptyList()
+
+    /** What the live sampler in [traffic] read; real samples only, so release shows nothing synthetic (P0-1). */
+    private val trafficHistory = TrafficHistory()
 
     private val usage = UsageLedger(dataDir?.let { java.io.File(it, "usage.json") })
 
     /** Today's usage from the ledger the traffic sampler keeps while the tunnel runs (§2, §14.w). */
     override suspend fun usageToday(): UsageSummary {
         val c = core
-        if (c == null || (mockData && usage.state.lastAt == 0L)) return if (mockData) fallback.usageToday() else UsageSummary(0, 0, 0, null, List(24) { 0L })
+        val empty = UsageSummary(0, 0, 0, null, List(24) { 0L })
+        if (c == null) return if (mockData) fallback.usageToday() else empty
+        // Issue #1: an empty ledger is the real answer whenever the native core is loaded ("nothing yet today");
+        // the mock numbers only stand in for demo mode (mockData with a native core = demo, see useMockData).
+        if (usage.state.lastAt == 0L) return if (mockData) fallback.usageToday() else empty
         val now = clock()
         val u = usage.today(now)
         val regions = runCatching {
@@ -1133,12 +1267,12 @@ class CoreEngine(
             (sc + listOfNotNull(globalNode()?.region)).toSet().size
         }.getOrDefault(0)
         val ttl = ttlMs()
-        val fastest = withContext(io) { runCatching { c.fastestNodes("", 1u, now, ttl).firstOrNull()?.latencyMs?.takeIf { it > 0 } }.getOrNull() }
+        val fastest = withContext(io) { runCatching { c.fastestNodes("", 1u, now, ttl).firstOrNull()?.latencyMs?.takeIf { it >= 0 } }.getOrNull() }
         return UsageSummary(u.hourly.sum(), regions, u.onlineMs, fastest, u.hourly)
     }
 
     /** The embedded core (re)started: its counters begin at zero again (audit E39, same as iOS `tunnelStarted`). */
-    fun tunnelStarted() = usage.tunnelStarted()
+    fun tunnelStarted() { usage.tunnelStarted(); trafficHistory.clear() }
 
     /** Flushes the usage ledger (VPN stop / process trim). */
     fun flushUsage() = usage.save(clock())
@@ -1155,11 +1289,24 @@ class CoreEngine(
         if (mockData) fallback.commandSuggestions(input) else emptyList() // UI plans commands itself (CommandPlanner)
 
     companion object {
+        /** Lines of [appLog] a late logs-page subscriber still sees. */
+        const val APP_LOG_REPLAY = 50
+
+        /**
+         * Issue #1 (S25 Ultra, comment 7152702939): the mock catalogue is only for builds that cannot show real data —
+         * a debug build whose native libraries are missing / failed to load — or the explicit demo mode. A debug build
+         * on a real device with the cores packaged shows the real (possibly empty) store; release never mocks.
+         */
+        fun useMockData(debug: Boolean, demo: Boolean, nativeLoaded: Boolean): Boolean = demo || (debug && !nativeLoaded)
+
         /** Contract §18.a: `latency.threshold-slow`; does not change `reachable`. */
         const val REACHABLE_THRESHOLD_MS = 200
 
         /** Contract §16.c: MTU 1280–9000 (core and the iOS tunnel clamp at 1280 too). */
         val MTU_RANGE = SettingsCodec.MTU_RANGE
+
+        /** Issue #1: the MTU both the VpnService builder and the mihomo tun block get (core alone clamps to 65535). */
+        fun tunMtu(mtu: Int): Int = mtu.coerceIn(MTU_RANGE)
 
         /** §16.c: 本地代理端口 1024–65535; anything else is rejected on save. */
         val LOCAL_PROXY_PORTS = SettingsCodec.LOCAL_PROXY_PORTS
@@ -1181,6 +1328,8 @@ class CoreEngine(
                 a.localProxyEnabled != b.localProxyEnabled || a.localProxyPort != b.localProxyPort || a.localProxyAuth != b.localProxyAuth
 
         const val GLOBAL = "GLOBAL"
+        /** A name no subscription rule matches (`.invalid` is reserved, RFC 2606), so [finalPolicy] reads the MATCH rule. */
+        const val FINAL_PROBE = "zephyr-final-probe.invalid"
 
         /** §16.h: mihomo starts at info, the log page's default segment; debug only while that segment is open. */
         const val LOG_LEVEL_DEFAULT = "info"
