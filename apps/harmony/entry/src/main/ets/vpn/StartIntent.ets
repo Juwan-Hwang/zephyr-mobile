@@ -57,7 +57,24 @@ export function readFileText(dir: string, name: string): string | undefined {
 
 // ── 启动意图 ─────────────────────────────────────────────────────────────
 
-/** 落盘格式（v1）。字段名即 JSON 键。 */
+/** 意图里的 DNS 设置（§16.c 设置 → DNS；ipv6 跟随 StartIntent.ipv6）。 */
+export interface IntentDns {
+  fakeIp: boolean;
+  nameservers: string[];
+  fallback: string[];
+}
+
+/** 意图里的本地代理（设置 → 本地代理）。auth = true 时扩展需要凭据（localProxyCredential，尚未实现，见 CoreRuntimeConfig）。 */
+export interface IntentLocalProxy {
+  port: number;
+  auth: boolean;
+}
+
+/**
+ * 落盘格式（v1）。字段名即 JSON 键。
+ * dns / tunStack / localProxy 是 v1 的可选扩展（2026-12-28 起 UI 写入）：缺省时扩展按 §16.c 默认值；
+ * 版本号不变，旧文件照常可读（升级后系统拉起扩展不会因版本不认识而自行退出）。
+ */
 export interface StartIntent {
   v: number;
   /** 单调递增；每次 write（连 / 断）都 +1。 */
@@ -76,6 +93,11 @@ export interface StartIntent {
   excludedApps: string[];
   /** 没有原生内核时允许“模拟连接”（Mock 引擎 / 调试）。Release + 真实引擎一律 false：没有隧道就不能说已连接。 */
   allowSimulated: boolean;
+  dns?: IntentDns;
+  /** TunStack 序列化名（system / gvisor / mixed）。 */
+  tunStack?: string;
+  /** 缺省 = 本地代理关。 */
+  localProxy?: IntentLocalProxy;
 }
 
 /** write() 的输入：generation / at / v 由存储层填。 */
@@ -87,6 +109,9 @@ export interface StartIntentInput {
   ipv6: boolean;
   excludedApps: string[];
   allowSimulated: boolean;
+  dns?: IntentDns;
+  tunStack?: string;
+  localProxy?: IntentLocalProxy;
 }
 
 export const START_INTENT_VERSION: number = 1;
@@ -102,6 +127,29 @@ function isStringArray(v: Object | undefined | null): boolean {
     }
   }
   return true;
+}
+
+/** 可选字段：缺省 / 形状不对 → undefined（按默认值处理，不让整份意图作废）。 */
+function decodeDns(v: IntentDns | undefined | null): IntentDns | undefined {
+  if (v === undefined || v === null || typeof v !== 'object' || typeof v.fakeIp !== 'boolean' ||
+    !isStringArray(v.nameservers) || !isStringArray(v.fallback)) {
+    return undefined;
+  }
+  const d: IntentDns = { fakeIp: v.fakeIp, nameservers: v.nameservers.slice(), fallback: v.fallback.slice() };
+  return d;
+}
+
+function decodeLocalProxy(v: IntentLocalProxy | undefined | null): IntentLocalProxy | undefined {
+  if (v === undefined || v === null || typeof v !== 'object' || typeof v.port !== 'number' ||
+    !Number.isInteger(v.port) || v.port < 1 || v.port > 65535 || typeof v.auth !== 'boolean') {
+    return undefined;
+  }
+  const l: IntentLocalProxy = { port: v.port, auth: v.auth };
+  return l;
+}
+
+function decodeStack(v: string | undefined | null): string | undefined {
+  return v === 'system' || v === 'gvisor' || v === 'mixed' ? v : undefined;
 }
 
 export class StartIntentStore {
@@ -146,7 +194,10 @@ export class StartIntentStore {
       mtu: o.mtu,
       ipv6: o.ipv6,
       excludedApps: o.excludedApps.slice(),
-      allowSimulated: o.allowSimulated
+      allowSimulated: o.allowSimulated,
+      dns: decodeDns(o.dns),
+      tunStack: decodeStack(o.tunStack),
+      localProxy: decodeLocalProxy(o.localProxy)
     };
     return r;
   }
@@ -173,7 +224,10 @@ export class StartIntentStore {
       mtu: input.mtu,
       ipv6: input.ipv6,
       excludedApps: input.excludedApps.slice(),
-      allowSimulated: input.allowSimulated
+      allowSimulated: input.allowSimulated,
+      dns: decodeDns(input.dns),
+      tunStack: decodeStack(input.tunStack),
+      localProxy: decodeLocalProxy(input.localProxy)
     };
     writeFileAtomic(this.dir, INTENT_FILE, StartIntentStore.encode(next));
     return next;
@@ -189,7 +243,10 @@ export class StartIntentStore {
       mtu: cur === undefined ? 1500 : cur.mtu,
       ipv6: cur === undefined ? false : cur.ipv6,
       excludedApps: cur === undefined ? [] : cur.excludedApps,
-      allowSimulated: cur === undefined ? false : cur.allowSimulated
+      allowSimulated: cur === undefined ? false : cur.allowSimulated,
+      dns: cur === undefined ? undefined : cur.dns,
+      tunStack: cur === undefined ? undefined : cur.tunStack,
+      localProxy: cur === undefined ? undefined : cur.localProxy
     };
     return this.write(input);
   }

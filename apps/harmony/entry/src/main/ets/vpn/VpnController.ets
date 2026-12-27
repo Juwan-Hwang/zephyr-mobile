@@ -19,7 +19,7 @@ import { ErrorCode, ProxyMode, Settings, ZephyrErrorInfo } from '../engine/Model
 import { StateStream } from '../engine/Stream';
 import { ZephyrError } from '../engine/ZephyrEngine';
 import {
-  RECREATE_DELAY_MS, StartIntentInput, StartIntentStore, VPN_ABILITY_NAME, VpnPhase, VpnStatus, VpnStatusStore
+  IntentDns, IntentLocalProxy, RECREATE_DELAY_MS, StartIntentInput, StartIntentStore, VPN_ABILITY_NAME, VpnPhase, VpnStatus, VpnStatusStore
 } from './StartIntent';
 
 const DOMAIN: number = 0x5A50;
@@ -94,6 +94,19 @@ export class VpnController {
     return w;
   }
 
+  static intentDns(s: Settings): IntentDns {
+    const d: IntentDns = { fakeIp: s.dns.fakeIp, nameservers: s.dns.nameservers.slice(), fallback: s.dns.fallback.slice() };
+    return d;
+  }
+
+  static intentLocalProxy(s: Settings): IntentLocalProxy | undefined {
+    if (!s.localProxyEnabled) {
+      return undefined;
+    }
+    const l: IntentLocalProxy = { port: s.localProxyPort, auth: s.localProxyAuth };
+    return l;
+  }
+
   async start(opts: VpnStartOptions): Promise<void> {
     const input: StartIntentInput = {
       active: true,
@@ -102,7 +115,10 @@ export class VpnController {
       mtu: opts.settings.tun.mtu,
       ipv6: opts.settings.tun.ipv6,
       excludedApps: opts.excludedApps === undefined ? [] : opts.excludedApps,
-      allowSimulated: opts.allowSimulated
+      allowSimulated: opts.allowSimulated,
+      dns: VpnController.intentDns(opts.settings),
+      tunStack: opts.settings.tun.stack,
+      localProxy: VpnController.intentLocalProxy(opts.settings)
     };
     const intent = this.intents.write(input);
     this.set(VpnPhase.STARTING, intent.generation, false, undefined);
