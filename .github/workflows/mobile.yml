@@ -183,6 +183,18 @@ jobs:
           export CXX_aarch64_unknown_linux_ohos=$OHOS_LLVM_BIN/aarch64-unknown-linux-ohos-clang++
           export AR_aarch64_unknown_linux_ohos=$OHOS_LLVM_BIN/llvm-ar
           cargo build --lib --target aarch64-unknown-linux-ohos --no-default-features
+      - name: core-mobile + unlock → aarch64-unknown-linux-ohos（契约 §24.e：探测 aws-lc-sys 交叉编译；core-ohos 默认不开 unlock，本步不阻塞）
+        working-directory: core-mobile
+        continue-on-error: true
+        run: |
+          export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_LINKER=$OHOS_LLVM_BIN/aarch64-unknown-linux-ohos-clang
+          export CC_aarch64_unknown_linux_ohos=$OHOS_LLVM_BIN/aarch64-unknown-linux-ohos-clang
+          export CXX_aarch64_unknown_linux_ohos=$OHOS_LLVM_BIN/aarch64-unknown-linux-ohos-clang++
+          export AR_aarch64_unknown_linux_ohos=$OHOS_LLVM_BIN/llvm-ar
+          # aws-lc-sys 按 $OHOS_NDK_HOME/native/build/cmake 找工具链（期望 SDK 根目录），这里 OHOS_NDK_HOME 已是 native 目录，显式指定
+          export CMAKE_TOOLCHAIN_FILE_aarch64_unknown_linux_ohos=$OHOS_NDK_HOME/build/cmake/ohos.toolchain.cmake
+          ls -la "$CMAKE_TOOLCHAIN_FILE_aarch64_unknown_linux_ohos"
+          cargo build --lib --target aarch64-unknown-linux-ohos --no-default-features --features unlock
       - name: libcore_ohos.so（apps/harmony/native/core-ohos/build.sh，release + check-ohos-so.sh）
         run: CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" apps/harmony/native/core-ohos/build.sh
       - uses: actions/upload-artifact@v4
