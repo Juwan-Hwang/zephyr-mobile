@@ -6455,6 +6455,12 @@ data class RuntimeOptions (
      * 本地代理（设置 → 本地代理端口）：只监听 127.0.0.1 的 mixed 端口；None = 关（默认）。
      */
     var `localProxy`: LocalProxy? = null 
+    , 
+    /**
+     * mihomo 内核目录（`zm_start` 的 home_dir）。可选：给了且里面有非空 `GeoSite.dat` 时，DNS 分流防泄漏（§25）
+     * 用 `geosite:cn` / `geosite:private`；None 或没有该文件 → 用后缀策略（订阅本身已用 geosite 时除外）。
+     */
+    var `kernelHome`: kotlin.String? = null 
     
 ){
     
@@ -6478,6 +6484,7 @@ public object FfiConverterTypeRuntimeOptions: FfiConverterRustBuffer<RuntimeOpti
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
             FfiConverterOptionalTypeLocalProxy.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -6488,7 +6495,8 @@ public object FfiConverterTypeRuntimeOptions: FfiConverterRustBuffer<RuntimeOpti
             FfiConverterString.allocationSize(value.`controllerSocket`) +
             FfiConverterBoolean.allocationSize(value.`findProcess`) +
             FfiConverterString.allocationSize(value.`logLevel`) +
-            FfiConverterOptionalTypeLocalProxy.allocationSize(value.`localProxy`)
+            FfiConverterOptionalTypeLocalProxy.allocationSize(value.`localProxy`) +
+            FfiConverterOptionalString.allocationSize(value.`kernelHome`)
     )
 
     override fun write(value: RuntimeOptions, buf: ByteBuffer) {
@@ -6499,6 +6507,7 @@ public object FfiConverterTypeRuntimeOptions: FfiConverterRustBuffer<RuntimeOpti
             FfiConverterBoolean.write(value.`findProcess`, buf)
             FfiConverterString.write(value.`logLevel`, buf)
             FfiConverterOptionalTypeLocalProxy.write(value.`localProxy`, buf)
+            FfiConverterOptionalString.write(value.`kernelHome`, buf)
     }
 }
 

@@ -7,7 +7,8 @@
 
 use crate::error::MobileError;
 use serde_yaml::{Mapping, Value};
-use zephyr_core::config::merge::{merge_yaml, restore_security_settings, SecuritySettings};
+use zephyr_core::config::merge::{copy_inherited_mappings, merge_yaml, null_out_inherited, restore_security_settings, SecuritySettings};
+use zephyr_core::config::sanitizer::merged_mapping_get;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
@@ -60,6 +61,10 @@ pub struct RuntimeOptions {
     /// 本地代理（设置 → 本地代理端口）：只监听 127.0.0.1 的 mixed 端口；None = 关（默认）。
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub local_proxy: Option<LocalProxy>,
+    /// mihomo 内核目录（`zm_start` 的 home_dir）。可选：给了且里面有非空 `GeoSite.dat` 时，DNS 分流防泄漏（§25）
+    /// 用 `geosite:cn` / `geosite:private`；None 或没有该文件 → 用后缀策略（订阅本身已用 geosite 时除外）。
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub kernel_home: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -254,6 +259,8 @@ fn apply_plan(m: &mut Mapping, plan: &ScenePlan) {
     let seq = |m: &mut Mapping, k: &str| -> Vec<Value> {
         match m.remove(s(k)) {
             Some(Value::Sequence(v)) => v,
+            // 只经 `<<` 继承的列表：取继承值，写回时成为显式键（不丢订阅规则 / 节点）
+            None => merged_mapping_get(m, k, 0).and_then(|x| x.as_sequence()).cloned().unwrap_or_default(),
             _ => vec![],
         }
     };
@@ -320,27 +327,80 @@ pub fn build_runtime_config_with(subscription_yaml: &str, o: &RuntimeOptions, pl
     if !v.is_mapping() {
         return Err(MobileError::SubscriptionInvalid("配置根不是映射".into()));
     }
-    merge_yaml(&mut v, &overlay(o), 0).map_err(MobileError::Invalid)?;
+    let patch = overlay(o);
+    // 桌面同款（ff196c57）：只经 `<<` 继承来的映射（如 `dns`）先写成显式副本，合并后不丢继承字段；
+    // 覆盖层删除（Null）的键若仍经 `<<` 继承，写成显式 null 盖住（否则 `<<` 继承的 dns.fallback 删不掉）
+    copy_inherited_mappings(&mut v, &patch, 0);
+    merge_yaml(&mut v, &patch, 0).map_err(MobileError::Invalid)?;
+    null_out_inherited(&mut v, &patch, 0);
     // 桌面端安全钉死：不开 TCP 控制端口、去掉 secret 以外的一切控制面入口
     restore_security_settings(&mut v, &SecuritySettings { external_controller: None, secret: None, tun_enabled: o.tun.file_descriptor.is_some() });
     let Value::Mapping(m) = &mut v else { unreachable!() };
-    // 覆盖层里的 Null 是"删除"语义；目标原本不存在时会被原样插入，这里清掉
-    for k in ["dns", "tun"] {
-        if let Some(Value::Mapping(sub)) = m.get_mut(s(k)) {
-            sub.retain(|_, x| !x.is_null());
-        }
+    // dns 展开合并键（mihomo 同样展开），之后按普通映射处理
+    if let Some(dns) = m.get_mut(s("dns")) {
+        let inner = match std::mem::take(dns) {
+            Value::Tagged(t) => t.value,
+            other => other,
+        };
+        *dns = match inner {
+            Value::Mapping(d) => {
+                let mut flat = Mapping::new();
+                crate::runtime_dns::flatten_merge_keys(&d, 0, &mut flat);
+                Value::Mapping(flat)
+            }
+            other => other,
+        };
     }
-    m.retain(|_, x| !x.is_null());
+    // 覆盖层里的 Null 是"删除"语义；目标原本不存在时会被原样插入，这里清掉——但盖住 `<<` 继承值的显式 null 保留
+    if let Some(Value::Mapping(sub)) = m.get_mut(s("dns")) {
+        sub.retain(|_, x| !x.is_null());
+    }
+    if let Some(Value::Mapping(sub)) = m.get_mut(s("tun")) {
+        drop_nulls_keep_shadowing(sub);
+    }
+    drop_nulls_keep_shadowing(m);
     m.remove(s("external-controller"));
     m.remove(s("secret"));
     // 移动端唯一控制面：私有目录 unix socket（文件权限即访问控制）
     m.insert(s("external-controller-unix"), s(&o.controller_socket));
-    if !m.contains_key(s("rules")) {
+    if merged_mapping_get(m, "rules", 0).is_none() {
         m.insert(s("rules"), Value::Sequence(vec![s("MATCH,DIRECT")]));
     }
     fill_geox_url(m);
     apply_plan(m, plan);
+    // 规则模式 DNS 分流防泄漏（§25）：在场景计划之后做，MATCH 目标与组以最终配置为准
+    let has_geosite = o.kernel_home.as_deref().is_some_and(kernel_has_geosite) || crate::runtime_dns::config_uses_geosite(m);
+    let scene_groups: Vec<String> = plan.groups.iter().map(|g| g.0.clone()).collect();
+    crate::runtime_dns::apply(m, &o.dns.nameservers, effective_fallback(&o.dns.fallback), has_geosite, &scene_groups);
     serde_yaml::to_string(&v).map_err(|e| MobileError::Invalid(e.to_string()))
+}
+
+/// 删掉值为 null 的键，除非它盖住了经 `<<` 继承的非空值（那是 `null_out_inherited` 有意写的）。
+fn drop_nulls_keep_shadowing(m: &mut Mapping) {
+    let shadowing: Vec<Value> = m
+        .iter()
+        .filter(|(k, x)| x.is_null() && k.as_str() != Some("<<"))
+        .filter(|(k, _)| {
+            let Some(name) = k.as_str() else { return false };
+            m.iter().filter(|(mk, _)| mk.as_str() == Some("<<")).any(|(_, src)| {
+                let mut tmp = Mapping::new();
+                tmp.insert(s("<<"), src.clone());
+                merged_mapping_get(&tmp, name, 0).is_some_and(|v| !v.is_null())
+            })
+        })
+        .map(|(k, _)| k.clone())
+        .collect();
+    m.retain(|k, x| !x.is_null() || shadowing.contains(k));
+}
+
+/// 内核目录里有非空的 GeoSite.dat（名字不区分大小写，同 `seedKernelGeodata`）。
+pub fn kernel_has_geosite(kernel_home: &str) -> bool {
+    std::fs::read_dir(kernel_home)
+        .map(|d| {
+            d.flatten()
+                .any(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case("GeoSite.dat") && e.metadata().is_ok_and(|md| md.is_file() && md.len() > 0))
+        })
+        .unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -356,6 +416,7 @@ mod tests {
             find_process: false,
             log_level: "warning".into(),
             local_proxy: None,
+            kernel_home: None,
         }
     }
 
@@ -468,5 +529,267 @@ mod tests {
             let v: Value = serde_yaml::from_str(&build_runtime_config(SUB, &o).unwrap()).unwrap();
             assert_eq!(v["log-level"].as_str(), Some(want), "{given:?}");
         }
+    }
+
+    // ── §25 DNS 分流防泄漏（对照桌面 runtime_dns.rs 的测试） ─────────────────
+
+    const DOMESTIC: &str = "https://doh.pub/dns-query";
+
+    fn dns_out(sub: &str, fallback: &[&str], geosite_file: bool) -> Value {
+        dns_out_plan(sub, fallback, geosite_file, &ScenePlan::default())
+    }
+
+    fn dns_out_plan(sub: &str, fallback: &[&str], geosite_file: bool, plan: &ScenePlan) -> Value {
+        let home = tempfile::tempdir().unwrap();
+        if geosite_file {
+            std::fs::write(home.path().join("GeoSite.dat"), b"dat").unwrap();
+        }
+        let mut o = opts(Some(3));
+        o.dns.nameservers = vec![DOMESTIC.into()];
+        o.dns.fallback = fallback.iter().map(|x| x.to_string()).collect();
+        o.kernel_home = Some(home.path().to_string_lossy().into());
+        let v: Value = serde_yaml::from_str(&build_runtime_config_with(sub, &o, plan).unwrap()).unwrap();
+        v["dns"].clone()
+    }
+
+    fn keys(m: &Value) -> Vec<String> {
+        m.as_mapping().unwrap().keys().filter_map(|k| k.as_str().map(String::from)).collect()
+    }
+
+    const OVERSEAS: [&str; 2] = ["https://dns.cloudflare.com/dns-query", "https://dns.google/dns-query"];
+
+    #[test]
+    fn split_dns_keeps_the_profile_dns_routing() {
+        let sub = "proxies:\n  - {name: Proxy, type: hysteria2, server: 192.0.2.10, port: 443}\ndns:\n  enable: true\n  nameserver: [192.0.2.1]\n  proxy-server-nameserver: [192.0.2.53]\n  fallback-filter: {geoip: false}\n  nameserver-policy: {'+.lan': 192.0.2.9}\nrules:\n  - MATCH,Proxy\n";
+        let out = dns_out(sub, &["https://dns.google/dns-query"], true);
+        assert_eq!(out["proxy-server-nameserver"][0].as_str(), Some("192.0.2.53"));
+        assert_eq!(out["direct-nameserver"][0].as_str(), Some(DOMESTIC));
+        assert_eq!(out["direct-nameserver-follow-policy"].as_bool(), Some(true));
+        assert_eq!(out["respect-rules"].as_bool(), Some(true));
+        assert!(out.get("fallback").is_none() && out.get("fallback-filter").is_none());
+        assert_eq!(out["nameserver"][0].as_str(), Some("https://dns.google/dns-query"), "MATCH 走代理：不加 #组名，跟随规则");
+        assert_eq!(out["nameserver-policy"]["+.lan"].as_str(), Some("192.0.2.9#DIRECT"));
+        assert_eq!(out["nameserver-policy"]["geosite:cn"][0].as_str(), Some("https://doh.pub/dns-query#DIRECT"));
+        assert_eq!(out["nameserver-policy"]["geosite:private"][0].as_str(), Some("https://doh.pub/dns-query#DIRECT"));
+        assert_eq!(keys(&out["nameserver-policy"])[0], "+.lan", "订阅自己的策略排在前面");
+    }
+
+    #[test]
+    fn split_dns_fixes_respect_rules_false_and_empty_direct_nameserver() {
+        let sub = "proxies:\n  - {name: YKKCLOUD, type: hysteria2, server: 192.0.2.10, port: 443}\ndns:\n  enable: true\n  respect-rules: false\n  fallback: []\n  fallback-filter: {geoip: true, geoip-code: CN}\n  proxy-server-nameserver: [119.29.29.29, 'https://dns.alidns.com/dns-query']\n  direct-nameserver: []\nrules:\n  - PROCESS-NAME,Spotify.exe,DIRECT\n  - GEOIP,CN,DIRECT\n  - MATCH,YKKCLOUD\n";
+        let out = dns_out(sub, &OVERSEAS, true);
+        assert_eq!(out["respect-rules"].as_bool(), Some(true));
+        assert!(out.get("fallback").is_none() && out.get("fallback-filter").is_none());
+        assert_eq!(out["nameserver"], serde_yaml::from_str::<Value>("[https://dns.cloudflare.com/dns-query, https://dns.google/dns-query]").unwrap());
+        assert_eq!(out["proxy-server-nameserver"][0].as_str(), Some("119.29.29.29"));
+        assert_eq!(out["direct-nameserver"][0].as_str(), Some(DOMESTIC));
+        assert_eq!(out["direct-nameserver-follow-policy"].as_bool(), Some(true));
+    }
+
+    #[test]
+    fn split_dns_without_geosite_uses_suffix_policies() {
+        let sub = "proxies: [{name: Proxy, type: hysteria2, server: 192.0.2.10, port: 443}]\ndns: {enable: true}\nrules: ['GEOIP,CN,DIRECT', 'MATCH,Proxy']\n";
+        let out = dns_out(sub, &OVERSEAS, false);
+        let ks = keys(&out["nameserver-policy"]);
+        assert!(ks.iter().all(|k| !k.starts_with("geosite:")), "{ks:?}");
+        assert_eq!(ks, crate::runtime_dns::FALLBACK_DOMESTIC_POLICY_PATTERNS.iter().map(|x| x.to_string()).collect::<Vec<_>>());
+        assert_eq!(out["nameserver-policy"]["+.cn"][0].as_str(), Some("https://doh.pub/dns-query#DIRECT"));
+        // 订阅规则本来就用 GEOSITE：内核必须有 GeoSite.dat，没给 kernelHome 也用 geosite:cn
+        let sub = sub.replace("'GEOIP,CN,DIRECT'", "'GEOSITE,cn,DIRECT'");
+        let out = dns_out(&sub, &OVERSEAS, false);
+        assert!(out["nameserver-policy"].get("geosite:cn").is_some());
+    }
+
+    #[test]
+    fn split_dns_match_direct_tags_remote_dns_with_primary_proxy_group() {
+        let sub = "proxy-groups:\n  - {name: AdBlock, type: select, proxies: [REJECT, DIRECT]}\n  - {name: '🚀 Proxy', type: select, proxies: [HK-01, DIRECT]}\nproxies:\n  - {name: HK-01, type: socks5, server: 192.0.2.10, port: 1080}\nrules:\n  - DOMAIN-SUFFIX,google.com,'🚀 Proxy'\n  - GEOIP,CN,DIRECT\n  - MATCH,DIRECT\n";
+        let out = dns_out(sub, &OVERSEAS, true);
+        assert_eq!(out["nameserver"][0].as_str(), Some("https://dns.cloudflare.com/dns-query#🚀%20Proxy"));
+        assert_eq!(out["nameserver"][1].as_str(), Some("https://dns.google/dns-query#🚀%20Proxy"));
+        assert_eq!(out["proxy-server-nameserver"][0].as_str(), Some(DOMESTIC));
+        assert_eq!(out["direct-nameserver"][0].as_str(), Some(DOMESTIC));
+    }
+
+    #[test]
+    fn split_dns_scene_groups_rank_after_subscription_groups() {
+        // "其他"场景接管 MATCH 但没有成员 → DIRECT；兜底组优先选订阅自己的组，而不是排在最前面的场景组
+        let sub = "proxies:\n  - {name: HK-01, type: hysteria2, server: 192.0.2.10, port: 443}\nproxy-groups:\n  - {name: 节点选择, type: select, proxies: [HK-01]}\nrules:\n  - MATCH,节点选择\n";
+        let plan =
+            ScenePlan {
+                groups: vec![("AI".into(), vec!["HK-01".into()]), ("其他".into(), vec![])], match_target: Some("其他".into()), ..Default::default()
+            };
+        let out = dns_out_plan(sub, &OVERSEAS, true, &plan);
+        assert_eq!(out["nameserver"][0].as_str(), Some("https://dns.cloudflare.com/dns-query#节点选择"));
+        // 场景接管 MATCH 且有成员 → MATCH 走代理，不加标签
+        let plan = ScenePlan { groups: vec![("其他".into(), vec!["HK-01".into()])], match_target: Some("其他".into()), ..Default::default() };
+        let out = dns_out_plan(sub, &OVERSEAS, true, &plan);
+        assert_eq!(out["nameserver"][0].as_str(), Some("https://dns.cloudflare.com/dns-query"));
+    }
+
+    #[test]
+    fn split_dns_preserves_profile_geosite_and_non_empty_direct_nameserver() {
+        let sub = "proxies:\n  - {name: Proxy, type: hysteria2, server: 192.0.2.10, port: 443}\ndns:\n  enable: true\n  direct-nameserver: [223.6.6.6]\n  nameserver-policy:\n    'geosite:cn,private': [114.114.114.114]\n    '+.corp.lan': 10.0.0.53\nrules:\n  - MATCH,Proxy\n";
+        // 没有 GeoSite.dat 文件，但订阅策略本来就用 geosite → 照用
+        let out = dns_out(sub, &OVERSEAS, false);
+        assert_eq!(out["direct-nameserver"][0].as_str(), Some("223.6.6.6"));
+        assert!(out.get("direct-nameserver-follow-policy").is_none(), "订阅给了 direct-nameserver 就不改 follow-policy");
+        let p = &out["nameserver-policy"];
+        assert!(p.get("geosite:cn").is_none() && p.get("geosite:private").is_none());
+        assert_eq!(p["geosite:cn,private"][0].as_str(), Some("114.114.114.114#DIRECT"));
+        assert_eq!(p["+.corp.lan"].as_str(), Some("10.0.0.53#DIRECT"));
+    }
+
+    #[test]
+    fn split_dns_policy_respects_follow_policy_and_order() {
+        let sub = "proxies:\n  - {name: Proxy, type: hysteria2, server: 192.0.2.10, port: 443}\ndns:\n  enable: true\n  direct-nameserver-follow-policy: false\n  nameserver-policy:\n    '+.corp.cn': 10.0.0.53\nrules:\n  - MATCH,Proxy\n";
+        let out = dns_out(sub, &OVERSEAS, true);
+        assert_eq!(out["direct-nameserver-follow-policy"].as_bool(), Some(false));
+        assert_eq!(keys(&out["nameserver-policy"]), vec!["+.corp.cn", "geosite:cn", "geosite:private"]);
+    }
+
+    #[test]
+    fn profile_policy_tagged_direct_only_when_respect_rules_was_off() {
+        let on = "proxies:\n  - {name: Proxy, type: hysteria2, server: 192.0.2.10, port: 443}\ndns:\n  enable: true\n  respect-rules: true\n  nameserver-policy:\n    '+.corp.lan': 10.0.0.53\n    '+.proxy.example': 'https://dns.example/dns-query#CustomProxy'\nrules:\n  - MATCH,Proxy\n";
+        let out = dns_out(on, &OVERSEAS, true);
+        assert_eq!(out["nameserver-policy"]["+.corp.lan"].as_str(), Some("10.0.0.53"));
+        let off = "proxies:\n  - {name: Proxy, type: hysteria2, server: 192.0.2.10, port: 443}\ndns:\n  enable: true\n  nameserver-policy:\n    '+.corp.lan': 10.0.0.53\n    '+.opt.lan': 'https://corp.dns/dns-query#h3=false'\n    '+.proxy.example': 'https://dns.example/dns-query#CustomProxy'\nrules:\n  - MATCH,Proxy\n";
+        let out = dns_out(off, &OVERSEAS, true);
+        let p = &out["nameserver-policy"];
+        assert_eq!(p["+.corp.lan"].as_str(), Some("10.0.0.53#DIRECT"));
+        assert_eq!(p["+.opt.lan"].as_str(), Some("https://corp.dns/dns-query#DIRECT&h3=false"));
+        assert_eq!(p["+.proxy.example"].as_str(), Some("https://dns.example/dns-query#CustomProxy"));
+    }
+
+    #[test]
+    fn split_dns_stays_off_by_default_and_for_legacy_fallback() {
+        // §23.a：默认 fallback 为空、旧默认按空 → 不触发，nameserver 照用户设置，不加 respect-rules
+        let sub = "proxies:\n  - {name: Proxy, type: hysteria2, server: 192.0.2.10, port: 443}\nrules:\n  - MATCH,Proxy\n";
+        for fb in [&[][..], &["https://1.1.1.1/dns-query"][..]] {
+            let out = dns_out(sub, fb, true);
+            assert_eq!(out["nameserver"][0].as_str(), Some(DOMESTIC));
+            assert!(out.get("respect-rules").is_none() && out.get("nameserver-policy").is_none() && out.get("fallback").is_none(), "{out:?}");
+            assert!(out.get("proxy-server-nameserver").is_none(), "没开 respect-rules 不动 proxy-server-nameserver");
+        }
+    }
+
+    #[test]
+    fn respect_rules_without_proxy_server_nameserver_is_filled() {
+        // mihomo：respect-rules 开着而 proxy-server-nameserver 为空 → 整份配置加载失败（01be1ed6）
+        let sub = "proxies:\n  - {name: Proxy, type: hysteria2, server: 192.0.2.10, port: 443}\ndns:\n  enable: true\n  respect-rules: true\nrules:\n  - MATCH,Proxy\n";
+        let out = dns_out(sub, &[], true);
+        assert_eq!(out["respect-rules"].as_bool(), Some(true));
+        assert_eq!(out["proxy-server-nameserver"][0].as_str(), Some(DOMESTIC));
+        let sub = sub.replace("  respect-rules: true\n", "  respect-rules: true\n  proxy-server-nameserver: [223.5.5.5]\n");
+        assert_eq!(dns_out(&sub, &[], true)["proxy-server-nameserver"][0].as_str(), Some("223.5.5.5"), "订阅给了就不动");
+    }
+
+    #[test]
+    fn split_dns_skips_promotion_without_proxy_target() {
+        let sub = "dns:\n  enable: true\n  nameserver: [223.5.5.5]\nrules:\n  - MATCH,REJECT\n";
+        let out = dns_out(sub, &OVERSEAS, true);
+        assert_eq!(out["nameserver"][0].as_str(), Some(DOMESTIC));
+        assert!(out.get("fallback").is_some(), "没有代理目标：fallback 照旧");
+        assert!(out.get("respect-rules").is_none());
+        // 未知 MATCH 目标且没有 proxy-providers
+        let out = dns_out("dns: {enable: true}\nrules:\n  - MATCH,TypoGroup\n", &OVERSEAS, true);
+        assert!(out.get("fallback").is_some() && out.get("respect-rules").is_none());
+    }
+
+    #[test]
+    fn split_dns_keeps_proxy_server_policy() {
+        let sub = "proxies:\n  - {name: Proxy, type: hysteria2, server: 192.0.2.10, port: 443}\ndns:\n  enable: true\n  proxy-server-nameserver-policy:\n    '+.example.org': [119.29.29.29]\nrules:\n  - MATCH,Proxy\n";
+        let out = dns_out(sub, &OVERSEAS, false);
+        assert!(out["proxy-server-nameserver-policy"].get("+.example.org").is_some());
+    }
+
+    #[test]
+    fn split_dns_requires_udp_for_plain_ip_remote() {
+        let sub = "proxy-groups:\n  - {name: HttpGroup, type: select, proxies: [HttpNode]}\nproxies:\n  - {name: HttpNode, type: http, server: 192.0.2.20, port: 8080}\nrules:\n  - MATCH,DIRECT\n";
+        let out = dns_out(sub, &["1.1.1.1"], true);
+        assert_eq!(out["nameserver"][0].as_str(), Some(DOMESTIC), "裸 IP 要 UDP，HTTP 节点承载不了");
+        assert_eq!(out["fallback"][0].as_str(), Some("1.1.1.1"));
+        let out = dns_out(sub, &OVERSEAS, true);
+        assert_eq!(out["nameserver"][0].as_str(), Some("https://dns.cloudflare.com/dns-query#HttpGroup"), "DoH 走 TCP");
+    }
+
+    #[test]
+    fn split_dns_edge_cases_stay_compatible() {
+        let sub = "proxy-groups:\n  - {name: Proxy, type: select, proxies: [UdpNode]}\nproxies:\n  - {name: UdpNode, type: hysteria2, server: 192.0.2.11, port: 443}\nrules:\n  - MATCH,DIRECT\n";
+        for bad in [
+            "dhcp://en0",
+            "system",
+            "127.0.0.1:5353",
+            "https://dns.google/dns-query#DIRECT",
+            "https://dns.google/dns-query#eth0",
+            "https://dns.google/dns-query#Proxy&DIRECT",
+        ] {
+            let out = dns_out(sub, &[bad], true);
+            assert_eq!(out["nameserver"][0].as_str(), Some(DOMESTIC), "{bad}");
+            assert_eq!(out["fallback"][0].as_str(), Some(bad));
+        }
+        // 名为 RULES 的组不能当兜底拨号器（mihomo 保留的哨兵）
+        let sub = "proxy-groups:\n  - {name: RULES, type: select, proxies: [UdpNode]}\n  - {name: SafeProxy, type: select, proxies: [UdpNode]}\nproxies:\n  - {name: UdpNode, type: hysteria2, server: 192.0.2.11, port: 443}\nrules:\n  - MATCH,DIRECT\n";
+        assert_eq!(dns_out(sub, &OVERSEAS, true)["nameserver"][0].as_str(), Some("https://dns.cloudflare.com/dns-query#SafeProxy"));
+        // 自动组含 DIRECT 成员不算走代理
+        let sub = "proxy-groups:\n  - {name: FailoverWithDirect, type: fallback, proxies: [UdpNode, DIRECT]}\n  - {name: PureBackup, type: select, proxies: [UdpNode]}\nproxies:\n  - {name: UdpNode, type: hysteria2, server: 192.0.2.11, port: 443}\nrules:\n  - MATCH,DIRECT\n";
+        assert_eq!(dns_out(sub, &OVERSEAS, true)["nameserver"][0].as_str(), Some("https://dns.cloudflare.com/dns-query#PureBackup"));
+    }
+
+    #[test]
+    fn split_dns_merge_keys_comma_and_tagged_policies() {
+        let sub = "dns:\n  enable: true\n  respect-rules: false\n  nameserver-policy:\n    <<: !custom\n      '+.corp.lan': 10.0.0.53\n    '+.cn,+.example.internal': 10.0.0.54\n    'geosite:cn,+.corp.example': 10.0.0.55\n    '+.tagged.lan': !custom '10.0.0.56'\nproxy-groups:\n  - {name: Proxy, type: select, proxies: [UdpNode]}\nproxies:\n  - {name: UdpNode, type: hysteria2, server: 192.0.2.11, port: 443}\nrules:\n  - MATCH,Proxy\n";
+        // 订阅策略用了 geosite → 内核本来就要 GeoSite.dat；这里强制看无 geosite 路径要靠 runtime_dns 单测，故只验证合并键与逗号键
+        let out = dns_out(sub, &OVERSEAS, true);
+        let p = &out["nameserver-policy"];
+        assert_eq!(p["+.corp.lan"].as_str(), Some("10.0.0.53#DIRECT"));
+        assert_eq!(p["+.tagged.lan"].as_str(), Some("10.0.0.56#DIRECT"));
+        assert_eq!(p["geosite:cn,+.corp.example"].as_str(), Some("10.0.0.55#DIRECT"));
+        assert!(p.get("geosite:cn").is_none(), "已有 geosite:cn 分类就不再加");
+        assert!(p.get("geosite:private").is_some());
+    }
+
+    #[test]
+    fn split_dns_promotes_all_explicitly_dialed_fallback() {
+        let sub = "proxy-groups:\n  - {name: HiddenProxy, type: select, hidden: true, proxies: [UdpNode]}\nproxies:\n  - {name: UdpNode, type: hysteria2, server: 192.0.2.11, port: 443}\nrules:\n  - MATCH,DIRECT\n";
+        let out = dns_out(sub, &["https://dns.google/dns-query#HiddenProxy"], true);
+        assert_eq!(out["respect-rules"].as_bool(), Some(true));
+        assert_eq!(out["nameserver"][0].as_str(), Some("https://dns.google/dns-query#HiddenProxy"));
+        assert!(out.get("fallback").is_none());
+        // §23.a 之后用户自己写的 `#组名` 写法同样触发
+        let out = dns_out(sub, &["https://1.1.1.1/dns-query#HiddenProxy"], true);
+        assert_eq!(out["nameserver"][0].as_str(), Some("https://1.1.1.1/dns-query#HiddenProxy"));
+    }
+
+    #[test]
+    fn inherited_dns_fallback_can_be_removed() {
+        // dns 整段经顶层 `<<` 继承：继承字段保留，fallback 被 Zephyr 设置删掉
+        let top = "x-base: &base\n  dns:\n    enable: true\n    fallback: [8.8.8.8]\n    nameserver-policy: {'+.corp': 10.0.0.1}\n<<: *base\nproxies:\n  - {name: P, type: hysteria2, server: 192.0.2.1, port: 443}\nrules:\n  - MATCH,P\n";
+        let out = dns_out(top, &[], true);
+        assert!(out.get("fallback").is_none(), "{out:?}");
+        assert_eq!(out["nameserver-policy"]["+.corp"].as_str(), Some("10.0.0.1"), "继承的其它 DNS 键保留");
+        assert_eq!(out["nameserver"][0].as_str(), Some(DOMESTIC));
+        // dns 映射内部 `<<`
+        let inner = "x-dns: &d\n  fallback: [8.8.8.8]\n  fallback-filter: {geoip: true}\n  use-hosts: true\ndns:\n  <<: *d\n  enable: true\nproxies:\n  - {name: P, type: hysteria2, server: 192.0.2.1, port: 443}\nrules:\n  - MATCH,P\n";
+        let out = dns_out(inner, &[], true);
+        assert!(out.get("fallback").is_none(), "<< 继承的 dns.fallback 删得掉：{out:?}");
+        assert!(out.get("<<").is_none(), "dns 合并键已展开");
+        assert_eq!(out["use-hosts"].as_bool(), Some(true));
+        assert_eq!(out["fallback-filter"]["geoip"].as_bool(), Some(true));
+        // 继承的 dns + 分流：继承的 fallback-filter 一并去掉
+        let out = dns_out(inner, &OVERSEAS, true);
+        assert!(out.get("fallback").is_none() && out.get("fallback-filter").is_none());
+        assert_eq!(out["nameserver"][0].as_str(), Some(OVERSEAS[0]));
+    }
+
+    #[test]
+    fn inherited_top_level_keys_stay_closed() {
+        // 顶层 `<<` 继承的监听端口：覆盖层删除的键写成显式 null 盖住，不会被清理掉后让继承值生效
+        let sub =
+            "x-base: &base\n  mixed-port: 7890\n  rules: ['MATCH,P']\n<<: *base\nproxies:\n  - {name: P, type: hysteria2, server: 192.0.2.1, port: 443}\n";
+        let out = build_runtime_config(sub, &opts(Some(3))).unwrap();
+        let v: Value = serde_yaml::from_str(&out).unwrap();
+        let m = v.as_mapping().unwrap();
+        assert!(m.get(Value::from("mixed-port")).is_some_and(|x| x.is_null()), "{out}");
+        assert_eq!(v["rules"][0].as_str(), Some("MATCH,P"), "只经 << 继承的 rules 不被 MATCH,DIRECT 顶掉：{out}");
     }
 }

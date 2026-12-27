@@ -221,6 +221,7 @@ v0.1 追加：`stale_token`（查询句柄已淘汰，UI 重新 queryNodes 即�
 - v0.8（2026-11-25）追加 §20：内核地理数据——`zm_start` 前置检查（有界下载、`geodata missing:` 错误、`zm_set_geodata_timeout`）、`runtimeConfig` 的 `geox-url` 镜像默认值、`seedKernelGeodata`、安装包分发快照。只追加，不改名。
 - v0.11（2026-11-27）追加 §23：默认 DNS fallback 改为空（旧默认按空处理）；Android 上进程识别一律关；`runtimeConfigNotes`（订阅保留的解析 / 嗅探键，排障日志用）。只追加，不改名。
 - v0.12（2026-12-28）追加 §24：解锁检测（AI / 流媒体），复用桌面 zephyr-unlock；core-mobile 可选 feature `unlock`、`UnlockRunner`、mihomo-mobile `zm_probe_listener_open/close`。只追加，不改名。
+- v0.12（2026-12-28）追加 §25：规则模式 DNS 分流防泄漏（移植桌面 `runtime_dns.rs`；用户 fallback 非空时境外 DoH 升为 nameserver + `respect-rules`，国内走 `nameserver-policy` `#DIRECT`）、`RuntimeOptions.kernelHome`（可选）、订阅 `respect-rules` 缺 `proxy-server-nameserver` 时补上、JSON 格式 Clash 订阅、`<<` 继承的 DNS 键可被覆盖。只追加，不改名。
 - v0.10（2026-11-26）追加 §22：`setActiveSubscription`（订阅列表点选设为生效订阅）；U27 修订——折叠的「错误详情」可显示经 `redactDiagnostic` 脱敏的原文。只追加，不改名。
 - v0.5（2026-11-21）追加 §17：鸿蒙（HarmonyOS，角色 D，#241）列——§11 平台层、§16.a②④⑤、§16.f、§16.i④ 的鸿蒙行为，鸿蒙平台差异（无控制中心磁贴、无实况窗、无换图标），导航结构与内部深链的决定。只追加，不改名。
 
@@ -1113,3 +1114,49 @@ int   zm_probe_listener_close(const char* id)                            // 1 = 
 - iOS：`tools/build-ios-xcframework.sh` 产出的 `ZephyrMobileCore.xcframework` 只被 `ZephyrCore` 框架（App）与测试目标链接；`PacketTunnel` 只链接 `Zmihomo.xcframework`，不含 core-mobile，NE 体积 / 内存不受影响。
 - `cargo clippy --no-default-features`（core-ohos 的依赖方式）不编译本模块。
 
+
+## 25. v0.12 追加（2026-12-28，规则模式 DNS 分流防泄漏，移植桌面 92b2d229 / 01be1ed6，#1，只追加）
+§24 为解锁检测（`docs/plan-3.0/unlock.md`），本节紧随其后。
+
+### 25.a 现象与原因
+§23.a 之后默认只有国内 DoH（`nameserver`），fake-ip 下规则需要 IP 时（`GEOIP,CN`、`IP-CIDR`）境外域名也拿去问国内解析器——查询内容泄漏给国内 DNS，且拿到的是被污染 / 就近解析的结果。用户若自己填了境外 `fallback`，mihomo 直连拨号它（大陆不通），又回到 §23.a 的超时问题。桌面 v2.6.x 的做法是让境外 DoH **经代理**解析、国内域名**直连**国内解析器。
+
+### 25.b 触发条件（core `build_runtime_config_with`，全部满足才改写，否则 DNS 照旧）
+1. `DnsConfig.nameservers` 非空，且生效 fallback（§23.a：恰好等于旧默认按空）非空。**默认设置（fallback 空）不触发**——本节不改 §13 / §23.a 的默认值。
+2. fallback 每一项都能经代理：不是 `system` / `dhcp://` / `rcode:` / 回环地址；带 `#拨号器` 的必须是订阅里存在、且静态解析后走代理的组或节点（`#DIRECT`、网卡名 `#eth0`、`#RULES`、`#A&DIRECT` 都不算）。
+3. 且下面任一成立：① fallback 全部显式带了合格的 `#拨号器`；② 最终规则的 `MATCH` 目标走代理；③ 能找到一个走代理的兜底组：先 select 组、再 url-test / fallback / load-balance 组（跳过 `hidden`、名为 `RULES` / `GLOBAL` 的），**Zephyr 场景注入的组排在订阅自己的组之后**，最后才是单个节点。
+- "走代理"按订阅里的**静态**组判断（桌面读运行中内核的 `/proxies`，移动端生成配置时内核未必在跑）：select 组看 `default-selected`，否则第一个成员；自动组要求每个静态成员都走代理（含 `DIRECT` 成员即不算）；`use` / `include-all*` 视为有代理；`disable-udp`、HTTP / SSH 节点在需要 UDP 时不算（裸 IP / `udp://` / `quic://` / `#h3=true` 的 fallback 需要 UDP，普通 DoH / DoT 不需要）。用户在 App 里把 MATCH 组手动切到 DIRECT（`store-selected`）不在判断内：此时境外 DoH 跟随规则直连，非国内域名可能解析失败——与"全部直连"的选择一致，不另处理。
+- 与模式无关：mihomo 的 `respect-rules` 拨号只看规则、不看 `mode`，所以规则 / 全局 / 直连三种模式生成同一份 DNS（`setMode` 热切换不必重写配置）。
+
+### 25.c 改写结果（`dns` 段）
+- `nameserver` = fallback 列表；MATCH 走代理时原样（跟随规则），否则每项加 `#<兜底组>`（空格编码为 `%20`，已有显式拨号器的保持不动，`h3=false` 等选项保留）。
+- `respect-rules: true`；删除 `fallback`、`fallback-filter`。
+- `proxy-server-nameserver`：订阅给了非空列表就保留，否则 = 国内 `nameservers`。
+- `direct-nameserver`：同上；由核心补上时再补 `direct-nameserver-follow-policy: true`（订阅自己写了 follow-policy 就不动）。
+- `nameserver-policy`：订阅自己的条目在前（展开 `<<`；订阅原来**没有** `respect-rules: true` 时，它的未带拨号器的服务器加 `#DIRECT`，保持原来的直连语义），再追加国内默认：
+  - 有 GeoSite.dat：`geosite:cn`、`geosite:private` → 国内 `nameservers` 各加 `#DIRECT`（订阅已有该分类，含 `geosite:cn,private` 写法，就不重复加）。
+  - 没有：`+.cn`、`+.xn--fiqs8s`、`+.xn--fiqz9s`、`*.lan`、`*.local`、`*.localhost`、`*.localdomain`、`*.arpa`（已有同名键或逗号键里出现过的跳过），并从订阅的 `nameserver-policy` / `proxy-server-nameserver-policy` 里去掉 geosite 段，免得 mihomo 为它下载 GeoSite.dat（§20）。
+  - "有 GeoSite.dat" = `RuntimeOptions.kernelHome` 目录里有非空 `GeoSite.dat`（不区分大小写），**或**订阅本身已用到 geosite（规则 `GEOSITE,…` 或 DNS 策略里的 `geosite:`，内核本来就必须有它）。
+- 订阅的其他 DNS 键（`default-nameserver`、`fake-ip-filter`、`use-hosts`、`proxy-server-nameserver-policy` 等）照旧保留（§23.c 的日志会列出）。
+
+### 25.d 不触发时的补丁
+- 订阅写了 `respect-rules: true` 却没有非空 `proxy-server-nameserver` → 用（被 Zephyr 设置替换后的）`nameserver` 补上。mihomo 对这种配置整份拒绝加载（`if "respect-rules" is turned on, "proxy-server-nameserver" cannot be empty`）。没开 `respect-rules` 时不动。
+
+### 25.e 订阅解析的两处修复（同批移植）
+- **JSON 格式 Clash 订阅**（BPB Panel 等 `JSON.stringify(config)`，桌面 ee823f6c / 5f90f3f1）：`normalize_body` 先按 JSON 读（`parse_json_clash_config`：对象且 `proxies` / `proxy-groups` 是列表才算；数字 `short-id` 保持原文；重复键取后者），去掉控制面键后转成 YAML 入库。其他 JSON（控制器回包、sing-box / Xray 配置）仍报 `subscription_invalid`。
+- **`<<` 继承**（桌面 ff196c57）：合并 Zephyr 覆盖层前，只经 `<<` 继承的映射（如整段 `dns`）先写成显式副本，继承字段不丢；覆盖层删除的键（空 `fallback`、本地监听端口等）若仍经 `<<` 继承，写成显式 `null` 盖住。`dns` 段随后展开合并键。只经 `<<` 继承的 `rules` / `proxies` / `proxy-groups` 也按继承值参与场景注入，不再被 `MATCH,DIRECT` 顶掉。
+
+### 25.f 接口
+```
+record RuntimeOptions { …, kernelHome: String? = null }   // mihomo 内核目录（zm_start 的 home_dir），只用来判断有没有 GeoSite.dat
+```
+UniFFI 字段带默认值，旧调用照常编译。
+
+### 25.g 平台
+| | iOS（B） | Android（C） | 鸿蒙（D） |
+|---|---|---|---|
+| 必须改动 | 无 | 无 | 无（若在 Rust 里直接构造 `RuntimeOptions`，补 `kernel_home: None`） |
+| 建议 | `runtimeOptions(...)` 传 `kernelHome: AppGroup.coreDirectory.path`（`writeTunnelConfig` 的配置目录） | `runtimeConfig(...)` 传 `kernelHome = controllerSocket(ctx).parentFile.path`（`prepareGeodata` 的 home；它在 `runtimeConfig` 之前跑） | 接入真实核心后同样传内核目录 |
+| 设置页 | fallback 输入框说明可改为"境外 DNS（经代理解析，防泄漏）"，文案走 glossary，非必须 | 同左 | 同左 |
+- 不传 `kernelHome` 也安全：回落到后缀策略，不会多出 GeoSite.dat 下载；代价是 `qq.com` 这类不在 `.cn` 下的国内域名经境外 DoH（代理）解析，可能拿到非国内 CDN 地址。这也是本节不把默认 fallback 改回非空的原因：默认开启要等三端都传 `kernelHome`、真机确认 GeoSite.dat 在位之后再议。
+- MockEngine 无需改动（不生成运行配置）。

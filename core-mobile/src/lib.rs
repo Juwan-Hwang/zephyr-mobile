@@ -32,6 +32,7 @@ pub mod regions;
 pub mod rule_providers;
 pub mod rules;
 pub mod runtime_config;
+pub mod runtime_dns;
 pub mod scene_api;
 pub mod scenes;
 pub mod subs;
