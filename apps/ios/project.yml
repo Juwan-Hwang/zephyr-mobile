@@ -222,6 +222,10 @@ targets:
   ZephyrCore:
     type: framework
     platform: iOS
+    # XcodeGen 2.49 起静态框架默认 requiresObjCLinking: true，链接它的 target 会加 -ObjC，把本框架与 App 各自带的
+    # ZephyrKit / ZephyrMock 目标文件都强制载入，scheme Zephyr 链接出 3042 个重复符号。本框架是纯 Swift + Rust C ABI，
+    # 没有 Objective-C category，显式关掉，与 2.48 及之前的行为一致（2.48 下该字段本来就默认 false）。
+    requiresObjCLinking: false
     sources:
       - path: Core
         excludes:
