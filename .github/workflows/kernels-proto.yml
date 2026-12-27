@@ -1,0 +1,38 @@
+name: kernels-proto
+# 3.0 多内核可行性原型（kernels-proto/，Refs #1）：mihomo + sing-box 能否链进同一个 Go 产物、体积增量多少。
+# 只在 kernels-proto/ 或本文件改动时跑，不阻塞其他 PR；结果写进 job summary。
+on:
+  pull_request:
+    paths: ['kernels-proto/**', '.github/workflows/kernels-proto.yml']
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  linux-android:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.27', cache-dependency-path: kernels-proto/go.sum }
+      - name: GOOS=android / ios 类型检查（CGO_ENABLED=0 go vet）
+        run: SUMMARY=$GITHUB_STEP_SUMMARY kernels-proto/measure.sh vet
+      - name: linux/arm64 体积 + init 冲突检查
+        run: SUMMARY=$GITHUB_STEP_SUMMARY kernels-proto/measure.sh linux
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.27', cache-dependency-path: kernels-proto/go.sum }
+      - name: android/arm64 c-shared 体积
+        run: SUMMARY=$GITHUB_STEP_SUMMARY kernels-proto/measure.sh android
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.27', cache-dependency-path: kernels-proto/go.sum }
+      - name: ios/arm64 c-archive 体积
+        run: SUMMARY=$GITHUB_STEP_SUMMARY kernels-proto/measure.sh ios
