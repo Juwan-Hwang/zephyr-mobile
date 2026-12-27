@@ -84,6 +84,7 @@ export class ConnectionCoordinator {
       }
       const mode = this.engine.connectionState().value.mode;
       const settings = this.engine.settings().value;
+      await this.ensureCredential();
       await vpn.start({ mode: mode, settings: settings, auto: false, allowSimulated: this.engine.kind === 'mock' });
       const gen = vpn.state().value.generation;
       if (vpn.state().value.phase === VpnPhase.RUNNING) {
@@ -113,6 +114,22 @@ export class ConnectionCoordinator {
     if (this.vpnSub !== undefined) {
       this.vpnSub.cancel();
       this.vpnSub = undefined;
+    }
+  }
+
+  /**
+   * §16.g①：本地代理要密码时，扩展只读凭据（不生成），所以连之前在 UI 进程确保它已存在。失败只记日志：
+   * 扩展读不到就不开本地代理（失败关闭，不退回无密码）。
+   */
+  private async ensureCredential(): Promise<void> {
+    const s = this.engine.settings().value;
+    if (this.engine.kind !== 'native' || !s.localProxyEnabled || !s.localProxyAuth) {
+      return;
+    }
+    try {
+      await this.engine.localProxyCredential();
+    } catch (e) {
+      hilog.warn(0x5A50, 'Zephyr', 'local proxy credential unavailable: %{public}s', ZephyrError.from(e as Object).message);
     }
   }
 

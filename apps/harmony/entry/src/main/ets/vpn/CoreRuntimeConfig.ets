@@ -7,8 +7,8 @@
  *
  * 设置来源：启动意图（UI 连接时写入 mode / mtu / ipv6 / DNS / TUN 栈 / 本地代理，见 StartIntent）叠在 §16.c 默认值上
  * （settingsOf）；旧意图没有这些字段时就是默认值。
- * 本地代理开了鉴权时需要凭据（localProxyCredential，CSPRNG + 落盘，尚未实现）：此时不开本地代理并打警告，
- * 不退回无鉴权监听。
+ * 本地代理开了鉴权时需要凭据（LocalProxyCredentials：Asset 里的 `zephyr:<24>`，扩展只读 peek）：读不到就不开本地代理
+ * 并打警告，不退回无鉴权监听。
  */
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { defaultSettings, Settings, TunStack } from '../engine/Model';
@@ -16,6 +16,7 @@ import { Diagnostics } from '../engine/Diagnostics';
 import { CoreCall, CoreErrors } from '../engine/CoreErrors';
 import { CoreBindings, coreDirOf } from '../engine/native/CoreBindings';
 import { IntentLocalProxy, StartIntent } from './StartIntent';
+import { LocalProxyCredentials } from './LocalProxyCredentials';
 import { RuntimeConfigProvider, TunBridges } from './TunBridge';
 import type {
   LocalProxy, MobileCore, ProxyMode as CoreProxyMode, RuntimeOptions, TunStackKind
@@ -98,8 +99,12 @@ export class CoreRuntimeConfig {
     return l;
   }
 
-  /** 纯函数（node 侧对拍）：意图 + 设置 + tun fd → RuntimeOptions。fd < 0 → 不带 fileDescriptor（仅本地代理，调试用）。 */
-  static options(intent: StartIntent, settings: Settings, tunFd: number, controllerSocket: string): RuntimeOptions {
+  /**
+   * 纯函数（node 侧对拍）：意图 + 设置 + tun fd → RuntimeOptions。fd < 0 → 不带 fileDescriptor（仅本地代理，调试用）。
+   * credential：本地代理需要密码时的 `zephyr:<24>`；缺了本地代理不开。
+   */
+  static options(intent: StartIntent, settings: Settings, tunFd: number, controllerSocket: string,
+    credential?: string): RuntimeOptions {
     const o: RuntimeOptions = {
       dns: {
         fakeIp: settings.dns.fakeIp,
@@ -120,8 +125,7 @@ export class CoreRuntimeConfig {
       // 鸿蒙不给扩展进程识别连接所属应用的能力。
       findProcess: false,
       logLevel: CoreRuntimeConfig.LOG_LEVEL,
-      // 凭据（localProxyCredential）尚未实现：要鉴权时这里是 undefined，见 localProxy()。
-      localProxy: CoreRuntimeConfig.localProxy(settings, undefined)
+      localProxy: CoreRuntimeConfig.localProxy(settings, credential)
     };
     return o;
   }
@@ -148,7 +152,16 @@ export class CoreRuntimeConfig {
   }
 
   /** RuntimeConfigProvider：resolve undefined = 没有订阅；失败抛 ZephyrError（§16.b①）。 */
-  static provider(core: MobileCore, intent: StartIntent): RuntimeConfigProvider {
+  /** 本地代理要密码时从 Asset 读凭据（扩展只读）；不需要 / 读不到 → undefined。 */
+  static async credentialFor(intent: StartIntent): Promise<string | undefined> {
+    const s = CoreRuntimeConfig.settingsOf(intent);
+    if (!s.localProxyEnabled || !s.localProxyAuth) {
+      return undefined;
+    }
+    return LocalProxyCredentials.device().peek();
+  }
+
+  static provider(core: MobileCore, intent: StartIntent, credential?: string): RuntimeConfigProvider {
     return async (tunFd: number, controllerUnix: string): Promise<string | undefined> => {
       let subId = '';
       try {
@@ -165,10 +178,10 @@ export class CoreRuntimeConfig {
         throw CoreErrors.from(e as Object, CoreCall.OTHER);
       }
       const settings = CoreRuntimeConfig.settingsOf(intent);
-      if (settings.localProxyEnabled && settings.localProxyAuth) {
-        hilog.warn(DOMAIN, TAG, 'local proxy with auth needs a credential (not implemented); local proxy off');
+      if (settings.localProxyEnabled && settings.localProxyAuth && credential === undefined) {
+        hilog.warn(DOMAIN, TAG, 'local proxy needs a password but no credential is readable; local proxy off');
       }
-      const opts = CoreRuntimeConfig.options(intent, settings, tunFd, controllerUnix);
+      const opts = CoreRuntimeConfig.options(intent, settings, tunFd, controllerUnix, credential);
       try {
         const yaml = await core.runtimeConfig(subId, opts);
         hilog.info(DOMAIN, TAG, 'runtime config built: %{public}d bytes, tun fd %{public}d', yaml.length, tunFd);

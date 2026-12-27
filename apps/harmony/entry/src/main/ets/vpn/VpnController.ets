@@ -18,8 +18,11 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ErrorCode, ProxyMode, Settings, ZephyrErrorInfo } from '../engine/Model';
 import { StateStream } from '../engine/Stream';
 import { ZephyrError } from '../engine/ZephyrEngine';
+import { CoreCall, CoreErrors } from '../engine/CoreErrors';
+import { LiveStore, ReloadRequest } from './LiveChannel';
+import type { RuntimeHooks } from '../engine/native/NativeEngine';
 import {
-  IntentDns, IntentLocalProxy, RECREATE_DELAY_MS, StartIntentInput, StartIntentStore, VPN_ABILITY_NAME, VpnPhase, VpnStatus, VpnStatusStore
+  IntentAmend, IntentDns, IntentLocalProxy, RECREATE_DELAY_MS, StartIntentInput, StartIntentStore, VPN_ABILITY_NAME, VpnPhase, VpnStatus, VpnStatusStore
 } from './StartIntent';
 
 const DOMAIN: number = 0x5A50;
@@ -28,6 +31,9 @@ const POLL_FAST_MS: number = 300;
 const POLL_SLOW_MS: number = 2000;
 const START_TIMEOUT_MS: number = 15000;
 const STOP_TIMEOUT_MS: number = 5000;
+/** 热重载等扩展回结果的上限：生成配置（千万级库也只取场景节点）+ zm_reload（可能下载 geodata，§20.b 15 s）。 */
+const RELOAD_TIMEOUT_MS: number = 25000;
+const RELOAD_POLL_MS: number = 100;
 
 export interface VpnState {
   phase: VpnPhase;
@@ -61,8 +67,33 @@ function errorCodeOf(s: string | undefined): ErrorCode {
       return ErrorCode.SUBSCRIPTION_INVALID;
     case 'network_unavailable':
       return ErrorCode.NETWORK_UNAVAILABLE;
+    case 'storage_full':
+      return ErrorCode.STORAGE_FULL;
+    case 'not_running':
+      return ErrorCode.NOT_RUNNING;
     default:
       return ErrorCode.INTERNAL;
+  }
+}
+
+/** NativeEngine 的 RuntimeHooks：重载 / 意图改写经本控制器（扩展在另一个进程）。 */
+export class VpnRuntimeHooks implements RuntimeHooks {
+  private vpn: VpnController;
+
+  constructor(vpn: VpnController) {
+    this.vpn = vpn;
+  }
+
+  starting(): boolean {
+    return this.vpn.state().value.phase === VpnPhase.STARTING;
+  }
+
+  amend(settings: Settings, mode: ProxyMode): void {
+    this.vpn.amend(settings, mode);
+  }
+
+  reload(onlyIfChanged: boolean): Promise<boolean> {
+    return this.vpn.reload(onlyIfChanged);
   }
 }
 
@@ -71,6 +102,7 @@ export class VpnController {
   private intents: StartIntentStore;
   private statuses: VpnStatusStore;
   private stateStream: StateStream<VpnState>;
+  private live: LiveStore;
   private timer: number = -1;
   private deadline: number = 0;
 
@@ -78,6 +110,7 @@ export class VpnController {
     this.context = context;
     this.intents = new StartIntentStore(context.filesDir);
     this.statuses = new VpnStatusStore(context.filesDir);
+    this.live = new LiveStore(context.filesDir);
     const initial: VpnState = { phase: VpnPhase.IDLE, generation: this.intents.generation(), simulated: false };
     this.stateStream = new StateStream<VpnState>(initial);
     // 冷启动 UI 时扩展可能已在跑（上次会话 / 系统拉起）：读一次现状。
@@ -158,6 +191,55 @@ export class VpnController {
       setTimeout(resolve, RECREATE_DELAY_MS);
     });
     await this.start(opts);
+  }
+
+  /** 改写运行中意图的热生效字段（模式 / DNS / 本地代理），扩展重启或热重载都按新值。没在跑 → false。 */
+  amend(settings: Settings, mode: ProxyMode): boolean {
+    const patch: IntentAmend = {
+      mode: mode,
+      dns: VpnController.intentDns(settings),
+      localProxy: VpnController.intentLocalProxy(settings)
+    };
+    return this.intents.amend(patch) !== undefined;
+  }
+
+  /**
+   * §16.b③ 已连接：请扩展按当前意图重建运行配置并 zm_reload，等它回结果。写请求失败按 §16.b① 的 Io（storage_full / internal）；
+   * 扩展回报失败 → 它给的码（生成配置 → storage_full / internal，zm_reload → core_crashed）；超时 / 扩展没了 → core_crashed。
+   * 返回 true = 真的 reload 了，false = onlyIfChanged 且配置没变。
+   */
+  async reload(onlyIfChanged: boolean): Promise<boolean> {
+    const st = this.stateStream.value;
+    if (st.phase !== VpnPhase.RUNNING) {
+      throw new ZephyrError(ErrorCode.NOT_RUNNING, 'tunnel not running');
+    }
+    const prevReq = this.live.readReloadRequest();
+    const prevRes = this.live.readReloadResult();
+    const seq = Math.max(prevReq === undefined ? 0 : prevReq.seq, prevRes === undefined ? 0 : prevRes.seq) + 1;
+    const req: ReloadRequest = { v: 1, generation: st.generation, seq: seq, at: Date.now(), onlyIfChanged: onlyIfChanged };
+    try {
+      this.live.writeReloadRequest(req);
+    } catch (e) {
+      throw CoreErrors.from(e as Object, CoreCall.OTHER);
+    }
+    const deadline = Date.now() + RELOAD_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      await new Promise<void>((resolve: () => void) => {
+        setTimeout(resolve, RELOAD_POLL_MS);
+      });
+      const r = this.live.readReloadResult();
+      if (r !== undefined && r.seq === seq && r.generation === st.generation) {
+        if (r.ok) {
+          return !r.skipped;
+        }
+        throw new ZephyrError(errorCodeOf(r.errorCode), r.errorMessage ?? 'reload failed');
+      }
+      const s = this.statuses.read();
+      if (s !== undefined && (s.generation !== st.generation || s.phase !== VpnPhase.RUNNING)) {
+        throw new ZephyrError(ErrorCode.CORE_CRASHED, 'tunnel stopped during reload');
+      }
+    }
+    throw new ZephyrError(ErrorCode.CORE_CRASHED, 'reload timed out');
   }
 
   /** 页面销毁 / 进程退到后台时停轮询（状态以 status.json 为准，回前台再 syncFromStatus）。 */
