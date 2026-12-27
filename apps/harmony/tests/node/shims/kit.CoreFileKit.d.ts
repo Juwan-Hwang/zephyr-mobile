@@ -20,4 +20,7 @@ declare namespace picker {
   class DocumentSelectOptions { maxSelectNumber?: number; fileSuffixFilters?: string[]; }
   class DocumentViewPicker { constructor(context?: object); select(option?: DocumentSelectOptions): Promise<string[]>; }
 }
-export { fileIo, picker };
+declare namespace statfs {
+  function getFreeSize(path: string): Promise<number>;
+}
+export { fileIo, picker, statfs };

@@ -41,7 +41,7 @@ export class ZephyrError extends Error {
  * UI 与核心之间唯一的接缝（contract/zephyr-engine.md），对照 Android `ZephyrEngine.kt`、iOS `ZephyrEngine` 协议。
  * - 列表一律“计数 + 索引 + 分页”，从不返回全量节点 / 规则。
  * - 异步一律 Promise；流见 Stream.ets（StateStream 订阅即回放当前值）。
- * - 三个实现：MockEngine（纯 ArkTS，按 mock-spec 确定性生成）、NativeEngine（经 core-ohos NAPI，桩）、
+ * - 三个实现：MockEngine（纯 ArkTS，按 mock-spec 确定性生成）、NativeEngine（经 core-ohos NAPI，M1 起核心部分已接，运行中内核部分仍是桩，见 docs/M1-native-engine.md）、
  *   以后的 RustMockEngine（core-ohos 导出 Rust mock，TODO，见 engine/native/NativeEngine.ets）。
  */
 export interface ZephyrEngine {
