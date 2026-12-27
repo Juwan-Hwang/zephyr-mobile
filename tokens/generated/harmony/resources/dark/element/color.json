@@ -10,11 +10,11 @@
     },
     {
       "name": "text_tertiary",
-      "value": "#66FFFFFF"
+      "value": "#85FFFFFF"
     },
     {
       "name": "text_muted",
-      "value": "#FF71717A"
+      "value": "#FF8E8E98"
     },
     {
       "name": "text_danger",
