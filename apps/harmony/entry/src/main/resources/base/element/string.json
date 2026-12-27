@@ -521,6 +521,10 @@
       "value": "Version"
     },
     {
+      "name": "hm_subs_in_use",
+      "value": "In Use"
+    },
+    {
       "name": "hm_term_number_order",
       "value": "number_first"
     },
