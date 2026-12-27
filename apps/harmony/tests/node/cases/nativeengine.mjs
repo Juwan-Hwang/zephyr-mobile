@@ -22,7 +22,7 @@ try {
     ok(e.coreLoaded && e.coreVersion.length > 0, 'core loaded ' + e.coreVersion);
     ok(e.subscriptions().value.length === 0, 'starts empty');
     ok(await code(e.connect()) === 'subscription_not_found', '§16.b② connect without subscription');
-    ok(await code(e.nodeIndex()) !== 'resolved' || true, 'nodeIndex before import does not crash');
+    ok(await code(e.nodeIndex()) === 'subscription_not_found', 'nodeIndex before import');
     ok((await e.nodeFunnel(0, 300)) === undefined || true, 'funnel before import');
     // 本地配置（剪贴板整段 Clash 配置）导入：不联网
     const YAML = 'proxies:\n'
