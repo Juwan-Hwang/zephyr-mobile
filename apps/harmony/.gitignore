@@ -19,3 +19,5 @@
 /entry/libs/**/*.so
 # 开源许可原文由构建从仓库根复制（tools/build-hmos.sh / entry/hvigorfile.ts）
 /entry/src/main/resources/rawfile/licenses/
+# §20.d 地理数据快照由 tools/build-hmos.sh 经 tools/fetch-geodata.sh 拉取放进 rawfile，不入库
+/entry/src/main/resources/rawfile/geodata/
