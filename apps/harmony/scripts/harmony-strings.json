@@ -36,7 +36,9 @@
     "hm_card_title": "Service widgets",
     "hm_card_steps": "Touch and hold the Zephyr icon on the home screen › Service widgets › choose a size › Add to home screen. Tap the power button on the card to connect or disconnect.",
     "hm_card_ok": "OK",
-    "hm_subs_in_use": "In Use"
+    "hm_subs_in_use": "In Use",
+    "hm_home_global_change_note": "All apps will exit through %1$s.",
+    "hm_home_global_change_to": "Change to %1$s"
   },
   "zh": {
     "module_desc": "Zephyr 应用模块",
@@ -75,6 +77,8 @@
     "hm_card_title": "服务卡片",
     "hm_card_steps": "在桌面长按 Zephyr 图标 › 服务卡片 › 选择尺寸 › 添加到桌面。点卡片上的电源按钮即可连接或断开。",
     "hm_card_ok": "好",
-    "hm_subs_in_use": "使用中"
+    "hm_subs_in_use": "使用中",
+    "hm_home_global_change_note": "所有 App 的出口都将变为%1$s。",
+    "hm_home_global_change_to": "更改为%1$s"
   }
 }
