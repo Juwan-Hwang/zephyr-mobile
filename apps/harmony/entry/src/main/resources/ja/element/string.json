@@ -377,6 +377,38 @@
       "value": "サブスクリプションがまだありません"
     },
     {
+      "name": "groups_none",
+      "value": "ポリシーグループはありません"
+    },
+    {
+      "name": "groups_offline",
+      "value": "接続するとポリシーグループを表示できます"
+    },
+    {
+      "name": "groups_read_only",
+      "value": "このグループはノードを自動で選びます。"
+    },
+    {
+      "name": "groups_type_fallback",
+      "value": "フォールバック"
+    },
+    {
+      "name": "groups_type_load_balance",
+      "value": "負荷分散"
+    },
+    {
+      "name": "groups_type_relay",
+      "value": "リレー"
+    },
+    {
+      "name": "groups_type_select",
+      "value": "手動"
+    },
+    {
+      "name": "groups_type_url_test",
+      "value": "最速"
+    },
+    {
       "name": "home_action_load_nodes",
       "value": "ノードの読み込み"
     },
@@ -449,6 +481,14 @@
       "value": "コアを起動できませんでした"
     },
     {
+      "name": "home_failure_details_a11y",
+      "value": "エラーの詳細"
+    },
+    {
+      "name": "home_failure_geodata",
+      "value": "地理データがありません"
+    },
+    {
       "name": "home_failure_network",
       "value": "ネットワークを利用できません"
     },
@@ -471,14 +511,6 @@
     {
       "name": "home_global_change_node",
       "value": "ノードを変更"
-    },
-    {
-      "name": "home_global_change_note",
-      "value": "すべての App の出口が%1$sになります。"
-    },
-    {
-      "name": "home_global_change_to",
-      "value": "%1$sに変更"
     },
     {
       "name": "home_global_use_rule",
@@ -559,6 +591,10 @@
     {
       "name": "home_today_usage",
       "value": "今日 %1$s"
+    },
+    {
+      "name": "library_groups",
+      "value": "ポリシーグループ"
     },
     {
       "name": "library_widgets",
@@ -701,6 +737,10 @@
       "value": "速度テスト"
     },
     {
+      "name": "nodes_detail_use_global",
+      "value": "グローバルモードで使用"
+    },
+    {
       "name": "nodes_empty_action",
       "value": "サブスクリプションをインポート"
     },
@@ -718,7 +758,7 @@
     },
     {
       "name": "nodes_judgement",
-      "value": "%1$s 接続可能 · %2$s テスト済み"
+      "value": "%1$s 接続可能 · %2$s 測定済み"
     },
     {
       "name": "nodes_jump_to",
@@ -737,8 +777,24 @@
       "value": "%1$s件 · %2$s"
     },
     {
+      "name": "nodes_sort",
+      "value": "並べ替え"
+    },
+    {
+      "name": "nodes_sort_default",
+      "value": "デフォルト"
+    },
+    {
+      "name": "nodes_sort_name",
+      "value": "名前"
+    },
+    {
+      "name": "nodes_sort_too_many",
+      "value": "ノードが多すぎて並べ替えできません。先に絞り込んでください。"
+    },
+    {
       "name": "nodes_untested_hint",
-      "value": "未テスト — スクロールを止めると表示中のノードを自動でテストします"
+      "value": "未測定 — スクロールを止めると表示中のノードを自動で測定します"
     },
     {
       "name": "notif_action_global",
@@ -774,7 +830,7 @@
     },
     {
       "name": "notif_paused_trusted",
-      "value": "信頼済み Wi‑Fi「%1$s」で切断しました。離れると自動で再接続します。"
+      "value": "「%1$s」で自動切断しました。離れると再接続します"
     },
     {
       "name": "notif_route_global",
@@ -977,6 +1033,10 @@
       "value": "オンデマンド接続"
     },
     {
+      "name": "settings_on_demand_hint",
+      "value": "切断されたら自動で再接続"
+    },
+    {
       "name": "settings_save_failed",
       "value": "設定を保存できませんでした"
     },
@@ -1005,6 +1065,10 @@
       "value": "診断データを共有"
     },
     {
+      "name": "settings_share_diagnostics_hint",
+      "value": "ログの共有時にのみ追加。アップロードはしません。"
+    },
+    {
       "name": "settings_source_code",
       "value": "ソースコード"
     },
@@ -1022,7 +1086,7 @@
     },
     {
       "name": "settings_trusted_wifi",
-      "value": "信頼済み Wi‑Fi"
+      "value": "プロキシを使わない Wi‑Fi"
     },
     {
       "name": "settings_trusted_wifi_always_on",
@@ -1059,6 +1123,10 @@
     {
       "name": "subs_diff_updating",
       "value": "%1$sを更新中…"
+    },
+    {
+      "name": "subs_error_activate",
+      "value": "%1$sに切り替えられませんでした"
     },
     {
       "name": "subs_error_clipboard_empty",
@@ -1546,7 +1614,7 @@
     },
     {
       "name": "trusted_wifi_footer",
-      "value": "自宅や職場など信頼できるネットワークでは Zephyr が自動的に切断され、離れるとオンデマンドで再接続されます。"
+      "value": "これらの Wi‑Fi では自動で切断し、離れると再接続します。"
     },
     {
       "name": "trusted_wifi_networks",

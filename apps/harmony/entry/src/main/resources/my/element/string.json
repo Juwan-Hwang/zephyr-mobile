@@ -377,6 +377,38 @@
       "value": "စာရင်းသွင်းမှု မရှိသေးပါ"
     },
     {
+      "name": "groups_none",
+      "value": "မူဝါဒ အုပ်စု မရှိပါ"
+    },
+    {
+      "name": "groups_offline",
+      "value": "မူဝါဒ အုပ်စုများ ကြည့်ရန် ချိတ်ဆက်ပါ"
+    },
+    {
+      "name": "groups_read_only",
+      "value": "ဤအုပ်စုသည် နုဒ်ကို အလိုအလျောက် ရွေးသည်။"
+    },
+    {
+      "name": "groups_type_fallback",
+      "value": "အရန်"
+    },
+    {
+      "name": "groups_type_load_balance",
+      "value": "ဝန် မျှဝေမှု"
+    },
+    {
+      "name": "groups_type_relay",
+      "value": "ဆက်သွယ်ပို့"
+    },
+    {
+      "name": "groups_type_select",
+      "value": "ကိုယ်တိုင်"
+    },
+    {
+      "name": "groups_type_url_test",
+      "value": "အမြန်ဆုံး"
+    },
+    {
       "name": "home_action_load_nodes",
       "value": "နုဒ်များ ဖွင့်ခြင်း"
     },
@@ -449,6 +481,14 @@
       "value": "Core ကို စတင်၍ မရပါ"
     },
     {
+      "name": "home_failure_details_a11y",
+      "value": "အမှား အသေးစိတ်"
+    },
+    {
+      "name": "home_failure_geodata",
+      "value": "ပထဝီဒေတာ မရှိပါ"
+    },
+    {
       "name": "home_failure_network",
       "value": "ကွန်ရက် မရနိုင်ပါ"
     },
@@ -471,14 +511,6 @@
     {
       "name": "home_global_change_node",
       "value": "နုဒ် ပြောင်းရန်"
-    },
-    {
-      "name": "home_global_change_note",
-      "value": "အက်ပ်အားလုံး %1$s မှတစ်ဆင့် ထွက်မည်။"
-    },
-    {
-      "name": "home_global_change_to",
-      "value": "%1$s သို့ ပြောင်းရန်"
     },
     {
       "name": "home_global_use_rule",
@@ -559,6 +591,10 @@
     {
       "name": "home_today_usage",
       "value": "ယနေ့ %1$s"
+    },
+    {
+      "name": "library_groups",
+      "value": "မူဝါဒ အုပ်စုများ"
     },
     {
       "name": "library_widgets",
@@ -701,6 +737,10 @@
       "value": "နောက်ကျမှု စမ်းသပ်ရန်"
     },
     {
+      "name": "nodes_detail_use_global",
+      "value": "ကမ္ဘာလုံးဆိုင်ရာ မုဒ်တွင် သုံးရန်"
+    },
+    {
       "name": "nodes_empty_action",
       "value": "စာရင်းသွင်းမှု တင်သွင်းရန်"
     },
@@ -735,6 +775,22 @@
     {
       "name": "nodes_search_stats",
       "value": "%1$s ခု · %2$s"
+    },
+    {
+      "name": "nodes_sort",
+      "value": "စီရန်"
+    },
+    {
+      "name": "nodes_sort_default",
+      "value": "မူလ"
+    },
+    {
+      "name": "nodes_sort_name",
+      "value": "အမည်"
+    },
+    {
+      "name": "nodes_sort_too_many",
+      "value": "စီရန် နုဒ်များ များလွန်းသည်။ စာရင်းကို အရင် ကျဉ်းပါ။"
     },
     {
       "name": "nodes_untested_hint",
@@ -774,7 +830,7 @@
     },
     {
       "name": "notif_paused_trusted",
-      "value": "ယုံကြည်ရသော Wi‑Fi «%1$s» တွင် ချိတ်ဆက်မှု ဖြတ်ထားသည်။ ထွက်သွားလျှင် အလိုအလျောက် ပြန်ချိတ်ပါမည်။"
+      "value": "«%1$s» တွင် အဆက်ဖြတ်ထားသည်။ ထွက်သွားလျှင် ပြန်ချိတ်မည်။"
     },
     {
       "name": "notif_route_global",
@@ -977,6 +1033,10 @@
       "value": "လိုအပ်မှ ချိတ်ဆက်ရန်"
     },
     {
+      "name": "settings_on_demand_hint",
+      "value": "ပြတ်သွားလျှင် အလိုအလျောက် ပြန်ချိတ်သည်"
+    },
+    {
       "name": "settings_save_failed",
       "value": "ဆက်တင်ကို သိမ်း၍မရပါ"
     },
@@ -1005,6 +1065,10 @@
       "value": "ပြဿနာရှာ ဒေတာ မျှဝေရန်"
     },
     {
+      "name": "settings_share_diagnostics_hint",
+      "value": "မှတ်တမ်း မျှဝေမှသာ ထည့်သည်။ မတင်ပါ။"
+    },
+    {
       "name": "settings_source_code",
       "value": "ရင်းမြစ်ကုဒ်"
     },
@@ -1022,7 +1086,7 @@
     },
     {
       "name": "settings_trusted_wifi",
-      "value": "ယုံကြည်ရသော Wi‑Fi"
+      "value": "ပရောက်စီ မသုံးသော Wi‑Fi"
     },
     {
       "name": "settings_trusted_wifi_always_on",
@@ -1059,6 +1123,10 @@
     {
       "name": "subs_diff_updating",
       "value": "%1$s အပ်ဒိတ်လုပ်နေသည်…"
+    },
+    {
+      "name": "subs_error_activate",
+      "value": "%1$s သို့ ပြောင်း၍ မရပါ"
     },
     {
       "name": "subs_error_clipboard_empty",
@@ -1546,7 +1614,7 @@
     },
     {
       "name": "trusted_wifi_footer",
-      "value": "အိမ် သို့မဟုတ် အလုပ်ကဲ့သို့ ယုံကြည်ရသော ကွန်ရက်များတွင် Zephyr သည် အလိုအလျောက် အဆက်ဖြတ်ပြီး ထွက်ခွာသောအခါ လိုအပ်သလို ပြန်ချိတ်ဆက်သည်။"
+      "value": "ဤ Wi‑Fi များတွင် အဆက်ဖြတ်ပြီး ထွက်သွားလျှင် ပြန်ချိတ်သည်။"
     },
     {
       "name": "trusted_wifi_networks",

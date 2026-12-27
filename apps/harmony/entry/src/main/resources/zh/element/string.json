@@ -385,6 +385,38 @@
       "value": "Zephyr"
     },
     {
+      "name": "groups_none",
+      "value": "没有策略组"
+    },
+    {
+      "name": "groups_offline",
+      "value": "连接后查看策略组"
+    },
+    {
+      "name": "groups_read_only",
+      "value": "此组自动选择节点。"
+    },
+    {
+      "name": "groups_type_fallback",
+      "value": "故障转移"
+    },
+    {
+      "name": "groups_type_load_balance",
+      "value": "负载均衡"
+    },
+    {
+      "name": "groups_type_relay",
+      "value": "链式代理"
+    },
+    {
+      "name": "groups_type_select",
+      "value": "手动选择"
+    },
+    {
+      "name": "groups_type_url_test",
+      "value": "自动选最快"
+    },
+    {
       "name": "hm_card_ok",
       "value": "好"
     },
@@ -581,6 +613,14 @@
       "value": "内核未能启动"
     },
     {
+      "name": "home_failure_details_a11y",
+      "value": "错误详情"
+    },
+    {
+      "name": "home_failure_geodata",
+      "value": "缺少地理数据"
+    },
+    {
       "name": "home_failure_network",
       "value": "网络不可用"
     },
@@ -603,14 +643,6 @@
     {
       "name": "home_global_change_node",
       "value": "更换节点"
-    },
-    {
-      "name": "home_global_change_note",
-      "value": "所有 App 的出口都将变为%1$s。"
-    },
-    {
-      "name": "home_global_change_to",
-      "value": "更改为%1$s"
     },
     {
       "name": "home_global_use_rule",
@@ -691,6 +723,10 @@
     {
       "name": "home_today_usage",
       "value": "今日 %1$s"
+    },
+    {
+      "name": "library_groups",
+      "value": "策略组"
     },
     {
       "name": "library_widgets",
@@ -837,6 +873,10 @@
       "value": "测速"
     },
     {
+      "name": "nodes_detail_use_global",
+      "value": "用于全局模式"
+    },
+    {
       "name": "nodes_empty_action",
       "value": "导入订阅"
     },
@@ -871,6 +911,22 @@
     {
       "name": "nodes_search_stats",
       "value": "%1$s 个 · %2$s"
+    },
+    {
+      "name": "nodes_sort",
+      "value": "排序"
+    },
+    {
+      "name": "nodes_sort_default",
+      "value": "默认顺序"
+    },
+    {
+      "name": "nodes_sort_name",
+      "value": "名称"
+    },
+    {
+      "name": "nodes_sort_too_many",
+      "value": "节点过多，缩小范围后可排序"
     },
     {
       "name": "nodes_untested_hint",
@@ -910,7 +966,7 @@
     },
     {
       "name": "notif_paused_trusted",
-      "value": "已在受信任的 Wi‑Fi「%1$s」上断开，离开后自动重新连接"
+      "value": "已在「%1$s」上自动断开，离开后自动重新连接"
     },
     {
       "name": "notif_route_global",
@@ -1113,6 +1169,10 @@
       "value": "按需连接"
     },
     {
+      "name": "settings_on_demand_hint",
+      "value": "断线后自动重连"
+    },
+    {
       "name": "settings_save_failed",
       "value": "未能保存设置"
     },
@@ -1141,6 +1201,10 @@
       "value": "共享诊断数据"
     },
     {
+      "name": "settings_share_diagnostics_hint",
+      "value": "仅在分享日志时附加，不会上传"
+    },
+    {
       "name": "settings_source_code",
       "value": "源代码"
     },
@@ -1158,7 +1222,7 @@
     },
     {
       "name": "settings_trusted_wifi",
-      "value": "受信任的 Wi‑Fi"
+      "value": "不走代理的 Wi‑Fi"
     },
     {
       "name": "settings_trusted_wifi_always_on",
@@ -1195,6 +1259,10 @@
     {
       "name": "subs_diff_updating",
       "value": "%1$s 正在更新…"
+    },
+    {
+      "name": "subs_error_activate",
+      "value": "无法切换至 %1$s"
     },
     {
       "name": "subs_error_clipboard_empty",
@@ -1682,7 +1750,7 @@
     },
     {
       "name": "trusted_wifi_footer",
-      "value": "在家或公司等可信网络中，Zephyr 会自动断开，离开后按需重新连接。"
+      "value": "连接到这些 Wi‑Fi 时自动断开，离开后自动重新连接。"
     },
     {
       "name": "trusted_wifi_networks",

@@ -377,6 +377,38 @@
       "value": "Подписок пока нет"
     },
     {
+      "name": "groups_none",
+      "value": "Нет групп политик"
+    },
+    {
+      "name": "groups_offline",
+      "value": "Подключитесь, чтобы увидеть группы политик"
+    },
+    {
+      "name": "groups_read_only",
+      "value": "Эта группа выбирает узел автоматически."
+    },
+    {
+      "name": "groups_type_fallback",
+      "value": "Резерв"
+    },
+    {
+      "name": "groups_type_load_balance",
+      "value": "Балансировка"
+    },
+    {
+      "name": "groups_type_relay",
+      "value": "Цепочка"
+    },
+    {
+      "name": "groups_type_select",
+      "value": "Вручную"
+    },
+    {
+      "name": "groups_type_url_test",
+      "value": "Самый быстрый"
+    },
+    {
       "name": "home_action_load_nodes",
       "value": "загрузить узлы"
     },
@@ -449,6 +481,14 @@
       "value": "Не удалось запустить ядро"
     },
     {
+      "name": "home_failure_details_a11y",
+      "value": "Подробности ошибки"
+    },
+    {
+      "name": "home_failure_geodata",
+      "value": "Нет геоданных"
+    },
+    {
       "name": "home_failure_network",
       "value": "Сеть недоступна"
     },
@@ -473,20 +513,12 @@
       "value": "Сменить узел"
     },
     {
-      "name": "home_global_change_note",
-      "value": "Все приложения будут выходить через %1$s."
-    },
-    {
-      "name": "home_global_change_to",
-      "value": "Сменить на %1$s"
-    },
-    {
       "name": "home_global_use_rule",
       "value": "Режим правил"
     },
     {
       "name": "home_mini_funnel_a11y",
-      "value": "Доступны: %1$s, быстрее 200 миллисекунд: %2$s"
+      "value": "Доступно: %1$s, быстрее 200 миллисекунд: %2$s"
     },
     {
       "name": "home_now_all_nodes",
@@ -559,6 +591,10 @@
     {
       "name": "home_today_usage",
       "value": "Сегодня %1$s"
+    },
+    {
+      "name": "library_groups",
+      "value": "Группы политик"
     },
     {
       "name": "library_widgets",
@@ -701,6 +737,10 @@
       "value": "Проверить задержку"
     },
     {
+      "name": "nodes_detail_use_global",
+      "value": "Использовать в глобальном режиме"
+    },
+    {
       "name": "nodes_empty_action",
       "value": "Импортировать подписку"
     },
@@ -718,7 +758,7 @@
     },
     {
       "name": "nodes_judgement",
-      "value": "Доступны: %1$s · Проверено: %2$s"
+      "value": "Доступно: %1$s · Проверено: %2$s"
     },
     {
       "name": "nodes_jump_to",
@@ -735,6 +775,22 @@
     {
       "name": "nodes_search_stats",
       "value": "%1$s · %2$s"
+    },
+    {
+      "name": "nodes_sort",
+      "value": "Сортировка"
+    },
+    {
+      "name": "nodes_sort_default",
+      "value": "По умолчанию"
+    },
+    {
+      "name": "nodes_sort_name",
+      "value": "Название"
+    },
+    {
+      "name": "nodes_sort_too_many",
+      "value": "Слишком много узлов для сортировки. Сначала сузьте список."
     },
     {
       "name": "nodes_untested_hint",
@@ -774,7 +830,7 @@
     },
     {
       "name": "notif_paused_trusted",
-      "value": "Отключено в доверенной сети Wi‑Fi «%1$s». Подключится снова, когда вы её покинете."
+      "value": "Отключено в сети «%1$s». Подключится снова, когда вы её покинете."
     },
     {
       "name": "notif_route_global",
@@ -977,6 +1033,10 @@
       "value": "Подключение по запросу"
     },
     {
+      "name": "settings_on_demand_hint",
+      "value": "Автоматически переподключается при обрыве"
+    },
+    {
       "name": "settings_save_failed",
       "value": "Не удалось сохранить настройку"
     },
@@ -1005,6 +1065,10 @@
       "value": "Отправлять диагностику"
     },
     {
+      "name": "settings_share_diagnostics_hint",
+      "value": "Добавляется, только когда вы делитесь журналом. Никуда не отправляется."
+    },
+    {
       "name": "settings_source_code",
       "value": "Исходный код"
     },
@@ -1022,7 +1086,7 @@
     },
     {
       "name": "settings_trusted_wifi",
-      "value": "Доверенные сети Wi‑Fi"
+      "value": "Wi‑Fi без прокси"
     },
     {
       "name": "settings_trusted_wifi_always_on",
@@ -1059,6 +1123,10 @@
     {
       "name": "subs_diff_updating",
       "value": "Обновление %1$s…"
+    },
+    {
+      "name": "subs_error_activate",
+      "value": "Не удалось переключиться на %1$s"
     },
     {
       "name": "subs_error_clipboard_empty",
@@ -1546,7 +1614,7 @@
     },
     {
       "name": "trusted_wifi_footer",
-      "value": "В доверенных сетях, например дома или на работе, Zephyr отключается автоматически, а когда вы уходите, снова подключается по запросу."
+      "value": "Отключается в этих сетях Wi‑Fi и подключается снова, когда вы их покидаете."
     },
     {
       "name": "trusted_wifi_networks",

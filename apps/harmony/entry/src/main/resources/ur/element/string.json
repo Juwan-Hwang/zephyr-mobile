@@ -377,6 +377,38 @@
       "value": "ابھی کوئی سبسکرپشن نہیں"
     },
     {
+      "name": "groups_none",
+      "value": "کوئی پالیسی گروپ نہیں"
+    },
+    {
+      "name": "groups_offline",
+      "value": "پالیسی گروپس دیکھنے کے لیے کنیکٹ کریں"
+    },
+    {
+      "name": "groups_read_only",
+      "value": "یہ گروپ اپنا نوڈ خود منتخب کرتا ہے۔"
+    },
+    {
+      "name": "groups_type_fallback",
+      "value": "متبادل"
+    },
+    {
+      "name": "groups_type_load_balance",
+      "value": "لوڈ بیلنس"
+    },
+    {
+      "name": "groups_type_relay",
+      "value": "ریلے"
+    },
+    {
+      "name": "groups_type_select",
+      "value": "دستی"
+    },
+    {
+      "name": "groups_type_url_test",
+      "value": "تیز ترین"
+    },
+    {
       "name": "home_action_load_nodes",
       "value": "نوڈز لوڈ کرنے"
     },
@@ -449,6 +481,14 @@
       "value": "کور شروع نہیں ہو سکا"
     },
     {
+      "name": "home_failure_details_a11y",
+      "value": "خرابی کی تفصیلات"
+    },
+    {
+      "name": "home_failure_geodata",
+      "value": "جغرافیائی ڈیٹا موجود نہیں"
+    },
+    {
       "name": "home_failure_network",
       "value": "نیٹ ورک دستیاب نہیں"
     },
@@ -471,14 +511,6 @@
     {
       "name": "home_global_change_node",
       "value": "نوڈ تبدیل کریں"
-    },
-    {
-      "name": "home_global_change_note",
-      "value": "تمام ایپس \\u2068%1$s\\u2069 سے باہر جائیں گی۔"
-    },
-    {
-      "name": "home_global_change_to",
-      "value": "\\u2068%1$s\\u2069 پر تبدیل کریں"
     },
     {
       "name": "home_global_use_rule",
@@ -559,6 +591,10 @@
     {
       "name": "home_today_usage",
       "value": "آج \\u2068%1$s\\u2069"
+    },
+    {
+      "name": "library_groups",
+      "value": "پالیسی گروپس"
     },
     {
       "name": "library_widgets",
@@ -701,6 +737,10 @@
       "value": "تاخیر ٹیسٹ کریں"
     },
     {
+      "name": "nodes_detail_use_global",
+      "value": "گلوبل موڈ میں استعمال کریں"
+    },
+    {
       "name": "nodes_empty_action",
       "value": "سبسکرپشن امپورٹ کریں"
     },
@@ -735,6 +775,22 @@
     {
       "name": "nodes_search_stats",
       "value": "%1$s · %2$s"
+    },
+    {
+      "name": "nodes_sort",
+      "value": "ترتیب"
+    },
+    {
+      "name": "nodes_sort_default",
+      "value": "ڈیفالٹ"
+    },
+    {
+      "name": "nodes_sort_name",
+      "value": "نام"
+    },
+    {
+      "name": "nodes_sort_too_many",
+      "value": "ترتیب دینے کے لیے نوڈز بہت زیادہ ہیں۔ پہلے فہرست محدود کریں۔"
     },
     {
       "name": "nodes_untested_hint",
@@ -774,7 +830,7 @@
     },
     {
       "name": "notif_paused_trusted",
-      "value": "قابلِ اعتماد Wi‑Fi «%1$s» پر منقطع کیا گیا۔ وہاں سے نکلنے پر خودکار طور پر دوبارہ جڑ جائے گا۔"
+      "value": "«%1$s» پر منقطع کیا گیا۔ نکلنے پر دوبارہ منسلک ہو گا۔"
     },
     {
       "name": "notif_route_global",
@@ -977,6 +1033,10 @@
       "value": "ضرورت پر منسلک کریں"
     },
     {
+      "name": "settings_on_demand_hint",
+      "value": "رابطہ ٹوٹنے پر خود بخود دوبارہ منسلک ہوتا ہے"
+    },
+    {
       "name": "settings_save_failed",
       "value": "ترتیب محفوظ نہیں ہو سکی"
     },
@@ -1005,6 +1065,10 @@
       "value": "تشخیصی ڈیٹا شیئر کریں"
     },
     {
+      "name": "settings_share_diagnostics_hint",
+      "value": "صرف لاگز شیئر کرنے پر شامل ہوتا ہے۔ کبھی اپ لوڈ نہیں ہوتا۔"
+    },
+    {
       "name": "settings_source_code",
       "value": "سورس کوڈ"
     },
@@ -1022,7 +1086,7 @@
     },
     {
       "name": "settings_trusted_wifi",
-      "value": "قابلِ اعتماد Wi‑Fi"
+      "value": "پراکسی کے بغیر Wi‑Fi"
     },
     {
       "name": "settings_trusted_wifi_always_on",
@@ -1059,6 +1123,10 @@
     {
       "name": "subs_diff_updating",
       "value": "\\u2068%1$s\\u2069 اپ ڈیٹ ہو رہا ہے…"
+    },
+    {
+      "name": "subs_error_activate",
+      "value": "\\u2068%1$s\\u2069 پر منتقل نہیں ہو سکا"
     },
     {
       "name": "subs_error_clipboard_empty",
@@ -1546,7 +1614,7 @@
     },
     {
       "name": "trusted_wifi_footer",
-      "value": "گھر یا دفتر جیسے قابلِ اعتماد نیٹ ورکس پر Zephyr خود بخود منقطع ہو جاتا ہے اور وہاں سے جانے پر ضرورت کے مطابق دوبارہ منسلک ہو جاتا ہے۔"
+      "value": "ان Wi‑Fi نیٹ ورکس پر منقطع ہوتا ہے اور نکلنے پر دوبارہ منسلک ہوتا ہے۔"
     },
     {
       "name": "trusted_wifi_networks",

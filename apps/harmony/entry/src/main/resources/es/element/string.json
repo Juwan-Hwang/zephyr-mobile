@@ -377,6 +377,38 @@
       "value": "Aún no hay ninguna suscripción"
     },
     {
+      "name": "groups_none",
+      "value": "No hay grupos de políticas"
+    },
+    {
+      "name": "groups_offline",
+      "value": "Conéctate para ver los grupos de políticas"
+    },
+    {
+      "name": "groups_read_only",
+      "value": "Este grupo elige su nodo automáticamente."
+    },
+    {
+      "name": "groups_type_fallback",
+      "value": "Respaldo"
+    },
+    {
+      "name": "groups_type_load_balance",
+      "value": "Balanceo de carga"
+    },
+    {
+      "name": "groups_type_relay",
+      "value": "Encadenado"
+    },
+    {
+      "name": "groups_type_select",
+      "value": "Manual"
+    },
+    {
+      "name": "groups_type_url_test",
+      "value": "Más rápido"
+    },
+    {
       "name": "home_action_load_nodes",
       "value": "cargar los nodos"
     },
@@ -449,6 +481,14 @@
       "value": "No se ha podido iniciar el núcleo"
     },
     {
+      "name": "home_failure_details_a11y",
+      "value": "Detalles del error"
+    },
+    {
+      "name": "home_failure_geodata",
+      "value": "Faltan datos geográficos"
+    },
+    {
       "name": "home_failure_network",
       "value": "Red no disponible"
     },
@@ -471,14 +511,6 @@
     {
       "name": "home_global_change_node",
       "value": "Cambiar nodo"
-    },
-    {
-      "name": "home_global_change_note",
-      "value": "Todas las apps saldrán por %1$s."
-    },
-    {
-      "name": "home_global_change_to",
-      "value": "Cambiar a %1$s"
     },
     {
       "name": "home_global_use_rule",
@@ -559,6 +591,10 @@
     {
       "name": "home_today_usage",
       "value": "Hoy %1$s"
+    },
+    {
+      "name": "library_groups",
+      "value": "Grupos de políticas"
     },
     {
       "name": "library_widgets",
@@ -701,6 +737,10 @@
       "value": "Probar latencia"
     },
     {
+      "name": "nodes_detail_use_global",
+      "value": "Usar en modo global"
+    },
+    {
       "name": "nodes_empty_action",
       "value": "Importar suscripción"
     },
@@ -735,6 +775,22 @@
     {
       "name": "nodes_search_stats",
       "value": "%1$s · %2$s"
+    },
+    {
+      "name": "nodes_sort",
+      "value": "Ordenar"
+    },
+    {
+      "name": "nodes_sort_default",
+      "value": "Predeterminado"
+    },
+    {
+      "name": "nodes_sort_name",
+      "value": "Nombre"
+    },
+    {
+      "name": "nodes_sort_too_many",
+      "value": "Hay demasiados nodos para ordenar. Acota la lista primero."
     },
     {
       "name": "nodes_untested_hint",
@@ -774,7 +830,7 @@
     },
     {
       "name": "notif_paused_trusted",
-      "value": "Desconectado en la red Wi‑Fi de confianza «%1$s». Se reconectará automáticamente al salir."
+      "value": "Desconectado en «%1$s». Se reconecta al salir."
     },
     {
       "name": "notif_route_global",
@@ -977,6 +1033,10 @@
       "value": "Conexión a petición"
     },
     {
+      "name": "settings_on_demand_hint",
+      "value": "Se reconecta automáticamente si se corta"
+    },
+    {
       "name": "settings_save_failed",
       "value": "No se ha podido guardar el ajuste"
     },
@@ -1005,6 +1065,10 @@
       "value": "Compartir datos de diagnóstico"
     },
     {
+      "name": "settings_share_diagnostics_hint",
+      "value": "Solo se añade al compartir registros. Nunca se sube."
+    },
+    {
       "name": "settings_source_code",
       "value": "Código fuente"
     },
@@ -1022,7 +1086,7 @@
     },
     {
       "name": "settings_trusted_wifi",
-      "value": "Redes Wi‑Fi de confianza"
+      "value": "Wi‑Fi sin proxy"
     },
     {
       "name": "settings_trusted_wifi_always_on",
@@ -1059,6 +1123,10 @@
     {
       "name": "subs_diff_updating",
       "value": "Actualizando %1$s…"
+    },
+    {
+      "name": "subs_error_activate",
+      "value": "No se ha podido cambiar a %1$s"
     },
     {
       "name": "subs_error_clipboard_empty",
@@ -1546,7 +1614,7 @@
     },
     {
       "name": "trusted_wifi_footer",
-      "value": "En redes de confianza, como en casa o en el trabajo, Zephyr se desconecta automáticamente y vuelve a conectarse a petición cuando te vas."
+      "value": "Se desconecta en estas redes Wi‑Fi y se reconecta al salir."
     },
     {
       "name": "trusted_wifi_networks",
