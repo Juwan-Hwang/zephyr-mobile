@@ -1,0 +1,6 @@
+{
+  "name": "libmihomo_ohos.so",
+  "types": "./index.d.ts",
+  "version": "0.1.0",
+  "description": "mihomo-ohos NAPI (dlopens libzmihomo.so, VPN extension only). Types only; the .so is prebuilt into entry/libs/<abi>/."
+}
