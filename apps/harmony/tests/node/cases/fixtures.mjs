@@ -11,10 +11,12 @@ const { MockEngine, isUhdName } = await import('../.out/rt/engine/MockEngine.ts'
 
 let bad = 0;
 const counts = {};
+// 节点 id 是 bigint（契约 / core-ohos 约定）；fixtures 里是 JSON 数字（Mock id 都在 2^53 以内），比较时转 number。
+const big = (k, v) => (typeof v === 'bigint' ? Number(v) : v);
 const eq = (a, b, m) => {
   const k = m.split(' ')[0];
   counts[k] = (counts[k] ?? 0) + 1;
-  if (JSON.stringify(a) !== JSON.stringify(b)) { bad++; if (bad < 20) console.log('MISMATCH', m, JSON.stringify(a), '!=', JSON.stringify(b)); }
+  if (JSON.stringify(a, big) !== JSON.stringify(b, big)) { bad++; if (bad < 20) console.log('MISMATCH', m, JSON.stringify(a, big), '!=', JSON.stringify(b, big)); }
 };
 
 // ── mock-v0: catalogue
@@ -96,7 +98,7 @@ eq(threw, 'subscription_invalid', 'engine-import-invalid');
 const lat = new Promise((res) => { const s = e.latencyUpdates().subscribe((u) => { s.cancel(); res(u); }); });
 await e.testLatency([MockCatalog.idOf(0, 0)]);
 eq((await lat)[0].latencyMs, MockCatalog.testedLatency(0, 0), 'engine-latency');
-const ch = await e.previewSceneChange('ai', 9000000005);
+const ch = await e.previewSceneChange('ai', 9000000005n);
 eq([ch.toRegion, ch.toIp, ch.affectedApps, ch.unchangedApps], ['JP', '203.0.113.61', ['GPT', 'Gemini'], ['Claude']], 'engine-scene');
 const u = await e.usageToday();
 eq([u.hourly.length, u.hourly.reduce((a, b) => a + b, 0)], [24, 1_800_000_000], 'engine-usage');

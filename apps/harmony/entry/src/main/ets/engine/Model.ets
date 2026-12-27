@@ -2,10 +2,11 @@
  * ArkTS 版 contract/zephyr-engine.md（v0 → v0.4）数据类型，对照 Android core-engine Model.kt / iOS ZephyrKit。
  * 单位：时间 = 毫秒 Unix 时间戳，速率 = 字节/秒，流量 = 字节，延迟 = 毫秒（undefined = 未测，-1 = 超时）。
  * 枚举值 = 契约序列化名（snake_case），JSON 与 core-ohos 直接互通。
- * NodeId 用 number：Mock 的 id = region * 1e8 + index、真实核心的指纹 id 都在 2^53 以内（core-ohos 以 f64 传）。
+ * NodeId 用 bigint：真实核心的指纹是完整 64 位 xxh3（超过 2^53），core-ohos 以 BigInt 传（docs/M2-core-ohos.md）；
+ * Mock 的 id = region * 1e8 + index 仍在 2^53 以内，只是同样包成 bigint。
  */
 
-export type NodeId = number;
+export type NodeId = bigint;
 
 export const LATENCY_TIMEOUT: number = -1;
 
