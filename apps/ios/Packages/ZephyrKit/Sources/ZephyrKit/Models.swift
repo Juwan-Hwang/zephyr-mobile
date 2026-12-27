@@ -566,9 +566,10 @@ public struct DnsSettings: Sendable, Hashable, Codable {
     public var nameservers: [String]
     public var fallback: [String]
     public var ipv6: Bool
-    /// 契约 §13 默认值：主 alidns → doh.pub，fallback 仅 1.1.1.1（与 Android `Model.kt` 一致）。
+    /// 契约 §13 默认值：主 alidns → doh.pub；契约 v0.11 §23.a 起 fallback 默认为空（与 Android `Model.kt` 一致）。
+    /// 已存设置恰好等于旧默认 `["https://1.1.1.1/dns-query"]` 时由核心按空处理，平台侧不迁移。
     public static let defaultNameservers = ["https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"]
-    public static let defaultFallback = ["https://1.1.1.1/dns-query"]
+    public static let defaultFallback: [String] = []
     /// #207 E09 之前 iOS 的出厂值（顺序反了、fallback 多了 dns.google）。设置页不能改 DNS，落盘值与之完全相同即视为“未改过”。
     static let legacyNameservers = ["https://doh.pub/dns-query", "https://dns.alidns.com/dns-query"]
     static let legacyFallback = ["https://1.1.1.1/dns-query", "https://dns.google/dns-query"]
