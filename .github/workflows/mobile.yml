@@ -103,6 +103,9 @@ jobs:
       - name: clippy 零警告（--no-default-features，即不带 uniffi；鸿蒙 core-ohos 的依赖方式）
         working-directory: core-mobile
         run: cargo clippy --lib --tests --no-default-features -- -D warnings
+      - name: clippy 零警告（--no-default-features --features unlock：不带 uniffi 时解锁检测模块也能编，鸿蒙 core-ohos 打开 unlock 的方式，契约 §24.e）
+        working-directory: core-mobile
+        run: cargo clippy --lib --tests --no-default-features --features unlock -- -D warnings
       - name: rustdoc 零警告
         working-directory: core-mobile
         env: { RUSTDOCFLAGS: '-D warnings' }

@@ -85,6 +85,9 @@ pub struct MobileCore {
     pub(crate) failover: Mutex<crate::failover::FailoverState>,
     /// 场景候选/自动选点/热备/"n 个可用"视为新鲜的测速年龄（毫秒），跟随用户设置 latencyTtlHours（§15.e）
     pub(crate) latency_ttl_ms: std::sync::atomic::AtomicI64,
+    /// 解锁检测结果缓存（§24），首次访问时从磁盘读
+    #[cfg(feature = "unlock")]
+    pub(crate) unlock: Mutex<Option<crate::unlock::UnlockCache>>,
 }
 
 impl MobileCore {
@@ -249,6 +252,8 @@ impl MobileCore {
             scenes: Mutex::new(crate::scenes::SceneStore::open(&dir_for_subs)?),
             failover: Mutex::new(crate::failover::FailoverState::open(&dir_for_subs)),
             latency_ttl_ms: std::sync::atomic::AtomicI64::new(crate::scene_api::DEFAULT_LATENCY_TTL_MS),
+            #[cfg(feature = "unlock")]
+            unlock: Mutex::new(None),
         });
         // 进程重启（App 冷启动、VPN 进程被拉起）后从磁盘恢复已编译的规则层，否则 ruleStats / testRule 一直是空的，
         // 直到下一次导入/更新订阅。层文件坏了跳过那一层，不让构造失败。
