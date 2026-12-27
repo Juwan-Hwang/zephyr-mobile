@@ -457,6 +457,14 @@
       "value": "Download"
     },
     {
+      "name": "hm_home_global_change_note",
+      "value": "All apps will exit through %1$s."
+    },
+    {
+      "name": "hm_home_global_change_to",
+      "value": "Change to %1$s"
+    },
+    {
       "name": "hm_home_simulated",
       "value": "UI only: simulated connection, no tunnel"
     },

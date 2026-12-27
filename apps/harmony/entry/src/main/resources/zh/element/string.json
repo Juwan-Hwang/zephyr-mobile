@@ -453,6 +453,14 @@
       "value": "下载"
     },
     {
+      "name": "hm_home_global_change_note",
+      "value": "所有 App 的出口都将变为%1$s。"
+    },
+    {
+      "name": "hm_home_global_change_to",
+      "value": "更改为%1$s"
+    },
+    {
       "name": "hm_home_simulated",
       "value": "仅界面：模拟连接，未建立隧道"
     },

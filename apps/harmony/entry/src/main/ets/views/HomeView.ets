@@ -1000,11 +1000,11 @@ export struct HomeView {
       .borderRadius(12)
       .backgroundColor($r('app.color.screen_s3'))
       .alignItems(HorizontalAlign.Start)
-      Text($r('app.string.home_global_change_note', p.name))
+      Text($r('app.string.hm_home_global_change_note', p.name))
         .fontSize(13)
         .fontColor($r('app.color.screen_t3'))
       Row({ space: 8 }) {
-        Button($r('app.string.home_global_change_to', p.name))
+        Button($r('app.string.hm_home_global_change_to', p.name))
           .attributeModifier(ZBtn.primary())
           .layoutWeight(1)
           .enabled(!this.applying)
