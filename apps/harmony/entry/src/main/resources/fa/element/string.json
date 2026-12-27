@@ -266,7 +266,7 @@
     },
     {
       "name": "common_latency_a11y_timeout",
-      "value": "تأخیر: مهلت تمام شد"
+      "value": "تأخیر: اتمام مهلت"
     },
     {
       "name": "common_latency_a11y_untested",
@@ -377,6 +377,38 @@
       "value": "هنوز اشتراکی ندارید"
     },
     {
+      "name": "groups_none",
+      "value": "گروه سیاستی وجود ندارد"
+    },
+    {
+      "name": "groups_offline",
+      "value": "برای دیدن گروه‌های سیاست وصل شوید"
+    },
+    {
+      "name": "groups_read_only",
+      "value": "این گروه نود خود را خودکار انتخاب می‌کند."
+    },
+    {
+      "name": "groups_type_fallback",
+      "value": "جایگزین"
+    },
+    {
+      "name": "groups_type_load_balance",
+      "value": "توزیع بار"
+    },
+    {
+      "name": "groups_type_relay",
+      "value": "زنجیره‌ای"
+    },
+    {
+      "name": "groups_type_select",
+      "value": "دستی"
+    },
+    {
+      "name": "groups_type_url_test",
+      "value": "سریع‌ترین"
+    },
+    {
       "name": "home_action_load_nodes",
       "value": "بارگذاری نودها"
     },
@@ -449,6 +481,14 @@
       "value": "هسته اجرا نشد"
     },
     {
+      "name": "home_failure_details_a11y",
+      "value": "جزئیات خطا"
+    },
+    {
+      "name": "home_failure_geodata",
+      "value": "داده‌های جغرافیایی موجود نیست"
+    },
+    {
       "name": "home_failure_network",
       "value": "شبکه در دسترس نیست"
     },
@@ -471,14 +511,6 @@
     {
       "name": "home_global_change_node",
       "value": "تغییر نود"
-    },
-    {
-      "name": "home_global_change_note",
-      "value": "همهٔ برنامه‌ها از \\u2068%1$s\\u2069 خارج می‌شوند."
-    },
-    {
-      "name": "home_global_change_to",
-      "value": "تغییر به \\u2068%1$s\\u2069"
     },
     {
       "name": "home_global_use_rule",
@@ -559,6 +591,10 @@
     {
       "name": "home_today_usage",
       "value": "امروز \\u2068%1$s\\u2069"
+    },
+    {
+      "name": "library_groups",
+      "value": "گروه‌های سیاست"
     },
     {
       "name": "library_widgets",
@@ -701,6 +737,10 @@
       "value": "آزمایش تأخیر"
     },
     {
+      "name": "nodes_detail_use_global",
+      "value": "استفاده در حالت سراسری"
+    },
+    {
       "name": "nodes_empty_action",
       "value": "وارد کردن اشتراک"
     },
@@ -735,6 +775,22 @@
     {
       "name": "nodes_search_stats",
       "value": "%1$s · %2$s"
+    },
+    {
+      "name": "nodes_sort",
+      "value": "مرتب‌سازی"
+    },
+    {
+      "name": "nodes_sort_default",
+      "value": "پیش‌فرض"
+    },
+    {
+      "name": "nodes_sort_name",
+      "value": "نام"
+    },
+    {
+      "name": "nodes_sort_too_many",
+      "value": "نودها برای مرتب‌سازی بیش از حد زیادند. ابتدا فهرست را محدود کنید."
     },
     {
       "name": "nodes_untested_hint",
@@ -774,7 +830,7 @@
     },
     {
       "name": "notif_paused_trusted",
-      "value": "در Wi‑Fi مورد اعتماد «%1$s» قطع شد. پس از خروج، خودکار دوباره وصل می‌شود."
+      "value": "در «%1$s» قطع شد. پس از خروج دوباره وصل می‌شود."
     },
     {
       "name": "notif_route_global",
@@ -930,11 +986,11 @@
     },
     {
       "name": "scene_tickbar_a11y",
-      "value": "%1$s نامزد، %2$s زیر ۲۰۰ میلی‌ثانیه، %3$s مهلت تمام شد"
+      "value": "%1$s نامزد، %2$s زیر ۲۰۰ میلی‌ثانیه، %3$s اتمام مهلت"
     },
     {
       "name": "scene_tickbar_timeouts",
-      "value": "مهلت تمام شد: %1$s"
+      "value": "اتمام مهلت: %1$s"
     },
     {
       "name": "scene_uhd_only",
@@ -977,6 +1033,10 @@
       "value": "اتصال در صورت نیاز"
     },
     {
+      "name": "settings_on_demand_hint",
+      "value": "پس از قطع شدن، خودکار دوباره وصل می‌شود"
+    },
+    {
       "name": "settings_save_failed",
       "value": "ذخیرهٔ تنظیم ممکن نشد"
     },
@@ -1005,6 +1065,10 @@
       "value": "اشتراک‌گذاری داده‌های عیب‌یابی"
     },
     {
+      "name": "settings_share_diagnostics_hint",
+      "value": "فقط هنگام هم‌رسانی گزارش‌ها اضافه می‌شود. هرگز بارگذاری نمی‌شود."
+    },
+    {
       "name": "settings_source_code",
       "value": "کد منبع"
     },
@@ -1022,7 +1086,7 @@
     },
     {
       "name": "settings_trusted_wifi",
-      "value": "Wi‑Fi مورد اعتماد"
+      "value": "Wi‑Fi بدون پراکسی"
     },
     {
       "name": "settings_trusted_wifi_always_on",
@@ -1059,6 +1123,10 @@
     {
       "name": "subs_diff_updating",
       "value": "در حال به‌روزرسانی \\u2068%1$s\\u2069…"
+    },
+    {
+      "name": "subs_error_activate",
+      "value": "تغییر به \\u2068%1$s\\u2069 انجام نشد"
     },
     {
       "name": "subs_error_clipboard_empty",
@@ -1546,7 +1614,7 @@
     },
     {
       "name": "trusted_wifi_footer",
-      "value": "در شبکه‌های مورد اعتماد مثل خانه یا محل کار، Zephyr خودکار قطع می‌شود و پس از ترک آن‌ها در صورت نیاز دوباره وصل می‌شود."
+      "value": "در این شبکه‌های Wi‑Fi قطع می‌شود و پس از خروج دوباره وصل می‌شود."
     },
     {
       "name": "trusted_wifi_networks",

@@ -377,6 +377,38 @@
       "value": "لا يوجد اشتراك بعد"
     },
     {
+      "name": "groups_none",
+      "value": "لا توجد مجموعات سياسات"
+    },
+    {
+      "name": "groups_offline",
+      "value": "اتصل لعرض مجموعات السياسات"
+    },
+    {
+      "name": "groups_read_only",
+      "value": "تختار هذه المجموعة عقدتها تلقائيًا."
+    },
+    {
+      "name": "groups_type_fallback",
+      "value": "احتياطي"
+    },
+    {
+      "name": "groups_type_load_balance",
+      "value": "موازنة الحمل"
+    },
+    {
+      "name": "groups_type_relay",
+      "value": "ترحيل"
+    },
+    {
+      "name": "groups_type_select",
+      "value": "يدوي"
+    },
+    {
+      "name": "groups_type_url_test",
+      "value": "الأسرع"
+    },
+    {
       "name": "home_action_load_nodes",
       "value": "تحميل العقد"
     },
@@ -449,6 +481,14 @@
       "value": "تعذّر تشغيل النواة"
     },
     {
+      "name": "home_failure_details_a11y",
+      "value": "تفاصيل الخطأ"
+    },
+    {
+      "name": "home_failure_geodata",
+      "value": "بيانات الموقع الجغرافي مفقودة"
+    },
+    {
       "name": "home_failure_network",
       "value": "الشبكة غير متاحة"
     },
@@ -471,14 +511,6 @@
     {
       "name": "home_global_change_node",
       "value": "تغيير العقدة"
-    },
-    {
-      "name": "home_global_change_note",
-      "value": "ستخرج كل التطبيقات عبر \\u2068%1$s\\u2069."
-    },
-    {
-      "name": "home_global_change_to",
-      "value": "التغيير إلى \\u2068%1$s\\u2069"
     },
     {
       "name": "home_global_use_rule",
@@ -559,6 +591,10 @@
     {
       "name": "home_today_usage",
       "value": "اليوم \\u2068%1$s\\u2069"
+    },
+    {
+      "name": "library_groups",
+      "value": "مجموعات السياسات"
     },
     {
       "name": "library_widgets",
@@ -701,6 +737,10 @@
       "value": "اختبار التأخير"
     },
     {
+      "name": "nodes_detail_use_global",
+      "value": "استخدام في الوضع الشامل"
+    },
+    {
       "name": "nodes_empty_action",
       "value": "استيراد اشتراك"
     },
@@ -735,6 +775,22 @@
     {
       "name": "nodes_search_stats",
       "value": "%1$s · %2$s"
+    },
+    {
+      "name": "nodes_sort",
+      "value": "ترتيب"
+    },
+    {
+      "name": "nodes_sort_default",
+      "value": "الافتراضي"
+    },
+    {
+      "name": "nodes_sort_name",
+      "value": "الاسم"
+    },
+    {
+      "name": "nodes_sort_too_many",
+      "value": "عدد العقد كبير جدًا للترتيب. ضيّق القائمة أولًا."
     },
     {
       "name": "nodes_untested_hint",
@@ -774,7 +830,7 @@
     },
     {
       "name": "notif_paused_trusted",
-      "value": "تم قطع الاتصال على شبكة Wi‑Fi الموثوقة «%1$s». ستتم إعادة الاتصال تلقائيًا عند مغادرتها."
+      "value": "تم قطع الاتصال على «%1$s». يعيد الاتصال عند المغادرة."
     },
     {
       "name": "notif_route_global",
@@ -977,6 +1033,10 @@
       "value": "الاتصال عند الطلب"
     },
     {
+      "name": "settings_on_demand_hint",
+      "value": "يعيد الاتصال تلقائيًا بعد انقطاعه"
+    },
+    {
       "name": "settings_save_failed",
       "value": "تعذّر حفظ الإعداد"
     },
@@ -1005,6 +1065,10 @@
       "value": "مشاركة بيانات التشخيص"
     },
     {
+      "name": "settings_share_diagnostics_hint",
+      "value": "يُضاف فقط عند مشاركة السجلات. لا يُرفع أبدًا."
+    },
+    {
       "name": "settings_source_code",
       "value": "الشيفرة المصدرية"
     },
@@ -1022,7 +1086,7 @@
     },
     {
       "name": "settings_trusted_wifi",
-      "value": "شبكات Wi‑Fi الموثوقة"
+      "value": "شبكات Wi‑Fi بدون وكيل"
     },
     {
       "name": "settings_trusted_wifi_always_on",
@@ -1059,6 +1123,10 @@
     {
       "name": "subs_diff_updating",
       "value": "جارٍ تحديث \\u2068%1$s\\u2069…"
+    },
+    {
+      "name": "subs_error_activate",
+      "value": "تعذّر التبديل إلى \\u2068%1$s\\u2069"
     },
     {
       "name": "subs_error_clipboard_empty",
@@ -1546,7 +1614,7 @@
     },
     {
       "name": "trusted_wifi_footer",
-      "value": "على الشبكات الموثوقة مثل المنزل أو العمل، يقطع Zephyr الاتصال تلقائيًا، ثم يعيد الاتصال عند الحاجة بعد مغادرتها."
+      "value": "يقطع الاتصال على شبكات Wi‑Fi هذه ويعيده عند مغادرتها."
     },
     {
       "name": "trusted_wifi_networks",

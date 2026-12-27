@@ -274,7 +274,7 @@
     },
     {
       "name": "common_latency_timeout",
-      "value": "Hết thời gian"
+      "value": "Hết thời gian chờ"
     },
     {
       "name": "common_library",
@@ -377,6 +377,38 @@
       "value": "Chưa có gói đăng ký nào"
     },
     {
+      "name": "groups_none",
+      "value": "Không có nhóm chính sách"
+    },
+    {
+      "name": "groups_offline",
+      "value": "Kết nối để xem nhóm chính sách"
+    },
+    {
+      "name": "groups_read_only",
+      "value": "Nhóm này tự chọn nút."
+    },
+    {
+      "name": "groups_type_fallback",
+      "value": "Dự phòng"
+    },
+    {
+      "name": "groups_type_load_balance",
+      "value": "Cân bằng tải"
+    },
+    {
+      "name": "groups_type_relay",
+      "value": "Chuyển tiếp"
+    },
+    {
+      "name": "groups_type_select",
+      "value": "Thủ công"
+    },
+    {
+      "name": "groups_type_url_test",
+      "value": "Nhanh nhất"
+    },
+    {
       "name": "home_action_load_nodes",
       "value": "tải nút"
     },
@@ -449,6 +481,14 @@
       "value": "Không khởi động được lõi"
     },
     {
+      "name": "home_failure_details_a11y",
+      "value": "Chi tiết lỗi"
+    },
+    {
+      "name": "home_failure_geodata",
+      "value": "Thiếu dữ liệu địa lý"
+    },
+    {
       "name": "home_failure_network",
       "value": "Mạng không khả dụng"
     },
@@ -471,14 +511,6 @@
     {
       "name": "home_global_change_node",
       "value": "Đổi nút"
-    },
-    {
-      "name": "home_global_change_note",
-      "value": "Mọi ứng dụng sẽ ra mạng qua %1$s."
-    },
-    {
-      "name": "home_global_change_to",
-      "value": "Đổi sang %1$s"
     },
     {
       "name": "home_global_use_rule",
@@ -559,6 +591,10 @@
     {
       "name": "home_today_usage",
       "value": "Hôm nay %1$s"
+    },
+    {
+      "name": "library_groups",
+      "value": "Nhóm chính sách"
     },
     {
       "name": "library_widgets",
@@ -701,6 +737,10 @@
       "value": "Kiểm tra độ trễ"
     },
     {
+      "name": "nodes_detail_use_global",
+      "value": "Dùng cho chế độ toàn cục"
+    },
+    {
       "name": "nodes_empty_action",
       "value": "Nhập gói đăng ký"
     },
@@ -735,6 +775,22 @@
     {
       "name": "nodes_search_stats",
       "value": "%1$s · %2$s"
+    },
+    {
+      "name": "nodes_sort",
+      "value": "Sắp xếp"
+    },
+    {
+      "name": "nodes_sort_default",
+      "value": "Mặc định"
+    },
+    {
+      "name": "nodes_sort_name",
+      "value": "Tên"
+    },
+    {
+      "name": "nodes_sort_too_many",
+      "value": "Quá nhiều nút để sắp xếp. Hãy thu hẹp danh sách trước."
     },
     {
       "name": "nodes_untested_hint",
@@ -774,7 +830,7 @@
     },
     {
       "name": "notif_paused_trusted",
-      "value": "Đã ngắt kết nối trên Wi‑Fi tin cậy “%1$s”. Sẽ tự kết nối lại khi bạn rời đi."
+      "value": "Đã ngắt kết nối trên “%1$s”. Sẽ kết nối lại khi bạn rời đi."
     },
     {
       "name": "notif_route_global",
@@ -930,11 +986,11 @@
     },
     {
       "name": "scene_tickbar_a11y",
-      "value": "%1$s ứng viên, %2$s dưới 200 mili giây, %3$s hết thời gian"
+      "value": "%1$s ứng viên, %2$s dưới 200 mili giây, %3$s hết thời gian chờ"
     },
     {
       "name": "scene_tickbar_timeouts",
-      "value": "Hết thời gian: %1$s"
+      "value": "Hết thời gian chờ: %1$s"
     },
     {
       "name": "scene_uhd_only",
@@ -977,6 +1033,10 @@
       "value": "Kết nối theo yêu cầu"
     },
     {
+      "name": "settings_on_demand_hint",
+      "value": "Tự động kết nối lại khi bị rớt"
+    },
+    {
       "name": "settings_save_failed",
       "value": "Không thể lưu cài đặt"
     },
@@ -1005,6 +1065,10 @@
       "value": "Chia sẻ dữ liệu chẩn đoán"
     },
     {
+      "name": "settings_share_diagnostics_hint",
+      "value": "Chỉ thêm khi bạn chia sẻ nhật ký. Không bao giờ tải lên."
+    },
+    {
       "name": "settings_source_code",
       "value": "Mã nguồn"
     },
@@ -1022,7 +1086,7 @@
     },
     {
       "name": "settings_trusted_wifi",
-      "value": "Wi‑Fi tin cậy"
+      "value": "Wi‑Fi không dùng proxy"
     },
     {
       "name": "settings_trusted_wifi_always_on",
@@ -1059,6 +1123,10 @@
     {
       "name": "subs_diff_updating",
       "value": "Đang cập nhật %1$s…"
+    },
+    {
+      "name": "subs_error_activate",
+      "value": "Không thể chuyển sang %1$s"
     },
     {
       "name": "subs_error_clipboard_empty",
@@ -1546,7 +1614,7 @@
     },
     {
       "name": "trusted_wifi_footer",
-      "value": "Trên mạng tin cậy như ở nhà hoặc nơi làm việc, Zephyr tự động ngắt kết nối và kết nối lại khi cần sau khi bạn rời đi."
+      "value": "Tự ngắt kết nối trên các Wi‑Fi này và kết nối lại khi bạn rời đi."
     },
     {
       "name": "trusted_wifi_networks",

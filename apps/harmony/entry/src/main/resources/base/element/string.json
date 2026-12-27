@@ -389,6 +389,38 @@
       "value": "Zephyr"
     },
     {
+      "name": "groups_none",
+      "value": "No policy groups"
+    },
+    {
+      "name": "groups_offline",
+      "value": "Connect to see policy groups"
+    },
+    {
+      "name": "groups_read_only",
+      "value": "This group picks its node automatically."
+    },
+    {
+      "name": "groups_type_fallback",
+      "value": "Fallback"
+    },
+    {
+      "name": "groups_type_load_balance",
+      "value": "Load balance"
+    },
+    {
+      "name": "groups_type_relay",
+      "value": "Relay"
+    },
+    {
+      "name": "groups_type_select",
+      "value": "Manual"
+    },
+    {
+      "name": "groups_type_url_test",
+      "value": "Fastest"
+    },
+    {
       "name": "hm_card_ok",
       "value": "OK"
     },
@@ -585,6 +617,14 @@
       "value": "The core couldn’t start"
     },
     {
+      "name": "home_failure_details_a11y",
+      "value": "Error details"
+    },
+    {
+      "name": "home_failure_geodata",
+      "value": "Geodata missing"
+    },
+    {
       "name": "home_failure_network",
       "value": "Network unavailable"
     },
@@ -607,14 +647,6 @@
     {
       "name": "home_global_change_node",
       "value": "Change node"
-    },
-    {
-      "name": "home_global_change_note",
-      "value": "All apps will exit through %1$s."
-    },
-    {
-      "name": "home_global_change_to",
-      "value": "Change to %1$s"
     },
     {
       "name": "home_global_use_rule",
@@ -695,6 +727,10 @@
     {
       "name": "home_today_usage",
       "value": "Today %1$s"
+    },
+    {
+      "name": "library_groups",
+      "value": "Policy groups"
     },
     {
       "name": "library_widgets",
@@ -841,6 +877,10 @@
       "value": "Test latency"
     },
     {
+      "name": "nodes_detail_use_global",
+      "value": "Use for global mode"
+    },
+    {
       "name": "nodes_empty_action",
       "value": "Import subscription"
     },
@@ -875,6 +915,22 @@
     {
       "name": "nodes_search_stats",
       "value": "%1$s · %2$s"
+    },
+    {
+      "name": "nodes_sort",
+      "value": "Sort"
+    },
+    {
+      "name": "nodes_sort_default",
+      "value": "Default"
+    },
+    {
+      "name": "nodes_sort_name",
+      "value": "Name"
+    },
+    {
+      "name": "nodes_sort_too_many",
+      "value": "Too many nodes to sort. Narrow the list first."
     },
     {
       "name": "nodes_untested_hint",
@@ -914,7 +970,7 @@
     },
     {
       "name": "notif_paused_trusted",
-      "value": "Disconnected on trusted Wi‑Fi “%1$s”. Reconnects automatically when you leave."
+      "value": "Disconnected on “%1$s”. Reconnects when you leave."
     },
     {
       "name": "notif_route_global",
@@ -1117,6 +1173,10 @@
       "value": "Connect on demand"
     },
     {
+      "name": "settings_on_demand_hint",
+      "value": "Reconnects automatically after a drop"
+    },
+    {
       "name": "settings_save_failed",
       "value": "Couldn’t save the setting"
     },
@@ -1145,6 +1205,10 @@
       "value": "Share diagnostic data"
     },
     {
+      "name": "settings_share_diagnostics_hint",
+      "value": "Added only when you share logs. Never uploaded."
+    },
+    {
       "name": "settings_source_code",
       "value": "Source code"
     },
@@ -1162,7 +1226,7 @@
     },
     {
       "name": "settings_trusted_wifi",
-      "value": "Trusted Wi‑Fi"
+      "value": "Wi‑Fi without proxy"
     },
     {
       "name": "settings_trusted_wifi_always_on",
@@ -1199,6 +1263,10 @@
     {
       "name": "subs_diff_updating",
       "value": "Updating %1$s…"
+    },
+    {
+      "name": "subs_error_activate",
+      "value": "Couldn’t switch to %1$s"
     },
     {
       "name": "subs_error_clipboard_empty",
@@ -1686,7 +1754,7 @@
     },
     {
       "name": "trusted_wifi_footer",
-      "value": "On trusted networks like home or work, Zephyr disconnects automatically and reconnects on demand when you leave."
+      "value": "Disconnects on these Wi‑Fi networks and reconnects when you leave."
     },
     {
       "name": "trusted_wifi_networks",

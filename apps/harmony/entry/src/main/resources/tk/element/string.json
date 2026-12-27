@@ -377,6 +377,38 @@
       "value": "Entek abunalyk ýok"
     },
     {
+      "name": "groups_none",
+      "value": "Syýasat topary ýok"
+    },
+    {
+      "name": "groups_offline",
+      "value": "Syýasat toparlaryny görmek üçin birikiň"
+    },
+    {
+      "name": "groups_read_only",
+      "value": "Bu topar düwüni awtomatik saýlaýar."
+    },
+    {
+      "name": "groups_type_fallback",
+      "value": "Ätiýaçlyk"
+    },
+    {
+      "name": "groups_type_load_balance",
+      "value": "Ýüki deňlemek"
+    },
+    {
+      "name": "groups_type_relay",
+      "value": "Geçiriji"
+    },
+    {
+      "name": "groups_type_select",
+      "value": "El bilen"
+    },
+    {
+      "name": "groups_type_url_test",
+      "value": "Iň çalt"
+    },
+    {
       "name": "home_action_load_nodes",
       "value": "Düwünleri ýüklemek"
     },
@@ -449,6 +481,14 @@
       "value": "Ýadro işe girizilmedi"
     },
     {
+      "name": "home_failure_details_a11y",
+      "value": "Ýalňyşlyk barada jikme-jiklikler"
+    },
+    {
+      "name": "home_failure_geodata",
+      "value": "Geografiki maglumatlar ýok"
+    },
+    {
       "name": "home_failure_network",
       "value": "Tor elýeterli däl"
     },
@@ -471,14 +511,6 @@
     {
       "name": "home_global_change_node",
       "value": "Düwüni çalyş"
-    },
-    {
-      "name": "home_global_change_note",
-      "value": "Ähli programmalar %1$s arkaly çykar."
-    },
-    {
-      "name": "home_global_change_to",
-      "value": "%1$s bilen çalyş"
     },
     {
       "name": "home_global_use_rule",
@@ -559,6 +591,10 @@
     {
       "name": "home_today_usage",
       "value": "Şu gün %1$s"
+    },
+    {
+      "name": "library_groups",
+      "value": "Syýasat toparlary"
     },
     {
       "name": "library_widgets",
@@ -701,6 +737,10 @@
       "value": "Gijikmäni barla"
     },
     {
+      "name": "nodes_detail_use_global",
+      "value": "Global režimde ulan"
+    },
+    {
       "name": "nodes_empty_action",
       "value": "Abuna import et"
     },
@@ -735,6 +775,22 @@
     {
       "name": "nodes_search_stats",
       "value": "%1$s · %2$s"
+    },
+    {
+      "name": "nodes_sort",
+      "value": "Tertiple"
+    },
+    {
+      "name": "nodes_sort_default",
+      "value": "Adaty"
+    },
+    {
+      "name": "nodes_sort_name",
+      "value": "Ady"
+    },
+    {
+      "name": "nodes_sort_too_many",
+      "value": "Tertiplemek üçin düwünler gaty köp. Ilki sanawy daraldyň."
     },
     {
       "name": "nodes_untested_hint",
@@ -774,7 +830,7 @@
     },
     {
       "name": "notif_paused_trusted",
-      "value": "Ynamly Wi‑Fi «%1$s» ulgamynda baglanyşyk kesildi. Çykanyňyzda awtomatik täzeden birigýär."
+      "value": "«%1$s» ulgamynda kesildi. Çykanyňyzda täzeden birigýär."
     },
     {
       "name": "notif_route_global",
@@ -977,6 +1033,10 @@
       "value": "Zerur bolanda birikdir"
     },
     {
+      "name": "settings_on_demand_hint",
+      "value": "Baglanyşyk kesilende awtomatik täzeden birigýär"
+    },
+    {
       "name": "settings_save_failed",
       "value": "Sazlamany ýatda saklap bolmady"
     },
@@ -1005,6 +1065,10 @@
       "value": "Diagnostika maglumatlaryny paýlaş"
     },
     {
+      "name": "settings_share_diagnostics_hint",
+      "value": "Diňe ýazgylary paýlaşanyňyzda goşulýar. Hiç haçan ýüklenmeýär."
+    },
+    {
       "name": "settings_source_code",
       "value": "Çeşme kody"
     },
@@ -1022,7 +1086,7 @@
     },
     {
       "name": "settings_trusted_wifi",
-      "value": "Ynamdar Wi‑Fi"
+      "value": "Proksisiz Wi‑Fi"
     },
     {
       "name": "settings_trusted_wifi_always_on",
@@ -1059,6 +1123,10 @@
     {
       "name": "subs_diff_updating",
       "value": "%1$s täzelenýär…"
+    },
+    {
+      "name": "subs_error_activate",
+      "value": "%1$s saýlap bolmady"
     },
     {
       "name": "subs_error_clipboard_empty",
@@ -1546,7 +1614,7 @@
     },
     {
       "name": "trusted_wifi_footer",
-      "value": "Öý ýa-da iş ýaly ynamdar torlarda Zephyr birikmäni awtomatik kesýär we siz gideniňizde zerur bolanda gaýtadan birigýär."
+      "value": "Bu Wi‑Fi torlarynda birikmäni kesýär we çykanyňyzda täzeden birigýär."
     },
     {
       "name": "trusted_wifi_networks",

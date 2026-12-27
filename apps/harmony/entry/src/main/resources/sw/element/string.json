@@ -377,6 +377,38 @@
       "value": "Bado hakuna usajili"
     },
     {
+      "name": "groups_none",
+      "value": "Hakuna vikundi vya sera"
+    },
+    {
+      "name": "groups_offline",
+      "value": "Unganisha ili kuona vikundi vya sera"
+    },
+    {
+      "name": "groups_read_only",
+      "value": "Kikundi hiki huchagua nodi yake chenyewe."
+    },
+    {
+      "name": "groups_type_fallback",
+      "value": "Mbadala"
+    },
+    {
+      "name": "groups_type_load_balance",
+      "value": "Kusawazisha mzigo"
+    },
+    {
+      "name": "groups_type_relay",
+      "value": "Upitishaji"
+    },
+    {
+      "name": "groups_type_select",
+      "value": "Mwenyewe"
+    },
+    {
+      "name": "groups_type_url_test",
+      "value": "Kasi zaidi"
+    },
+    {
       "name": "home_action_load_nodes",
       "value": "kupakia nodi"
     },
@@ -449,6 +481,14 @@
       "value": "Kiini kimeshindwa kuanza"
     },
     {
+      "name": "home_failure_details_a11y",
+      "value": "Maelezo ya hitilafu"
+    },
+    {
+      "name": "home_failure_geodata",
+      "value": "Data ya kijiografia haipo"
+    },
+    {
       "name": "home_failure_network",
       "value": "Mtandao haupatikani"
     },
@@ -471,14 +511,6 @@
     {
       "name": "home_global_change_node",
       "value": "Badilisha nodi"
-    },
-    {
-      "name": "home_global_change_note",
-      "value": "Programu zote zitatoka kupitia %1$s."
-    },
-    {
-      "name": "home_global_change_to",
-      "value": "Badilisha hadi %1$s"
     },
     {
       "name": "home_global_use_rule",
@@ -559,6 +591,10 @@
     {
       "name": "home_today_usage",
       "value": "Leo %1$s"
+    },
+    {
+      "name": "library_groups",
+      "value": "Vikundi vya sera"
     },
     {
       "name": "library_widgets",
@@ -701,6 +737,10 @@
       "value": "Pima kuchelewa"
     },
     {
+      "name": "nodes_detail_use_global",
+      "value": "Tumia kwa hali ya jumla"
+    },
+    {
       "name": "nodes_empty_action",
       "value": "Leta usajili"
     },
@@ -735,6 +775,22 @@
     {
       "name": "nodes_search_stats",
       "value": "%1$s · %2$s"
+    },
+    {
+      "name": "nodes_sort",
+      "value": "Panga"
+    },
+    {
+      "name": "nodes_sort_default",
+      "value": "Chaguo-msingi"
+    },
+    {
+      "name": "nodes_sort_name",
+      "value": "Jina"
+    },
+    {
+      "name": "nodes_sort_too_many",
+      "value": "Nodi ni nyingi mno kupanga. Punguza orodha kwanza."
     },
     {
       "name": "nodes_untested_hint",
@@ -774,7 +830,7 @@
     },
     {
       "name": "notif_paused_trusted",
-      "value": "Imekatwa kwenye Wi‑Fi inayoaminika «%1$s». Itaunganisha tena kiotomatiki ukiondoka."
+      "value": "Imetenganishwa kwenye «%1$s». Itaunganisha tena ukiondoka."
     },
     {
       "name": "notif_route_global",
@@ -977,6 +1033,10 @@
       "value": "Unganisha inapohitajika"
     },
     {
+      "name": "settings_on_demand_hint",
+      "value": "Huunganisha tena kiotomatiki muunganisho ukikatika"
+    },
+    {
       "name": "settings_save_failed",
       "value": "Imeshindwa kuhifadhi mpangilio"
     },
@@ -1005,6 +1065,10 @@
       "value": "Shiriki data ya uchunguzi"
     },
     {
+      "name": "settings_share_diagnostics_hint",
+      "value": "Huongezwa tu unaposhiriki kumbukumbu. Haipakiwi kamwe."
+    },
+    {
       "name": "settings_source_code",
       "value": "Msimbo chanzo"
     },
@@ -1022,7 +1086,7 @@
     },
     {
       "name": "settings_trusted_wifi",
-      "value": "Wi‑Fi unazoziamini"
+      "value": "Wi‑Fi bila proksi"
     },
     {
       "name": "settings_trusted_wifi_always_on",
@@ -1059,6 +1123,10 @@
     {
       "name": "subs_diff_updating",
       "value": "Inasasisha %1$s…"
+    },
+    {
+      "name": "subs_error_activate",
+      "value": "Imeshindwa kubadilisha hadi %1$s"
     },
     {
       "name": "subs_error_clipboard_empty",
@@ -1546,7 +1614,7 @@
     },
     {
       "name": "trusted_wifi_footer",
-      "value": "Kwenye mitandao inayoaminika kama nyumbani au kazini, Zephyr hujitenganisha kiotomatiki na kuunganisha tena inapohitajika ukiondoka."
+      "value": "Hutenganisha kwenye Wi‑Fi hizi na kuunganisha tena ukiondoka."
     },
     {
       "name": "trusted_wifi_networks",

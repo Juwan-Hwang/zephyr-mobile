@@ -377,6 +377,38 @@
       "value": "Henüz abonelik yok"
     },
     {
+      "name": "groups_none",
+      "value": "Politika grubu yok"
+    },
+    {
+      "name": "groups_offline",
+      "value": "Politika gruplarını görmek için bağlanın"
+    },
+    {
+      "name": "groups_read_only",
+      "value": "Bu grup düğümünü otomatik seçer."
+    },
+    {
+      "name": "groups_type_fallback",
+      "value": "Yedek"
+    },
+    {
+      "name": "groups_type_load_balance",
+      "value": "Yük dengeleme"
+    },
+    {
+      "name": "groups_type_relay",
+      "value": "Aktarma"
+    },
+    {
+      "name": "groups_type_select",
+      "value": "Elle"
+    },
+    {
+      "name": "groups_type_url_test",
+      "value": "En hızlı"
+    },
+    {
       "name": "home_action_load_nodes",
       "value": "Düğüm yükleme"
     },
@@ -449,6 +481,14 @@
       "value": "Çekirdek başlatılamadı"
     },
     {
+      "name": "home_failure_details_a11y",
+      "value": "Hata ayrıntıları"
+    },
+    {
+      "name": "home_failure_geodata",
+      "value": "Coğrafi veriler eksik"
+    },
+    {
       "name": "home_failure_network",
       "value": "Ağ kullanılamıyor"
     },
@@ -471,14 +511,6 @@
     {
       "name": "home_global_change_node",
       "value": "Düğümü değiştir"
-    },
-    {
-      "name": "home_global_change_note",
-      "value": "Tüm uygulamalar %1$s üzerinden çıkacak."
-    },
-    {
-      "name": "home_global_change_to",
-      "value": "%1$s ile değiştir"
     },
     {
       "name": "home_global_use_rule",
@@ -559,6 +591,10 @@
     {
       "name": "home_today_usage",
       "value": "Bugün %1$s"
+    },
+    {
+      "name": "library_groups",
+      "value": "Politika grupları"
     },
     {
       "name": "library_widgets",
@@ -701,6 +737,10 @@
       "value": "Gecikmeyi test et"
     },
     {
+      "name": "nodes_detail_use_global",
+      "value": "Küresel modda kullan"
+    },
+    {
       "name": "nodes_empty_action",
       "value": "Abonelik içe aktar"
     },
@@ -735,6 +775,22 @@
     {
       "name": "nodes_search_stats",
       "value": "%1$s · %2$s"
+    },
+    {
+      "name": "nodes_sort",
+      "value": "Sırala"
+    },
+    {
+      "name": "nodes_sort_default",
+      "value": "Varsayılan"
+    },
+    {
+      "name": "nodes_sort_name",
+      "value": "Ad"
+    },
+    {
+      "name": "nodes_sort_too_many",
+      "value": "Sıralamak için çok fazla düğüm var. Önce listeyi daraltın."
     },
     {
       "name": "nodes_untested_hint",
@@ -774,7 +830,7 @@
     },
     {
       "name": "notif_paused_trusted",
-      "value": "Güvenilen Wi‑Fi «%1$s» ağında bağlantı kesildi. Ayrıldığınızda otomatik olarak yeniden bağlanır."
+      "value": "«%1$s» ağında bağlantı kesildi. Ayrıldığınızda yeniden bağlanır."
     },
     {
       "name": "notif_route_global",
@@ -977,6 +1033,10 @@
       "value": "İsteğe bağlı bağlan"
     },
     {
+      "name": "settings_on_demand_hint",
+      "value": "Bağlantı koparsa otomatik olarak yeniden bağlanır"
+    },
+    {
       "name": "settings_save_failed",
       "value": "Ayar kaydedilemedi"
     },
@@ -1005,6 +1065,10 @@
       "value": "Tanılama verilerini paylaş"
     },
     {
+      "name": "settings_share_diagnostics_hint",
+      "value": "Yalnızca günlükleri paylaştığınızda eklenir. Asla yüklenmez."
+    },
+    {
       "name": "settings_source_code",
       "value": "Kaynak kodu"
     },
@@ -1022,7 +1086,7 @@
     },
     {
       "name": "settings_trusted_wifi",
-      "value": "Güvenilir Wi‑Fi"
+      "value": "Proxy kullanılmayan Wi‑Fi"
     },
     {
       "name": "settings_trusted_wifi_always_on",
@@ -1059,6 +1123,10 @@
     {
       "name": "subs_diff_updating",
       "value": "%1$s güncelleniyor…"
+    },
+    {
+      "name": "subs_error_activate",
+      "value": "%1$s seçilemedi"
     },
     {
       "name": "subs_error_clipboard_empty",
@@ -1546,7 +1614,7 @@
     },
     {
       "name": "trusted_wifi_footer",
-      "value": "Ev veya iş gibi güvenilir ağlarda Zephyr bağlantıyı otomatik olarak keser; ayrıldığınızda gerektiğinde yeniden bağlanır."
+      "value": "Bu Wi‑Fi ağlarında bağlantıyı keser, ayrıldığınızda yeniden bağlanır."
     },
     {
       "name": "trusted_wifi_networks",
