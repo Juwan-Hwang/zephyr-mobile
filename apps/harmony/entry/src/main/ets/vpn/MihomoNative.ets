@@ -1,6 +1,7 @@
 /*
- * mihomo-mobile（libzmihomo.so，cgo c-shared）在 VPN 扩展进程里的类型化包装。**桩**：NAPI 胶水还没写，
- * 目前只有 StubMihomoNative（available = false，所有调用抛 core_crashed）。
+ * mihomo-mobile（libzmihomo.so，cgo c-shared）在 VPN 扩展进程里的类型化包装。
+ * 真实实现：MihomoOhos.ets（libmihomo_ohos.so = native/mihomo-ohos，dlopen libzmihomo.so），由扩展启动时
+ * MihomoLoader.install() 注入；没打包 / 加载失败时保持 StubMihomoNative（available = false，调用抛 core_crashed）。
  *
  * 对应的 C ABI（mihomo-mobile/zmihomo.go 头注释）：
  *   char*   zm_start(home_dir, config_yaml, controller_unix)   // NULL = 成功，否则错误串（zm_free）
@@ -13,6 +14,8 @@
  *   void    zm_free_os_memory(void)
  *   char*   zm_url_test(proxies_json, url, timeout_ms, concurrency)   // JSON
  *   char*   zm_logs(int64_t since, min_level, int limit)               // JSON
+ *   void    zm_set_socket_hook(zm_socket_hook_fn fn, void* ctx)            // 出站 socket 钩子，非 0 拒连
+ *   void    zm_set_geodata_timeout(int64_t ms)
  *   char*   zm_version(void)
  *   void    zm_free(char*)
  * NAPI 侧约定：返回 char* 的函数由胶水层负责 zm_free；会阻塞的 start / reload / url_test 走 napi_async_work，
@@ -27,6 +30,12 @@ export interface MihomoTraffic {
   upTotal: number;
   downTotal: number;
 }
+
+/**
+ * 出站 socket 钩子（zm_set_socket_hook）：mihomo 每建一个出站 socket 调一次，resolve true 放行；false / 拒绝 / 超时拒连。
+ * 扩展里的实现是 VpnConnection.protect(fd)（把 socket 绑到物理网络，免得内核出站又进 tun）。不得 close fd。
+ */
+export type SocketHook = (fd: number, network: string) => Promise<boolean>;
 
 export interface MihomoNative {
   /** libzmihomo.so 及其 NAPI 胶水已加载。false 时 TunBridges.pick 选 SimulatedTunBridge。 */
@@ -49,6 +58,8 @@ export interface MihomoNative {
   /** zm_logs，返回 JSON（见 mihomo-mobile/logs.go）。 */
   logs(since: number, minLevel: string, limit: number): string;
   version(): string;
+  /** zm_set_socket_hook；undefined 卸载。 */
+  setSocketHook(hook: SocketHook | undefined): void;
 }
 
 /** 未打包 / 未实现时的占位：available = false，任何调用都抛 core_crashed（调用方应先看 available）。 */
@@ -103,9 +114,13 @@ export class StubMihomoNative implements MihomoNative {
   version(): string {
     throw StubMihomoNative.err('zm_version');
   }
+
+  setSocketHook(hook: SocketHook | undefined): void {
+    // 没有内核就没有出站 socket。
+  }
 }
 
-/** 进程内单例。TODO（需真机 + NAPI 胶水）：动态 import 'libzmihomo.so'，成功则换成真实实现。 */
+/** 进程内单例。扩展启动时 MihomoLoader.install() 换成真实实现；测试经 set() 注入。 */
 export class Mihomo {
   private static instance: MihomoNative = new StubMihomoNative();
 

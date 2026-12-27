@@ -8,8 +8,11 @@
  *   每个 await 之后核对 generation：UI 又写了新意图（断开 / 重连）就放弃本轮。
  * - onDestroy：停 bridge → destroy 连接（回收 fd；fd 系统所有，本进程从不 close）→ 回报 idle + destroyedAt。
  *
- * 运行时配置：真实引擎（intent.allowSimulated = false）或内核胶水可用时，在本进程打开核心（CoreRuntimeConfig）
- * 并用 runtimeConfig(fd) 生成配置；mihomo 的 NAPI 胶水还没有时走 ConfigProbeTunBridge（建 tun、生成配置后失败关闭）。
+ * 运行时配置：真实引擎（intent.allowSimulated = false）时先 MihomoLoader.install()（libmihomo_ohos.so → dlopen
+ * libzmihomo.so → Mihomo.set），在本进程打开核心（CoreRuntimeConfig）并用 runtimeConfig(fd) 生成配置 → zm_start；
+ * 内核胶水加载失败时走 ConfigProbeTunBridge（建 tun、生成配置后失败关闭）。Mock 引擎不加载内核。
+ * 出站 socket：protectProcessNet 之外，NativeTunBridge 时再装 zm_set_socket_hook → VpnConnection.protect(fd)
+ * （TunBridges.SOCKET_PROTECT；逐 socket 绑物理网络，失败 / 超时拒连）。
  * 待办（需真机 / 内核）：
  * 按需连接、受信任 Wi‑Fi、网络切换 closeAll、通知同步都还没接（Android 在 ZephyrVpnService 里）。
  * 服务卡片：RUNNING 期间每 CARD_LIVE_REFRESH_MS 读快照推一次卡片（§17.c / #297），teardown 时停。
@@ -20,11 +23,12 @@ import { vpnExtension, VpnExtensionAbility } from '@kit.NetworkKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ErrorCode } from '../engine/Model';
 import { ZephyrError } from '../engine/ZephyrEngine';
-import { Mihomo } from './MihomoNative';
+import { Mihomo, MihomoNative } from './MihomoNative';
+import { MihomoLoader } from './MihomoLoader';
 import {
   RECREATE_DELAY_MS, StartIntent, StartIntentStore, VPN_ABILITY_NAME, VpnPhase, VpnStatusStore
 } from './StartIntent';
-import { RuntimeConfigProvider, SimulatedTunBridge, TunBridge, TunBridges } from './TunBridge';
+import { NativeTunBridge, RuntimeConfigProvider, SimulatedTunBridge, TunBridge, TunBridges } from './TunBridge';
 import { buildVpnConfig } from './VpnConfigBuilder';
 import { CoreRuntimeConfig } from './CoreRuntimeConfig';
 import { CARD_LIVE_REFRESH_MS } from '../widget/CardSnapshot';
@@ -108,6 +112,11 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
     this.check(intent.generation);
 
     const filesDir = this.context.filesDir;
+    if (!intent.allowSimulated) {
+      // 真实引擎：装内核胶水（失败只记日志，下面 pick 出 ConfigProbe → 失败关闭）。Mock 引擎不加载 73 MB 的内核。
+      await MihomoLoader.install();
+      this.check(intent.generation);
+    }
     const mihomo = Mihomo.get();
     // Mock 引擎（允许模拟）且没有内核时不必打开核心（千万级节点库的 mmap 不白占扩展进程内存）。
     if (!intent.allowSimulated || mihomo.available) {
@@ -139,6 +148,9 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
     const fd = await this.createTun(conn, buildVpnConfig(intent, this.context.applicationInfo.name));
     this.check(intent.generation);
     hilog.info(DOMAIN, TAG, 'tun created fd=%{public}d', fd);
+    if (this.bridge instanceof NativeTunBridge && TunBridges.SOCKET_PROTECT) {
+      this.installSocketProtect(mihomo, conn);
+    }
 
     const err = await this.bridge.start(fd);
     this.check(intent.generation);
@@ -147,6 +159,21 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
     }
     this.report(intent.generation, VpnPhase.RUNNING);
     this.startCardLoop();
+  }
+
+  /** mihomo 的每个出站 socket 先 protect(fd)（绑物理网络，不回环进 tun）；protect 失败按拒连（fail-closed）。 */
+  private installSocketProtect(mihomo: MihomoNative, conn: vpnExtension.VpnConnection): void {
+    let warned = 0;
+    mihomo.setSocketHook((fd: number, network: string): Promise<boolean> => {
+      return conn.protect(fd).then((): boolean => true).catch((e: BusinessError): boolean => {
+        if (warned < 5) {
+          warned++;
+          hilog.warn(DOMAIN, TAG, 'protect(%{public}d %{public}s) failed: %{public}d', fd, network, e.code);
+        }
+        return false;
+      });
+    });
+    hilog.info(DOMAIN, TAG, 'socket protect hook installed');
   }
 
   private startCardLoop(): void {
@@ -216,6 +243,12 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
     this.stopCardLoop();
     this.bridge.stop();
     this.bridge = new SimulatedTunBridge();
+    try {
+      // 卸钩子在 destroy 之前：之后不会再有 protect 调到已销毁的连接上。
+      Mihomo.get().setSocketHook(undefined);
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'socket hook uninstall failed');
+    }
     const conn = this.conn;
     this.conn = undefined;
     if (conn !== undefined) {

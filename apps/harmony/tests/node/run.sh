@@ -7,6 +7,8 @@
 # 用法：apps/harmony/tests/node/run.sh [过滤词]   首次会 npm ci（只装 typescript）。需要 node ≥ 22.7。
 #   CORE_OHOS_NODE=<core-ohos host-test.sh 编出的 core_ohos.node>：cases/nativeengine.mjs 用真实 napi 层跑 NativeEngine；
 #   不设则该用例只测“.so 未打包”分支。
+#   MIHOMO_OHOS_NODE=<mihomo-ohos host-test.sh 编出的 mihomo_ohos.node> + ZMIHOMO_FAKE=<libzmihomo-fake.so>：
+#   cases/mihomo.mjs 用真实 napi 层 + zm_* 替身跑 MihomoOhos / MihomoLoader 之外的包装；不设只测“未打包”分支。
 set -e
 cd "$(dirname "$0")"
 HERE=$(pwd)
@@ -26,6 +28,7 @@ cat > "$OUT/tsconfig.json" <<J
 { "compilerOptions": { "target": "es2021", "module": "esnext", "moduleResolution": "bundler", "strict": true,
   "noEmit": true, "skipLibCheck": true, "lib": ["es2021"], "types": [],
   "paths": { "libcore_ohos.so": ["$REPO/apps/harmony/entry/src/main/cpp/types/libcore_ohos/index.d.ts"],
+             "libmihomo_ohos.so": ["$REPO/apps/harmony/entry/src/main/cpp/types/libmihomo_ohos/index.d.ts"],
              "@kit.*": ["$HERE/shims/kit.*.d.ts"] } },
   "include": ["t/**/*.ts", "$HERE/shims/*.d.ts"] }
 J
@@ -43,6 +46,7 @@ for f in $(find "$OUT/rt" -name '*.ts'); do
     -e "s#from '@kit.CoreFileKit'#from '$rel/kit.CoreFileKit.ts'#" \
     -e "s#from '@kit.NetworkKit'#from '$rel/kit.NetworkKit.ts'#" -e "s#import('\(\.[^']*\)')#import('\1.ts')#" \
     -e "s#from 'libcore_ohos.so'#from '$rel/libcore_ohos.ts'#" \
+    -e "s#from 'libmihomo_ohos.so'#from '$rel/libmihomo_ohos.ts'#" \
     -e "s#from '@kit.\(AbilityKit\|BasicServicesKit\|PerformanceAnalysisKit\|AccessibilityKit\|SensorServiceKit\|ArkData\|ArkUI\|ArkTS\|ScanKit\)'#from '$rel/kit.Empty.ts'#" \
     -e "s/^import { BusinessError }/import type { BusinessError }/" -e "s/^import { Want }/import type { Want }/" \
     -e "s/^import { common, Want }/import type { common, Want }/" "$f"
