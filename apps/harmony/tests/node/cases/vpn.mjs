@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 const { LanBypass } = await import('../.out/rt/vpn/LanBypass.ts');
 const { StartIntentStore, VpnStatusStore, VpnPhase } = await import('../.out/rt/vpn/StartIntent.ts');
-const { TunBridges, SimulatedTunBridge, NativeTunBridge } = await import('../.out/rt/vpn/TunBridge.ts');
+const { TunBridges, SimulatedTunBridge, NativeTunBridge, ConfigProbeTunBridge } = await import('../.out/rt/vpn/TunBridge.ts');
 const { buildVpnConfig } = await import('../.out/rt/vpn/VpnConfigBuilder.ts');
 let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } };
 // complement tables = 0/0 minus excluded (v4 via integer ranges)
@@ -53,15 +53,23 @@ ss.write(3, VpnPhase.RUNNING, true);
 const s = ss.read();
 ok(s.generation === 3 && s.phase === 'running' && s.simulated && s.destroyedAt === 1234, 'status keeps destroyedAt');
 // bridges
-const sim = TunBridges.pick({ available: false }, dir, undefined);
+const sim = TunBridges.pick({ available: false }, dir, undefined, false);
 ok(sim instanceof SimulatedTunBridge && !sim.createsTun, 'pick sim');
 let started = null, stopped = 0;
 const fake = { available: true, setMemoryLimit() {}, start: async (h, c, s) => { started = [h, c, s]; return undefined; }, stop() { stopped++; }, freeOSMemory() {} };
-const nb = TunBridges.pick(fake, dir, async (fd, sock) => 'tun-fd: ' + fd);
+const nb = TunBridges.pick(fake, dir, async (fd, sock) => 'tun-fd: ' + fd, false);
 ok(nb instanceof NativeTunBridge, 'pick native');
 ok(await nb.start(7) === undefined && started[1] === 'tun-fd: 7' && started[2] === dir + '/ctl.sock', 'native start');
 nb.stop(); nb.stop(); ok(stopped === 1, 'stop idempotent');
-const nb2 = TunBridges.pick(fake, dir, async () => undefined);
+const nb2 = TunBridges.pick(fake, dir, async () => undefined, false);
 ok(await nb2.start(7) === 'no active subscription', 'no sub');
+// M1：有配置来源、没有内核胶水 —— Mock（允许模拟）→ Simulated；真实引擎 → ConfigProbe（生成配置后失败关闭）
+ok(TunBridges.pick({ available: false }, dir, async () => 'x', true) instanceof SimulatedTunBridge, 'pick sim when simulated allowed');
+const cp = TunBridges.pick({ available: false }, dir, async (fd, sock) => 'tun:\n  file-descriptor: ' + fd, false);
+ok(cp instanceof ConfigProbeTunBridge && cp.createsTun, 'pick config-probe');
+const cpErr = await cp.start(9);
+ok(cpErr.startsWith(ConfigProbeTunBridge.MISSING) && cp.lastConfigBytes > 0 && cpErr.includes('tun fd 9'), 'config-probe fails closed: ' + cpErr);
+ok(await TunBridges.pick({ available: false }, dir, async () => undefined, false).start(9) === 'no active subscription', 'config-probe no sub');
+ok(await cp.start(-1) === 'invalid tun fd -1', 'config-probe bad fd');
 console.log(bad ? `FAILED ${bad}` : 'vpn OK');
 process.exit(bad ? 1 : 0);

@@ -17,3 +17,8 @@ export interface CoreBindings {
   isPublicFetchAddress(ip: string): boolean;
   parseImportPayload(payload: string): ImportPayload;
 }
+
+/** UI 与 VPN 扩展进程共用的核心数据目录（同一应用沙箱的 filesDir 下）。 */
+export function coreDirOf(filesDir: string): string {
+  return filesDir + '/core';
+}
