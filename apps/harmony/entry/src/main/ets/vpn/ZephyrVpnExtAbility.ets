@@ -181,7 +181,7 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
     } catch (e) {
       // 启动途中被销毁 / 被新意图取代：teardown 可能早于 zm_start 返回，这里补停，免得内核留在后台跑（HeyDeer #357）。
       this.bridge.stop();
-      throw e;
+      throw e as Error;
     }
     if (err !== undefined) {
       throw new ZephyrError(ErrorCode.CORE_CRASHED, err);

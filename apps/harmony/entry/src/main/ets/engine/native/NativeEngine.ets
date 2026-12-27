@@ -434,8 +434,9 @@ export class NativeEngine implements ZephyrEngine {
       return;
     }
     this.lastTrafficAt = t.at;
+    const r: RateSample = { at: t.at, upBps: t.upBps, downBps: t.downBps };
+    this.history.record(r);
     const s: TrafficSample = { at: t.at, upBps: t.upBps, downBps: t.downBps };
-    this.history.record(s);
     this.trafficEvents.emit(s);
   }
 

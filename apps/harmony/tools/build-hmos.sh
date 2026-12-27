@@ -14,6 +14,8 @@
 #   ZEPHYR_SIGNING_DIR  私有 zephyr-signing 克隆里含 sign-hap.sh 的目录（如 …/zephyr-signing/harmony）；
 #                       不设则只出未签名 HAP。签名材料从不进本仓库。
 #   NATIVE_LIBS=0  不把 native/out/<abi>/*.so 打进 HAP（默认打包，见 2c）
+#   GEODATA=0      不打包 §20.d 地理数据快照（默认 tools/fetch-geodata.sh 拉取并校验后放进 rawfile/geodata/，见 2d）
+#   GEODATA_DIR    快照缓存目录（默认 $HMOS_WORK_DIR/geodata；已在且 sha256 一致不重下）
 #   SIGNED_HAP     签名输出路径（默认 $HMOS_WORK_DIR/zephyr-<mode>-signed.hap）
 #   其余见 tools/env.sh（HMOS_TOOLS_DIR、CLT_DIR、JAVA、NODE、QEMU_X86、X86ROOT）
 set -e
@@ -81,6 +83,22 @@ if [ "${NATIVE_LIBS:-1}" = 1 ] && [ -d "$APP/native/out" ]; then
       mkdir -p "$PROJ/entry/libs/$abi" && cp "$so" "$PROJ/entry/libs/$abi/" && echo "native lib: $abi/$(basename "$so")"
     done
   done
+fi
+
+# 2d. §20.d 地理数据快照（geoip.metadb + GeoSite.dat，约 13 MB）：仓库根 tools/fetch-geodata.sh 按 tools/geodata.lock
+#     下载并校验 sha256 → rawfile/geodata/（不入库）。VPN 扩展每次 zm_start 前把内核目录缺的拷进去（vpn/BundledGeodata.ets）。
+#     拉取失败只警告：HAP 照常出，内核启动时按 geox-url 现场下载（§20.b 15 s 上限）。
+if [ "${GEODATA:-1}" = 1 ]; then
+  GEODATA_DIR=${GEODATA_DIR:-$HMOS_WORK_DIR/geodata}
+  if bash "$REPO/tools/fetch-geodata.sh" "$GEODATA_DIR"; then
+    mkdir -p "$PROJ/entry/src/main/resources/rawfile/geodata"
+    while read -r name hash url; do
+      case "$name" in ''|\#*) continue ;; esac
+      cp "$GEODATA_DIR/$name" "$PROJ/entry/src/main/resources/rawfile/geodata/$name" && echo "geodata: $name"
+    done < "$REPO/tools/geodata.lock"
+  else
+    echo "WARN: geodata fetch failed; HAP has no bundled geodata (kernel downloads on start, §20.b)" >&2
+  fi
 fi
 
 # 3. ohpm install 的效果：依赖只有本地 file: 类型声明包（libcore_ohos.so、libmihomo_ohos.so）。
