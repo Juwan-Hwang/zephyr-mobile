@@ -313,13 +313,14 @@ class CoreEngine(
     }
 
     /**
-     * §16.f E33: while the tunnel runs, any successful update whose content changed rewrites the config and reloads
-     * once — scenes may use nodes from a subscription other than the active one. A failed reload is `core_crashed`.
+     * §16.f E33: while the tunnel runs, a successful update rebuilds the config and reloads once when it differs from the
+     * one the core runs ([LoadedConfig], desktop f157078f) — scenes may use nodes from a subscription other than the
+     * active one, and a node can change its server without changing the diff's counts. A failed reload is `core_crashed`.
      */
     override suspend fun updateSubscription(id: String): SubscriptionDiff {
         val c = core ?: return if (mockData) fallback.updateSubscription(id) else throw noCore()
         val d = fetchAndUpdate(c, id)
-        if (changed(d)) reloadIfRunning()
+        reloadIfRunning(onlyIfChanged = true)
         return d
     }
 
@@ -330,8 +331,6 @@ class CoreEngine(
         val d = wrap(ErrorMapping.Call.UPDATE_SUBSCRIPTION) { c.updateSubscription(id, FetchedSubscription(got.body, got.userInfo, clock()), null) }
         invalidateLibrary(); refreshSubs(); refreshRuleProvidersLater(); diff(d)
     }
-
-    private fun changed(d: SubscriptionDiff) = d.addedNodes > 0 || d.removedNodes > 0 || d.ruleChanges > 0
 
     override suspend fun previewUpdate(id: String): SubscriptionDiff {
         val c = core ?: return if (mockData) fallback.previewUpdate(id) else throw noCore()
@@ -346,13 +345,13 @@ class CoreEngine(
         val c = core ?: return if (mockData) fallback.updateAll() else emptyList()
         val ids = withContext(io) { wrap { c.subscriptions() }.filter { it.url != null }.map { it.id } }
         val out = ids.mapNotNull { runCatching { fetchAndUpdate(c, it) }.getOrNull() }
-        if (out.any(::changed)) reloadIfRunning() // §16.f E33: merged into one reload
+        if (out.isNotEmpty()) reloadIfRunning(onlyIfChanged = true) // §16.f E33: merged into one reload, skipped if the config is the same
         return out
     }
 
     /**
-     * Background refresh: updates every subscription whose auto-update interval has elapsed. When the
-     * active one changed while the core runs, the runtime config is rebuilt and hot-reloaded.
+     * Background refresh: updates every subscription whose auto-update interval has elapsed. While the core runs, the
+     * runtime config is rebuilt and hot-reloaded when it changed (desktop f157078f); same content → no reload.
      * Returns the ids that updated; failures are left for the next run (core keeps them due).
      */
     suspend fun updateDue(): List<String> {
@@ -360,8 +359,9 @@ class CoreEngine(
         val due = withContext(io) { wrap { c.dueSubscriptions(clock()) } }
         val results = due.mapNotNull { id -> runCatching { fetchAndUpdate(c, id) }.getOrNull()?.let { id to it } }
         runCatching { refreshRuleProviders() } // hourly worker: also picks up rule sets whose own interval elapsed
-        // §16.f E33: any changed subscription (not only the active one) → one reload.
-        if (results.any { changed(it.second) }) runCatching { reloadIfRunning() }
+        // §16.f E33: any updated subscription (not only the active one) → at most one reload, only if the config changed.
+        if (results.isNotEmpty()) runCatching { reloadIfRunning(onlyIfChanged = true) }
+            .onFailure { android.util.Log.w("Zephyr", "auto-update reload failed: ${it.message}") }
         return results.map { it.first }
     }
 
@@ -559,12 +559,13 @@ class CoreEngine(
 
     /**
      * Set by the VPN layer while the embedded core runs: rebuilds the runtime config with the live tun fd
-     * and calls `zm_reload`. Needed when a scene change / exception / override alters the config.
+     * and calls `zm_reload`. Needed when a scene change / exception / override alters the config. With `onlyIfChanged`
+     * (subscription updates) it skips `zm_reload` when the rebuilt config is the one the core runs.
      */
-    @Volatile var reloader: (suspend () -> String?)? = null
+    @Volatile var reloader: (suspend (onlyIfChanged: Boolean) -> String?)? = null
 
-    /** A reload asked for while the tunnel was still connecting (§16.b ③ 连接中): applied once right after start. */
-    @Volatile private var pendingReload = false
+    /** Reloads asked for while the tunnel was still connecting (§16.b ③ 连接中): applied once right after start. */
+    private val pendingReload = PendingReload()
     /** Set by the VPN layer between building the runtime config and the core answering (§16.b ③ 连接中). */
     @Volatile var tunnelStarting: Boolean = false
 
@@ -573,22 +574,21 @@ class CoreEngine(
      * [flushPendingReload]); connected → rebuild + `zm_reload`. A config write failure maps like `Io`
      * (`storage_full` / `internal`), a failed `zm_reload` is `core_crashed`. Callers roll their change back on throw.
      */
-    private suspend fun reloadIfRunning() {
+    private suspend fun reloadIfRunning(onlyIfChanged: Boolean = false) {
         val r = reloader
         if (r == null) {
             val status = runCatching { fallback.connectionState().first().status }.getOrNull()
-            if (tunnelStarting || status == com.zephyr.engine.ConnectionStatus.CONNECTING) pendingReload = true
+            if (tunnelStarting || status == com.zephyr.engine.ConnectionStatus.CONNECTING) pendingReload.add(onlyIfChanged)
             return
         }
-        val err = try { r() } catch (e: ZephyrException) { throw e } catch (e: MobileException) { throw ErrorMapping.exception(e) } catch (t: Throwable) { throw ErrorMapping.platformIo(t) }
+        val err = try { r(onlyIfChanged) } catch (e: ZephyrException) { throw e } catch (e: MobileException) { throw ErrorMapping.exception(e) } catch (t: Throwable) { throw ErrorMapping.platformIo(t) }
         err?.let { throw ZephyrException(ErrorCode.CORE_CRASHED, it) }
     }
 
     /** Called by the VPN layer once the core runs: applies the reloads queued while connecting (at most one). */
     suspend fun flushPendingReload(force: Boolean = false) {
-        if (!pendingReload && !force) return
-        pendingReload = false
-        runCatching { reloadIfRunning() }.onFailure { android.util.Log.w("Zephyr", "queued reload failed: ${it.message}") }
+        val onlyIfChanged = pendingReload.take(force) ?: return
+        runCatching { reloadIfRunning(onlyIfChanged) }.onFailure { android.util.Log.w("Zephyr", "queued reload failed: ${it.message}") }
     }
 
     /** Runs [reload]; when it throws, [undo] restores core state first (§16.b ③), then the error propagates. */
