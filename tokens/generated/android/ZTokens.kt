@@ -89,8 +89,8 @@ data class ZColors(
         val Dark = ZColors(
             textPrimary = Color(0xF2FFFFFF),
             textSecondary = Color(0x99FFFFFF),
-            textTertiary = Color(0x66FFFFFF),
-            textMuted = Color(0xFF71717A),
+            textTertiary = Color(0x85FFFFFF),
+            textMuted = Color(0xFF8E8E98),
             textDanger = Color(0xFFEF4444),
             textWarning = Color(0xFFF59E0B),
             textSuccess = Color(0xFF4ADE80),
@@ -158,8 +158,8 @@ data class ZColors(
         val Light = ZColors(
             textPrimary = Color(0xF218181C),
             textSecondary = Color(0xA618181C),
-            textTertiary = Color(0x6618181C),
-            textMuted = Color(0xFF71717A),
+            textTertiary = Color(0xA318181C),
+            textMuted = Color(0xFF5B5B65),
             textDanger = Color(0xFFDC2626),
             textWarning = Color(0xFFD97706),
             textSuccess = Color(0xFF16A34A),

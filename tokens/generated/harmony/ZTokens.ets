@@ -99,8 +99,8 @@ export interface ZColors {
 export const ZColorsDark: ZColors = {
   textPrimary: '#F2FFFFFF',
   textSecondary: '#99FFFFFF',
-  textTertiary: '#66FFFFFF',
-  textMuted: '#FF71717A',
+  textTertiary: '#85FFFFFF',
+  textMuted: '#FF8E8E98',
   textDanger: '#FFEF4444',
   textWarning: '#FFF59E0B',
   textSuccess: '#FF4ADE80',
@@ -168,8 +168,8 @@ export const ZColorsDark: ZColors = {
 export const ZColorsLight: ZColors = {
   textPrimary: '#F218181C',
   textSecondary: '#A618181C',
-  textTertiary: '#6618181C',
-  textMuted: '#FF71717A',
+  textTertiary: '#A318181C',
+  textMuted: '#FF5B5B65',
   textDanger: '#FFDC2626',
   textWarning: '#FFD97706',
   textSuccess: '#FF16A34A',
