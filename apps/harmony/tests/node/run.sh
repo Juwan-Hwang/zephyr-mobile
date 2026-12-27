@@ -5,6 +5,8 @@
 #   3. 运行时测试：.out/rt = 拷贝 + rtstub/ 里的 @kit 运行时替身，用 node --experimental-transform-types 跑
 #      cases/*.mjs（契约 fixtures、VPN 路由、指令解析等）和 model/*.mjs（页面背后的纯逻辑模型）。
 # 用法：apps/harmony/tests/node/run.sh [过滤词]   首次会 npm ci（只装 typescript）。需要 node ≥ 22.7。
+#   CORE_OHOS_NODE=<core-ohos host-test.sh 编出的 core_ohos.node>：cases/nativeengine.mjs 用真实 napi 层跑 NativeEngine；
+#   不设则该用例只测“.so 未打包”分支。
 set -e
 cd "$(dirname "$0")"
 HERE=$(pwd)
@@ -39,7 +41,8 @@ for f in $(find "$OUT/rt" -name '*.ts'); do
   d=$(dirname "$f"); rel=$(realpath --relative-to="$d" "$OUT/rt")
   sed -i -e "s#from '\(\.[^']*\)'#from '\1.ts'#" \
     -e "s#from '@kit.CoreFileKit'#from '$rel/kit.CoreFileKit.ts'#" \
-    -e "s#from '@kit.NetworkKit'#from '$rel/kit.NetworkKit.ts'#" \
+    -e "s#from '@kit.NetworkKit'#from '$rel/kit.NetworkKit.ts'#" -e "s#import('\(\.[^']*\)')#import('\1.ts')#" \
+    -e "s#from 'libcore_ohos.so'#from '$rel/libcore_ohos.ts'#" \
     -e "s#from '@kit.\(AbilityKit\|BasicServicesKit\|PerformanceAnalysisKit\|AccessibilityKit\|SensorServiceKit\|ArkData\|ArkUI\|ArkTS\|ScanKit\)'#from '$rel/kit.Empty.ts'#" \
     -e "s/^import { BusinessError }/import type { BusinessError }/" -e "s/^import { Want }/import type { Want }/" \
     -e "s/^import { common, Want }/import type { common, Want }/" "$f"

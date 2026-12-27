@@ -11,3 +11,4 @@ export const fileIo = {
   readTextSync: (p: string) => fs.readFileSync(p, 'utf8'),
   unlinkSync: (p: string) => fs.unlinkSync(p),
 };
+export const statfs = { getFreeSize: async (p: string) => fs.statfsSync(p).bavail * fs.statfsSync(p).bsize };
