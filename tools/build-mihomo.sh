@@ -85,7 +85,8 @@ ohos)
   # OHOS 的 musl 对 dlopen 库里的 initial-exec TLS 硬拒绝（"initial-exec TLS resolves to dynamic definition"），
   # 上游 Go 的 linux/arm64 c-shared 必带 R_AARCH64_TLS_TPREL64（runtime.tlsg），GOOS=android 又在 ArkTS 线程上崩，
   # 所以用打过补丁的 go-patch 1.27.3（GOOS=openharmony，arm64 shared 走 TLSDESC），C 侧 TLS 用 global-dynamic。
-  #   GO_OHOS_ROOT   go-patch 的 GOROOT（含 ohos-scripts/cc-arm64），tarball SHA256 e116579274f1cf446b4916f85d978e236dc500246f8062fffd5f9ed9ae4bb05d
+  #   GO_OHOS_ROOT   go-patch 的 GOROOT（含 ohos-scripts/cc-arm64）
+  #   两者都可由 tools/setup-ohos-toolchain.sh 安装（按 SHA256 钉死；CI ohos 作业同样用它）
   #   OHOS_NDK_HOME  OpenHarmony SDK 的 native 目录（llvm/bin + sysroot），6.1-Release / API 23 起
   # gVisor：OHOS SELinux 不许 fstat 系统交来的 TUN fd，fdbased.IsSocketFD 会失败。在临时构建目录里拷一份
   # metacubex/gvisor 打 mihomo-mobile/patches/gvisor-fstat-tun.patch（EACCES/EPERM 视为非 socket），再 -replace；
