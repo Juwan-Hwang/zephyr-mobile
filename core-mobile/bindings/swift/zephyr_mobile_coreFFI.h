@@ -50,9 +50,9 @@ typedef void (*UniffiRustFutureContinuationCallback)(uint64_t, int8_t
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_FREE
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_FREE
-typedef void (*UniffiForeignFutureFree)(uint64_t
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_DROPPED_CALLBACK
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_DROPPED_CALLBACK
+typedef void (*UniffiForeignFutureDroppedCallback)(uint64_t
     );
 
 #endif
@@ -62,192 +62,184 @@ typedef void (*UniffiCallbackInterfaceFree)(uint64_t
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE
-typedef struct UniffiForeignFuture {
-    uint64_t handle;
-    UniffiForeignFutureFree _Nonnull free;
-} UniffiForeignFuture;
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_CLONE
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_CLONE
+typedef uint64_t (*UniffiCallbackInterfaceClone)(uint64_t
+    );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_U8
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_U8
-typedef struct UniffiForeignFutureStructU8 {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_DROPPED_CALLBACK_STRUCT
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_DROPPED_CALLBACK_STRUCT
+typedef struct UniffiForeignFutureDroppedCallbackStruct {
+    uint64_t handle;
+    UniffiForeignFutureDroppedCallback _Nonnull free;
+} UniffiForeignFutureDroppedCallbackStruct;
+
+#endif
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_U8
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_U8
+typedef struct UniffiForeignFutureResultU8 {
     uint8_t returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructU8;
+} UniffiForeignFutureResultU8;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_U8
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_U8
-typedef void (*UniffiForeignFutureCompleteU8)(uint64_t, UniffiForeignFutureStructU8
+typedef void (*UniffiForeignFutureCompleteU8)(uint64_t, UniffiForeignFutureResultU8
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_I8
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_I8
-typedef struct UniffiForeignFutureStructI8 {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_I8
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_I8
+typedef struct UniffiForeignFutureResultI8 {
     int8_t returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructI8;
+} UniffiForeignFutureResultI8;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_I8
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_I8
-typedef void (*UniffiForeignFutureCompleteI8)(uint64_t, UniffiForeignFutureStructI8
+typedef void (*UniffiForeignFutureCompleteI8)(uint64_t, UniffiForeignFutureResultI8
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_U16
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_U16
-typedef struct UniffiForeignFutureStructU16 {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_U16
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_U16
+typedef struct UniffiForeignFutureResultU16 {
     uint16_t returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructU16;
+} UniffiForeignFutureResultU16;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_U16
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_U16
-typedef void (*UniffiForeignFutureCompleteU16)(uint64_t, UniffiForeignFutureStructU16
+typedef void (*UniffiForeignFutureCompleteU16)(uint64_t, UniffiForeignFutureResultU16
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_I16
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_I16
-typedef struct UniffiForeignFutureStructI16 {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_I16
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_I16
+typedef struct UniffiForeignFutureResultI16 {
     int16_t returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructI16;
+} UniffiForeignFutureResultI16;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_I16
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_I16
-typedef void (*UniffiForeignFutureCompleteI16)(uint64_t, UniffiForeignFutureStructI16
+typedef void (*UniffiForeignFutureCompleteI16)(uint64_t, UniffiForeignFutureResultI16
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_U32
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_U32
-typedef struct UniffiForeignFutureStructU32 {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_U32
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_U32
+typedef struct UniffiForeignFutureResultU32 {
     uint32_t returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructU32;
+} UniffiForeignFutureResultU32;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_U32
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_U32
-typedef void (*UniffiForeignFutureCompleteU32)(uint64_t, UniffiForeignFutureStructU32
+typedef void (*UniffiForeignFutureCompleteU32)(uint64_t, UniffiForeignFutureResultU32
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_I32
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_I32
-typedef struct UniffiForeignFutureStructI32 {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_I32
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_I32
+typedef struct UniffiForeignFutureResultI32 {
     int32_t returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructI32;
+} UniffiForeignFutureResultI32;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_I32
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_I32
-typedef void (*UniffiForeignFutureCompleteI32)(uint64_t, UniffiForeignFutureStructI32
+typedef void (*UniffiForeignFutureCompleteI32)(uint64_t, UniffiForeignFutureResultI32
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_U64
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_U64
-typedef struct UniffiForeignFutureStructU64 {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_U64
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_U64
+typedef struct UniffiForeignFutureResultU64 {
     uint64_t returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructU64;
+} UniffiForeignFutureResultU64;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_U64
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_U64
-typedef void (*UniffiForeignFutureCompleteU64)(uint64_t, UniffiForeignFutureStructU64
+typedef void (*UniffiForeignFutureCompleteU64)(uint64_t, UniffiForeignFutureResultU64
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_I64
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_I64
-typedef struct UniffiForeignFutureStructI64 {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_I64
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_I64
+typedef struct UniffiForeignFutureResultI64 {
     int64_t returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructI64;
+} UniffiForeignFutureResultI64;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_I64
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_I64
-typedef void (*UniffiForeignFutureCompleteI64)(uint64_t, UniffiForeignFutureStructI64
+typedef void (*UniffiForeignFutureCompleteI64)(uint64_t, UniffiForeignFutureResultI64
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_F32
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_F32
-typedef struct UniffiForeignFutureStructF32 {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_F32
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_F32
+typedef struct UniffiForeignFutureResultF32 {
     float returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructF32;
+} UniffiForeignFutureResultF32;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_F32
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_F32
-typedef void (*UniffiForeignFutureCompleteF32)(uint64_t, UniffiForeignFutureStructF32
+typedef void (*UniffiForeignFutureCompleteF32)(uint64_t, UniffiForeignFutureResultF32
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_F64
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_F64
-typedef struct UniffiForeignFutureStructF64 {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_F64
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_F64
+typedef struct UniffiForeignFutureResultF64 {
     double returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructF64;
+} UniffiForeignFutureResultF64;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_F64
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_F64
-typedef void (*UniffiForeignFutureCompleteF64)(uint64_t, UniffiForeignFutureStructF64
+typedef void (*UniffiForeignFutureCompleteF64)(uint64_t, UniffiForeignFutureResultF64
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_POINTER
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_POINTER
-typedef struct UniffiForeignFutureStructPointer {
-    void*_Nonnull returnValue;
-    RustCallStatus callStatus;
-} UniffiForeignFutureStructPointer;
-
-#endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_POINTER
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_POINTER
-typedef void (*UniffiForeignFutureCompletePointer)(uint64_t, UniffiForeignFutureStructPointer
-    );
-
-#endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_RUST_BUFFER
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_RUST_BUFFER
-typedef struct UniffiForeignFutureStructRustBuffer {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_RUST_BUFFER
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_RUST_BUFFER
+typedef struct UniffiForeignFutureResultRustBuffer {
     RustBuffer returnValue;
     RustCallStatus callStatus;
-} UniffiForeignFutureStructRustBuffer;
+} UniffiForeignFutureResultRustBuffer;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_RUST_BUFFER
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_RUST_BUFFER
-typedef void (*UniffiForeignFutureCompleteRustBuffer)(uint64_t, UniffiForeignFutureStructRustBuffer
+typedef void (*UniffiForeignFutureCompleteRustBuffer)(uint64_t, UniffiForeignFutureResultRustBuffer
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_VOID
-#define UNIFFI_FFIDEF_FOREIGN_FUTURE_STRUCT_VOID
-typedef struct UniffiForeignFutureStructVoid {
+#ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_VOID
+#define UNIFFI_FFIDEF_FOREIGN_FUTURE_RESULT_VOID
+typedef struct UniffiForeignFutureResultVoid {
     RustCallStatus callStatus;
-} UniffiForeignFutureStructVoid;
+} UniffiForeignFutureResultVoid;
 
 #endif
 #ifndef UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_VOID
 #define UNIFFI_FFIDEF_FOREIGN_FUTURE_COMPLETE_VOID
-typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureStructVoid
+typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureResultVoid
     );
 
 #endif
@@ -261,434 +253,440 @@ typedef void (*UniffiCallbackInterfaceBuildProgressMethod0)(uint64_t, RustBuffer
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_BUILD_PROGRESS
 #define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_BUILD_PROGRESS
 typedef struct UniffiVTableCallbackInterfaceBuildProgress {
-    UniffiCallbackInterfaceBuildProgressMethod0 _Nonnull onProgress;
     UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfaceBuildProgressMethod0 _Nonnull onProgress;
 } UniffiVTableCallbackInterfaceBuildProgress;
 
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_CLONE_MIHOMOCLIENT
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_CLONE_MIHOMOCLIENT
-void*_Nonnull uniffi_zephyr_mobile_core_fn_clone_mihomoclient(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_FREE_MIHOMOCLIENT
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_FREE_MIHOMOCLIENT
-void uniffi_zephyr_mobile_core_fn_free_mihomoclient(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_CONSTRUCTOR_MIHOMOCLIENT_NEW
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_CONSTRUCTOR_MIHOMOCLIENT_NEW
-void*_Nonnull uniffi_zephyr_mobile_core_fn_constructor_mihomoclient_new(RustBuffer socket_path, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_ACTIVE_CONNECTIONS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_ACTIVE_CONNECTIONS
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mihomoclient_active_connections(void*_Nonnull ptr, uint32_t limit, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_CLOSE_ALL_CONNECTIONS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_CLOSE_ALL_CONNECTIONS
-void uniffi_zephyr_mobile_core_fn_method_mihomoclient_close_all_connections(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_CLOSE_CONNECTION
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_CLOSE_CONNECTION
-void uniffi_zephyr_mobile_core_fn_method_mihomoclient_close_connection(void*_Nonnull ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_GROUP_MEMBERS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_GROUP_MEMBERS
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mihomoclient_group_members(void*_Nonnull ptr, RustBuffer group, uint32_t offset, uint32_t limit, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_HOST_TRACE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_HOST_TRACE
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mihomoclient_host_trace(void*_Nonnull ptr, RustBuffer host, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_POLICY_GROUPS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_POLICY_GROUPS
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mihomoclient_policy_groups(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_RECENT_HOSTS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_RECENT_HOSTS
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mihomoclient_recent_hosts(void*_Nonnull ptr, uint32_t limit, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_SELECT_IN_GROUP
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_SELECT_IN_GROUP
-void uniffi_zephyr_mobile_core_fn_method_mihomoclient_select_in_group(void*_Nonnull ptr, RustBuffer group, RustBuffer member, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_SET_LOG_LEVEL
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_SET_LOG_LEVEL
-void uniffi_zephyr_mobile_core_fn_method_mihomoclient_set_log_level(void*_Nonnull ptr, RustBuffer level, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_SET_MODE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_SET_MODE
-void uniffi_zephyr_mobile_core_fn_method_mihomoclient_set_mode(void*_Nonnull ptr, RustBuffer mode, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_TEST_GROUP
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_TEST_GROUP
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mihomoclient_test_group(void*_Nonnull ptr, RustBuffer group, RustBuffer url, uint32_t timeout_ms, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_VERSION
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_VERSION
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mihomoclient_version(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_CLONE_MOBILECORE
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_CLONE_MOBILECORE
-void*_Nonnull uniffi_zephyr_mobile_core_fn_clone_mobilecore(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_zephyr_mobile_core_fn_clone_mobilecore(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_FREE_MOBILECORE
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_FREE_MOBILECORE
-void uniffi_zephyr_mobile_core_fn_free_mobilecore(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+void uniffi_zephyr_mobile_core_fn_free_mobilecore(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_CONSTRUCTOR_MOBILECORE_NEW
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_CONSTRUCTOR_MOBILECORE_NEW
-void*_Nonnull uniffi_zephyr_mobile_core_fn_constructor_mobilecore_new(RustBuffer data_dir, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_APPLY_SCENE_CHANGE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_APPLY_SCENE_CHANGE
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_apply_scene_change(void*_Nonnull ptr, RustBuffer scene_id, uint64_t node_id, int64_t now_millis, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_zephyr_mobile_core_fn_constructor_mobilecore_new(RustBuffer data_dir, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_CACHED_LATENCIES
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_CACHED_LATENCIES
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_cached_latencies(void*_Nonnull ptr, RustBuffer ids, int64_t now_millis, int64_t max_age_millis, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_COMPILE_GEO
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_COMPILE_GEO
-uint32_t uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_geo(void*_Nonnull ptr, RustBuffer kind, int64_t now_millis, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_cached_latencies(uint64_t ptr, RustBuffer ids, int64_t now_millis, int64_t max_age_millis, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_COMPILE_RULE_LAYER
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_COMPILE_RULE_LAYER
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_rule_layer(void*_Nonnull ptr, uint32_t index, RustBuffer name, RustBuffer kind, RustBuffer note, RustBuffer default_policy, RustBuffer text, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_COMPILE_RULE_PROVIDER
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_COMPILE_RULE_PROVIDER
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_rule_provider(void*_Nonnull ptr, RustBuffer name, RustBuffer body, int64_t now_millis, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_rule_layer(uint64_t ptr, uint32_t index, RustBuffer name, RustBuffer kind, RustBuffer note, RustBuffer default_policy, RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_DELETE_SUBSCRIPTION
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_DELETE_SUBSCRIPTION
-void uniffi_zephyr_mobile_core_fn_method_mobilecore_delete_subscription(void*_Nonnull ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+void uniffi_zephyr_mobile_core_fn_method_mobilecore_delete_subscription(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_DUE_SUBSCRIPTIONS
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_DUE_SUBSCRIPTIONS
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_due_subscriptions(void*_Nonnull ptr, int64_t now_millis, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_FAILOVER_POLICY
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_FAILOVER_POLICY
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_failover_policy(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_due_subscriptions(uint64_t ptr, int64_t now_millis, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_FASTEST_NODES
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_FASTEST_NODES
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_fastest_nodes(void*_Nonnull ptr, RustBuffer query, uint32_t limit, int64_t now_millis, int64_t max_age_millis, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_GEO_SOURCES
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_GEO_SOURCES
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_geo_sources(void*_Nonnull ptr, int64_t now_millis, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_GLOBAL_NODE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_GLOBAL_NODE
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_global_node(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_HOST_OVERRIDE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_HOST_OVERRIDE
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_host_override(void*_Nonnull ptr, RustBuffer host, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_fastest_nodes(uint64_t ptr, RustBuffer query, uint32_t limit, int64_t now_millis, int64_t max_age_millis, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_IMPORT_SUBSCRIPTION
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_IMPORT_SUBSCRIPTION
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_import_subscription(void*_Nonnull ptr, RustBuffer name, RustBuffer url, RustBuffer fetched, int32_t auto_update_hours, RustBuffer progress, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_LATENCY_TEST_BATCH
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_LATENCY_TEST_BATCH
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_latency_test_batch(void*_Nonnull ptr, RustBuffer ids, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_LATENCY_TTL_HOURS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_LATENCY_TTL_HOURS
-uint32_t uniffi_zephyr_mobile_core_fn_method_mobilecore_latency_ttl_hours(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_import_subscription(uint64_t ptr, RustBuffer name, RustBuffer url, RustBuffer fetched, int32_t auto_update_hours, RustBuffer progress, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_LOAD_RULES
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_LOAD_RULES
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_load_rules(void*_Nonnull ptr, RustBuffer final_policy, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_NODE_DETAIL
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_NODE_DETAIL
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_node_detail(void*_Nonnull ptr, uint64_t id, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_NODE_FUNNEL
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_NODE_FUNNEL
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_node_funnel(void*_Nonnull ptr, int64_t now_millis, int64_t max_age_millis, int32_t threshold_ms, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_load_rules(uint64_t ptr, RustBuffer final_policy, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_NODE_INDEX
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_NODE_INDEX
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_node_index(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_node_index(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_NODE_ROWS
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_NODE_ROWS
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_node_rows(void*_Nonnull ptr, uint64_t token, uint64_t offset, uint32_t limit, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_OVERRIDE_HOST
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_OVERRIDE_HOST
-void uniffi_zephyr_mobile_core_fn_method_mobilecore_override_host(void*_Nonnull ptr, RustBuffer host, RustBuffer target, RustBuffer scene_id, int8_t persistent, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_PREVIEW_GLOBAL_CHANGE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_PREVIEW_GLOBAL_CHANGE
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_global_change(void*_Nonnull ptr, uint64_t node_id, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_PREVIEW_SCENE_CHANGE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_PREVIEW_SCENE_CHANGE
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_scene_change(void*_Nonnull ptr, RustBuffer scene_id, uint64_t node_id, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_PREVIEW_SCENE_NODE_FILTER
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_PREVIEW_SCENE_NODE_FILTER
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_scene_node_filter(void*_Nonnull ptr, RustBuffer scene_id, RustBuffer filter, int64_t now_millis, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_node_rows(uint64_t ptr, uint64_t token, uint64_t offset, uint32_t limit, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_PREVIEW_SUBSCRIPTION_UPDATE
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_PREVIEW_SUBSCRIPTION_UPDATE
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_subscription_update(void*_Nonnull ptr, RustBuffer id, RustBuffer fetched, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_subscription_update(uint64_t ptr, RustBuffer id, RustBuffer fetched, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_QUERY_NODES
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_QUERY_NODES
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_query_nodes(void*_Nonnull ptr, RustBuffer query, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_query_nodes(uint64_t ptr, RustBuffer query, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REBUILD_FROM_SUBSCRIPTIONS
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REBUILD_FROM_SUBSCRIPTIONS
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_from_subscriptions(void*_Nonnull ptr, RustBuffer progress, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_from_subscriptions(uint64_t ptr, RustBuffer progress, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REBUILD_MOCK_NODES
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REBUILD_MOCK_NODES
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_mock_nodes(void*_Nonnull ptr, double scale, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_mock_nodes(uint64_t ptr, double scale, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REBUILD_MOCK_NODES_WITH_PROGRESS
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REBUILD_MOCK_NODES_WITH_PROGRESS
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_mock_nodes_with_progress(void*_Nonnull ptr, double scale, uint64_t progress, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_mock_nodes_with_progress(uint64_t ptr, double scale, uint64_t progress, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REBUILD_NODES
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REBUILD_NODES
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_nodes(void*_Nonnull ptr, RustBuffer sources, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_nodes(uint64_t ptr, RustBuffer sources, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REBUILD_NODES_WITH_PROGRESS
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REBUILD_NODES_WITH_PROGRESS
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_nodes_with_progress(void*_Nonnull ptr, RustBuffer sources, uint64_t progress, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_nodes_with_progress(uint64_t ptr, RustBuffer sources, uint64_t progress, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_RECORD_LATENCIES
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_RECORD_LATENCIES
-void uniffi_zephyr_mobile_core_fn_method_mobilecore_record_latencies(void*_Nonnull ptr, RustBuffer samples, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_RECORD_URL_TEST
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_RECORD_URL_TEST
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_record_url_test(void*_Nonnull ptr, RustBuffer result_json, int64_t now_millis, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REPORT_SCENE_EXIT
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REPORT_SCENE_EXIT
-void uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_exit(void*_Nonnull ptr, RustBuffer scene_id, RustBuffer ip, RustBuffer region, int64_t tested_at, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REPORT_SCENE_PROBE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REPORT_SCENE_PROBE
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_probe(void*_Nonnull ptr, RustBuffer scene_id, int8_t success, int64_t now_millis, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REPORT_SCENE_SERVICE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REPORT_SCENE_SERVICE
-void uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_service(void*_Nonnull ptr, RustBuffer scene_id, RustBuffer app_id, int8_t ok, int64_t now_millis, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REPORT_SCENE_TRACE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REPORT_SCENE_TRACE
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_trace(void*_Nonnull ptr, RustBuffer scene_id, RustBuffer body, int64_t now_millis, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_RULE_PROVIDERS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_RULE_PROVIDERS
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_rule_providers(void*_Nonnull ptr, int64_t now_millis, RustCallStatus *_Nonnull out_status
+void uniffi_zephyr_mobile_core_fn_method_mobilecore_record_latencies(uint64_t ptr, RustBuffer samples, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_RULE_STATS
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_RULE_STATS
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_rule_stats(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_rule_stats(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_RUNTIME_CONFIG
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_RUNTIME_CONFIG
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config(void*_Nonnull ptr, RustBuffer subscription_id, RustBuffer options, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config(uint64_t ptr, RustBuffer subscription_id, RustBuffer options, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_RUNTIME_CONFIG_NOTES
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_RUNTIME_CONFIG_NOTES
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config_notes(void*_Nonnull ptr, RustBuffer subscription_id, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCAN_TARGETS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCAN_TARGETS
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_scan_targets(void*_Nonnull ptr, RustBuffer query, uint32_t limit, int64_t now_millis, int64_t max_age_millis, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENE_CANDIDATES
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENE_CANDIDATES
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_candidates(void*_Nonnull ptr, RustBuffer scene_id, RustBuffer region, int64_t now_millis, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENE_EXIT_PROBE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENE_EXIT_PROBE
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_exit_probe(void*_Nonnull ptr, RustBuffer scene_id, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENE_FOR_HOST
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENE_FOR_HOST
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_for_host(void*_Nonnull ptr, RustBuffer host, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENE_FUNNEL
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENE_FUNNEL
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_funnel(void*_Nonnull ptr, RustBuffer scene_id, int64_t now_millis, int64_t max_age_millis, int32_t threshold_ms, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENE_PROBE_TARGETS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENE_PROBE_TARGETS
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_probe_targets(void*_Nonnull ptr, RustBuffer scene_id, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENES
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENES
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_scenes(void*_Nonnull ptr, int64_t now_millis, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SEED_KERNEL_GEODATA
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SEED_KERNEL_GEODATA
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_seed_kernel_geodata(void*_Nonnull ptr, RustBuffer kernel_home, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config_notes(uint64_t ptr, RustBuffer subscription_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_ACTIVE_SUBSCRIPTION
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_ACTIVE_SUBSCRIPTION
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_set_active_subscription(void*_Nonnull ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_FAILOVER_POLICY
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_FAILOVER_POLICY
-void uniffi_zephyr_mobile_core_fn_method_mobilecore_set_failover_policy(void*_Nonnull ptr, RustBuffer policy, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_GLOBAL_NODE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_GLOBAL_NODE
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_set_global_node(void*_Nonnull ptr, uint64_t node_id, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_LATENCY_TTL_HOURS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_LATENCY_TTL_HOURS
-void uniffi_zephyr_mobile_core_fn_method_mobilecore_set_latency_ttl_hours(void*_Nonnull ptr, uint32_t hours, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_SCENE_EXCEPTION
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_SCENE_EXCEPTION
-void uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_exception(void*_Nonnull ptr, RustBuffer scene_id, RustBuffer app_id, RustBuffer node_id, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_SCENE_NODE_FILTER
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_SCENE_NODE_FILTER
-void uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_node_filter(void*_Nonnull ptr, RustBuffer scene_id, RustBuffer filter, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_SCENE_SOURCE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_SCENE_SOURCE
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_source(void*_Nonnull ptr, RustBuffer scene_id, RustBuffer source, int64_t now_millis, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_set_active_subscription(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_SUBSCRIPTION_AUTO_UPDATE
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_SUBSCRIPTION_AUTO_UPDATE
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_set_subscription_auto_update(void*_Nonnull ptr, RustBuffer id, int32_t hours, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_STORAGE_INFO
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_STORAGE_INFO
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_storage_info(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_set_subscription_auto_update(uint64_t ptr, RustBuffer id, int32_t hours, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SUBSCRIPTION_FETCH_URL
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SUBSCRIPTION_FETCH_URL
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_subscription_fetch_url(void*_Nonnull ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_subscription_fetch_url(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SUBSCRIPTIONS
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SUBSCRIPTIONS
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_subscriptions(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_subscriptions(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SUBSCRIPTIONS_SUMMARY
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SUBSCRIPTIONS_SUMMARY
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_subscriptions_summary(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_subscriptions_summary(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SYNC_SUBSCRIPTION_RULES
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SYNC_SUBSCRIPTION_RULES
-void uniffi_zephyr_mobile_core_fn_method_mobilecore_sync_subscription_rules(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_TCP_PING_TARGETS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_TCP_PING_TARGETS
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_tcp_ping_targets(void*_Nonnull ptr, RustBuffer ids, RustCallStatus *_Nonnull out_status
+void uniffi_zephyr_mobile_core_fn_method_mobilecore_sync_subscription_rules(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_TEST_RULE
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_TEST_RULE
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_test_rule(void*_Nonnull ptr, RustBuffer input, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_TESTED_COUNT
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_TESTED_COUNT
-uint64_t uniffi_zephyr_mobile_core_fn_method_mobilecore_tested_count(void*_Nonnull ptr, int64_t now_millis, int64_t max_age_millis, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_test_rule(uint64_t ptr, RustBuffer input, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_UPDATE_SUBSCRIPTION
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_UPDATE_SUBSCRIPTION
-RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_update_subscription(void*_Nonnull ptr, RustBuffer id, RustBuffer fetched, RustBuffer progress, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_update_subscription(uint64_t ptr, RustBuffer id, RustBuffer fetched, RustBuffer progress, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_FAILOVER_POLICY
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_FAILOVER_POLICY
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_failover_policy(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REPORT_SCENE_PROBE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REPORT_SCENE_PROBE
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_probe(uint64_t ptr, RustBuffer scene_id, int8_t success, int64_t now_millis, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_FAILOVER_POLICY
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_FAILOVER_POLICY
+void uniffi_zephyr_mobile_core_fn_method_mobilecore_set_failover_policy(uint64_t ptr, RustBuffer policy, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_COMPILE_GEO
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_COMPILE_GEO
+uint32_t uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_geo(uint64_t ptr, RustBuffer kind, int64_t now_millis, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_GEO_SOURCES
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_GEO_SOURCES
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_geo_sources(uint64_t ptr, int64_t now_millis, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SEED_KERNEL_GEODATA
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SEED_KERNEL_GEODATA
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_seed_kernel_geodata(uint64_t ptr, RustBuffer kernel_home, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_LATENCY_TEST_BATCH
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_LATENCY_TEST_BATCH
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_latency_test_batch(uint64_t ptr, RustBuffer ids, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_NODE_DETAIL
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_NODE_DETAIL
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_node_detail(uint64_t ptr, uint64_t id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_NODE_FUNNEL
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_NODE_FUNNEL
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_node_funnel(uint64_t ptr, int64_t now_millis, int64_t max_age_millis, int32_t threshold_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_RECORD_URL_TEST
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_RECORD_URL_TEST
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_record_url_test(uint64_t ptr, RustBuffer result_json, int64_t now_millis, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCAN_TARGETS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCAN_TARGETS
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_scan_targets(uint64_t ptr, RustBuffer query, uint32_t limit, int64_t now_millis, int64_t max_age_millis, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENE_FUNNEL
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENE_FUNNEL
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_funnel(uint64_t ptr, RustBuffer scene_id, int64_t now_millis, int64_t max_age_millis, int32_t threshold_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_TCP_PING_TARGETS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_TCP_PING_TARGETS
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_tcp_ping_targets(uint64_t ptr, RustBuffer ids, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_TESTED_COUNT
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_TESTED_COUNT
+uint64_t uniffi_zephyr_mobile_core_fn_method_mobilecore_tested_count(uint64_t ptr, int64_t now_millis, int64_t max_age_millis, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_COMPILE_RULE_PROVIDER
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_COMPILE_RULE_PROVIDER
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_rule_provider(uint64_t ptr, RustBuffer name, RustBuffer body, int64_t now_millis, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_RULE_PROVIDERS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_RULE_PROVIDERS
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_rule_providers(uint64_t ptr, int64_t now_millis, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_APPLY_SCENE_CHANGE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_APPLY_SCENE_CHANGE
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_apply_scene_change(uint64_t ptr, RustBuffer scene_id, uint64_t node_id, int64_t now_millis, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_GLOBAL_NODE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_GLOBAL_NODE
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_global_node(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_HOST_OVERRIDE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_HOST_OVERRIDE
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_host_override(uint64_t ptr, RustBuffer host, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_LATENCY_TTL_HOURS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_LATENCY_TTL_HOURS
+uint32_t uniffi_zephyr_mobile_core_fn_method_mobilecore_latency_ttl_hours(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_OVERRIDE_HOST
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_OVERRIDE_HOST
+void uniffi_zephyr_mobile_core_fn_method_mobilecore_override_host(uint64_t ptr, RustBuffer host, RustBuffer target, RustBuffer scene_id, int8_t persistent, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_PREVIEW_GLOBAL_CHANGE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_PREVIEW_GLOBAL_CHANGE
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_global_change(uint64_t ptr, uint64_t node_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_PREVIEW_SCENE_CHANGE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_PREVIEW_SCENE_CHANGE
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_scene_change(uint64_t ptr, RustBuffer scene_id, uint64_t node_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_PREVIEW_SCENE_NODE_FILTER
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_PREVIEW_SCENE_NODE_FILTER
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_scene_node_filter(uint64_t ptr, RustBuffer scene_id, RustBuffer filter, int64_t now_millis, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REPORT_SCENE_EXIT
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REPORT_SCENE_EXIT
+void uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_exit(uint64_t ptr, RustBuffer scene_id, RustBuffer ip, RustBuffer region, int64_t tested_at, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REPORT_SCENE_SERVICE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REPORT_SCENE_SERVICE
+void uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_service(uint64_t ptr, RustBuffer scene_id, RustBuffer app_id, int8_t ok, int64_t now_millis, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REPORT_SCENE_TRACE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_REPORT_SCENE_TRACE
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_trace(uint64_t ptr, RustBuffer scene_id, RustBuffer body, int64_t now_millis, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENE_CANDIDATES
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENE_CANDIDATES
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_candidates(uint64_t ptr, RustBuffer scene_id, RustBuffer region, int64_t now_millis, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENE_EXIT_PROBE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENE_EXIT_PROBE
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_exit_probe(uint64_t ptr, RustBuffer scene_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENE_FOR_HOST
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENE_FOR_HOST
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_for_host(uint64_t ptr, RustBuffer host, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENE_PROBE_TARGETS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENE_PROBE_TARGETS
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_probe_targets(uint64_t ptr, RustBuffer scene_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENES
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SCENES
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_scenes(uint64_t ptr, int64_t now_millis, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_GLOBAL_NODE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_GLOBAL_NODE
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_set_global_node(uint64_t ptr, uint64_t node_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_LATENCY_TTL_HOURS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_LATENCY_TTL_HOURS
+void uniffi_zephyr_mobile_core_fn_method_mobilecore_set_latency_ttl_hours(uint64_t ptr, uint32_t hours, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_SCENE_EXCEPTION
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_SCENE_EXCEPTION
+void uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_exception(uint64_t ptr, RustBuffer scene_id, RustBuffer app_id, RustBuffer node_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_SCENE_NODE_FILTER
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_SCENE_NODE_FILTER
+void uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_node_filter(uint64_t ptr, RustBuffer scene_id, RustBuffer filter, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_SCENE_SOURCE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_SET_SCENE_SOURCE
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_source(uint64_t ptr, RustBuffer scene_id, RustBuffer source, int64_t now_millis, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_STORAGE_INFO
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MOBILECORE_STORAGE_INFO
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mobilecore_storage_info(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_CLONE_MIHOMOCLIENT
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_CLONE_MIHOMOCLIENT
+uint64_t uniffi_zephyr_mobile_core_fn_clone_mihomoclient(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_FREE_MIHOMOCLIENT
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_FREE_MIHOMOCLIENT
+void uniffi_zephyr_mobile_core_fn_free_mihomoclient(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_CONSTRUCTOR_MIHOMOCLIENT_NEW
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_CONSTRUCTOR_MIHOMOCLIENT_NEW
+uint64_t uniffi_zephyr_mobile_core_fn_constructor_mihomoclient_new(RustBuffer socket_path, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_ACTIVE_CONNECTIONS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_ACTIVE_CONNECTIONS
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mihomoclient_active_connections(uint64_t ptr, uint32_t limit, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_CLOSE_ALL_CONNECTIONS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_CLOSE_ALL_CONNECTIONS
+void uniffi_zephyr_mobile_core_fn_method_mihomoclient_close_all_connections(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_CLOSE_CONNECTION
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_CLOSE_CONNECTION
+void uniffi_zephyr_mobile_core_fn_method_mihomoclient_close_connection(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_GROUP_MEMBERS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_GROUP_MEMBERS
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mihomoclient_group_members(uint64_t ptr, RustBuffer group, uint32_t offset, uint32_t limit, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_HOST_TRACE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_HOST_TRACE
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mihomoclient_host_trace(uint64_t ptr, RustBuffer host, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_POLICY_GROUPS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_POLICY_GROUPS
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mihomoclient_policy_groups(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_RECENT_HOSTS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_RECENT_HOSTS
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mihomoclient_recent_hosts(uint64_t ptr, uint32_t limit, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_SELECT_IN_GROUP
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_SELECT_IN_GROUP
+void uniffi_zephyr_mobile_core_fn_method_mihomoclient_select_in_group(uint64_t ptr, RustBuffer group, RustBuffer member, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_SET_LOG_LEVEL
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_SET_LOG_LEVEL
+void uniffi_zephyr_mobile_core_fn_method_mihomoclient_set_log_level(uint64_t ptr, RustBuffer level, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_SET_MODE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_SET_MODE
+void uniffi_zephyr_mobile_core_fn_method_mihomoclient_set_mode(uint64_t ptr, RustBuffer mode, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_TEST_GROUP
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_TEST_GROUP
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mihomoclient_test_group(uint64_t ptr, RustBuffer group, RustBuffer url, uint32_t timeout_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_VERSION
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_METHOD_MIHOMOCLIENT_VERSION
+RustBuffer uniffi_zephyr_mobile_core_fn_method_mihomoclient_version(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_INIT_CALLBACK_VTABLE_BUILDPROGRESS
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_INIT_CALLBACK_VTABLE_BUILDPROGRESS
-void uniffi_zephyr_mobile_core_fn_init_callback_vtable_buildprogress(UniffiVTableCallbackInterfaceBuildProgress* _Nonnull vtable
+void uniffi_zephyr_mobile_core_fn_init_callback_vtable_buildprogress(const UniffiVTableCallbackInterfaceBuildProgress* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_FUNC_REDACT_DIAGNOSTIC
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_FUNC_REDACT_DIAGNOSTIC
+RustBuffer uniffi_zephyr_mobile_core_fn_func_redact_diagnostic(RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_FUNC_CORE_GREETING
@@ -710,11 +708,6 @@ int8_t uniffi_zephyr_mobile_core_fn_func_is_public_fetch_address(RustBuffer ip, 
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_FUNC_PARSE_IMPORT_PAYLOAD
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_FUNC_PARSE_IMPORT_PAYLOAD
 RustBuffer uniffi_zephyr_mobile_core_fn_func_parse_import_payload(RustBuffer payload, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_FUNC_REDACT_DIAGNOSTIC
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_FN_FUNC_REDACT_DIAGNOSTIC
-RustBuffer uniffi_zephyr_mobile_core_fn_func_redact_diagnostic(RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_ZEPHYR_MOBILE_CORE_RUSTBUFFER_ALLOC
@@ -937,26 +930,6 @@ void ffi_zephyr_mobile_core_rust_future_free_f64(uint64_t handle
 double ffi_zephyr_mobile_core_rust_future_complete_f64(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_FFI_ZEPHYR_MOBILE_CORE_RUST_FUTURE_POLL_POINTER
-#define UNIFFI_FFIDEF_FFI_ZEPHYR_MOBILE_CORE_RUST_FUTURE_POLL_POINTER
-void ffi_zephyr_mobile_core_rust_future_poll_pointer(uint64_t handle, UniffiRustFutureContinuationCallback _Nonnull callback, uint64_t callback_data
-);
-#endif
-#ifndef UNIFFI_FFIDEF_FFI_ZEPHYR_MOBILE_CORE_RUST_FUTURE_CANCEL_POINTER
-#define UNIFFI_FFIDEF_FFI_ZEPHYR_MOBILE_CORE_RUST_FUTURE_CANCEL_POINTER
-void ffi_zephyr_mobile_core_rust_future_cancel_pointer(uint64_t handle
-);
-#endif
-#ifndef UNIFFI_FFIDEF_FFI_ZEPHYR_MOBILE_CORE_RUST_FUTURE_FREE_POINTER
-#define UNIFFI_FFIDEF_FFI_ZEPHYR_MOBILE_CORE_RUST_FUTURE_FREE_POINTER
-void ffi_zephyr_mobile_core_rust_future_free_pointer(uint64_t handle
-);
-#endif
-#ifndef UNIFFI_FFIDEF_FFI_ZEPHYR_MOBILE_CORE_RUST_FUTURE_COMPLETE_POINTER
-#define UNIFFI_FFIDEF_FFI_ZEPHYR_MOBILE_CORE_RUST_FUTURE_COMPLETE_POINTER
-void*_Nonnull ffi_zephyr_mobile_core_rust_future_complete_pointer(uint64_t handle, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_FFI_ZEPHYR_MOBILE_CORE_RUST_FUTURE_POLL_RUST_BUFFER
 #define UNIFFI_FFIDEF_FFI_ZEPHYR_MOBILE_CORE_RUST_FUTURE_POLL_RUST_BUFFER
 void ffi_zephyr_mobile_core_rust_future_poll_rust_buffer(uint64_t handle, UniffiRustFutureContinuationCallback _Nonnull callback, uint64_t callback_data
@@ -997,6 +970,12 @@ void ffi_zephyr_mobile_core_rust_future_free_void(uint64_t handle
 void ffi_zephyr_mobile_core_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_FUNC_REDACT_DIAGNOSTIC
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_FUNC_REDACT_DIAGNOSTIC
+uint16_t uniffi_zephyr_mobile_core_checksum_func_redact_diagnostic(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_FUNC_CORE_GREETING
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_FUNC_CORE_GREETING
 uint16_t uniffi_zephyr_mobile_core_checksum_func_core_greeting(void
@@ -1021,9 +1000,399 @@ uint16_t uniffi_zephyr_mobile_core_checksum_func_parse_import_payload(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_FUNC_REDACT_DIAGNOSTIC
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_FUNC_REDACT_DIAGNOSTIC
-uint16_t uniffi_zephyr_mobile_core_checksum_func_redact_diagnostic(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_CACHED_LATENCIES
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_CACHED_LATENCIES
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_cached_latencies(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_COMPILE_RULE_LAYER
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_COMPILE_RULE_LAYER
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_rule_layer(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_DELETE_SUBSCRIPTION
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_DELETE_SUBSCRIPTION
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_delete_subscription(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_DUE_SUBSCRIPTIONS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_DUE_SUBSCRIPTIONS
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_due_subscriptions(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_FASTEST_NODES
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_FASTEST_NODES
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_fastest_nodes(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_IMPORT_SUBSCRIPTION
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_IMPORT_SUBSCRIPTION
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_import_subscription(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_LOAD_RULES
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_LOAD_RULES
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_load_rules(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_NODE_INDEX
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_NODE_INDEX
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_index(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_NODE_ROWS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_NODE_ROWS
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_rows(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_PREVIEW_SUBSCRIPTION_UPDATE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_PREVIEW_SUBSCRIPTION_UPDATE
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_subscription_update(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_QUERY_NODES
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_QUERY_NODES
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_query_nodes(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REBUILD_FROM_SUBSCRIPTIONS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REBUILD_FROM_SUBSCRIPTIONS
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_from_subscriptions(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REBUILD_MOCK_NODES
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REBUILD_MOCK_NODES
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_mock_nodes(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REBUILD_MOCK_NODES_WITH_PROGRESS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REBUILD_MOCK_NODES_WITH_PROGRESS
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_mock_nodes_with_progress(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REBUILD_NODES
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REBUILD_NODES
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_nodes(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REBUILD_NODES_WITH_PROGRESS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REBUILD_NODES_WITH_PROGRESS
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_nodes_with_progress(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RECORD_LATENCIES
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RECORD_LATENCIES
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_latencies(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RULE_STATS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RULE_STATS
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_rule_stats(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RUNTIME_CONFIG
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RUNTIME_CONFIG
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RUNTIME_CONFIG_NOTES
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RUNTIME_CONFIG_NOTES
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_notes(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_ACTIVE_SUBSCRIPTION
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_ACTIVE_SUBSCRIPTION
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_active_subscription(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_SUBSCRIPTION_AUTO_UPDATE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_SUBSCRIPTION_AUTO_UPDATE
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_subscription_auto_update(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SUBSCRIPTION_FETCH_URL
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SUBSCRIPTION_FETCH_URL
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscription_fetch_url(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SUBSCRIPTIONS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SUBSCRIPTIONS
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscriptions(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SUBSCRIPTIONS_SUMMARY
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SUBSCRIPTIONS_SUMMARY
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscriptions_summary(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SYNC_SUBSCRIPTION_RULES
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SYNC_SUBSCRIPTION_RULES
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_sync_subscription_rules(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_TEST_RULE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_TEST_RULE
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_test_rule(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_UPDATE_SUBSCRIPTION
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_UPDATE_SUBSCRIPTION
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_update_subscription(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_FAILOVER_POLICY
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_FAILOVER_POLICY
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_failover_policy(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REPORT_SCENE_PROBE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REPORT_SCENE_PROBE
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_probe(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_FAILOVER_POLICY
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_FAILOVER_POLICY
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_failover_policy(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_COMPILE_GEO
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_COMPILE_GEO
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_geo(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_GEO_SOURCES
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_GEO_SOURCES
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_geo_sources(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SEED_KERNEL_GEODATA
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SEED_KERNEL_GEODATA
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_seed_kernel_geodata(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_LATENCY_TEST_BATCH
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_LATENCY_TEST_BATCH
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_latency_test_batch(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_NODE_DETAIL
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_NODE_DETAIL
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_detail(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_NODE_FUNNEL
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_NODE_FUNNEL
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_funnel(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RECORD_URL_TEST
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RECORD_URL_TEST
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_url_test(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCAN_TARGETS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCAN_TARGETS
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_scan_targets(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENE_FUNNEL
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENE_FUNNEL
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_funnel(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_TCP_PING_TARGETS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_TCP_PING_TARGETS
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_tcp_ping_targets(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_TESTED_COUNT
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_TESTED_COUNT
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_tested_count(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_COMPILE_RULE_PROVIDER
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_COMPILE_RULE_PROVIDER
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_rule_provider(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RULE_PROVIDERS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RULE_PROVIDERS
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_rule_providers(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_APPLY_SCENE_CHANGE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_APPLY_SCENE_CHANGE
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_apply_scene_change(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_GLOBAL_NODE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_GLOBAL_NODE
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_global_node(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_HOST_OVERRIDE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_HOST_OVERRIDE
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_host_override(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_LATENCY_TTL_HOURS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_LATENCY_TTL_HOURS
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_latency_ttl_hours(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_OVERRIDE_HOST
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_OVERRIDE_HOST
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_override_host(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_PREVIEW_GLOBAL_CHANGE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_PREVIEW_GLOBAL_CHANGE
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_global_change(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_PREVIEW_SCENE_CHANGE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_PREVIEW_SCENE_CHANGE
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_scene_change(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_PREVIEW_SCENE_NODE_FILTER
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_PREVIEW_SCENE_NODE_FILTER
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_scene_node_filter(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REPORT_SCENE_EXIT
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REPORT_SCENE_EXIT
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_exit(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REPORT_SCENE_SERVICE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REPORT_SCENE_SERVICE
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_service(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REPORT_SCENE_TRACE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REPORT_SCENE_TRACE
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_trace(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENE_CANDIDATES
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENE_CANDIDATES
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_candidates(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENE_EXIT_PROBE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENE_EXIT_PROBE
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_exit_probe(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENE_FOR_HOST
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENE_FOR_HOST
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_for_host(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENE_PROBE_TARGETS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENE_PROBE_TARGETS
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_probe_targets(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENES
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENES
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_scenes(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_GLOBAL_NODE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_GLOBAL_NODE
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_global_node(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_LATENCY_TTL_HOURS
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_LATENCY_TTL_HOURS
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_latency_ttl_hours(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_SCENE_EXCEPTION
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_SCENE_EXCEPTION
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_exception(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_SCENE_NODE_FILTER
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_SCENE_NODE_FILTER
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_node_filter(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_SCENE_SOURCE
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_SCENE_SOURCE
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_source(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_STORAGE_INFO
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_STORAGE_INFO
+uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_storage_info(void
     
 );
 #endif
@@ -1099,411 +1468,15 @@ uint16_t uniffi_zephyr_mobile_core_checksum_method_mihomoclient_version(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_APPLY_SCENE_CHANGE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_APPLY_SCENE_CHANGE
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_apply_scene_change(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_CACHED_LATENCIES
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_CACHED_LATENCIES
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_cached_latencies(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_COMPILE_GEO
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_COMPILE_GEO
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_geo(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_COMPILE_RULE_LAYER
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_COMPILE_RULE_LAYER
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_rule_layer(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_COMPILE_RULE_PROVIDER
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_COMPILE_RULE_PROVIDER
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_rule_provider(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_DELETE_SUBSCRIPTION
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_DELETE_SUBSCRIPTION
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_delete_subscription(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_DUE_SUBSCRIPTIONS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_DUE_SUBSCRIPTIONS
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_due_subscriptions(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_FAILOVER_POLICY
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_FAILOVER_POLICY
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_failover_policy(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_FASTEST_NODES
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_FASTEST_NODES
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_fastest_nodes(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_GEO_SOURCES
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_GEO_SOURCES
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_geo_sources(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_GLOBAL_NODE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_GLOBAL_NODE
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_global_node(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_HOST_OVERRIDE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_HOST_OVERRIDE
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_host_override(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_IMPORT_SUBSCRIPTION
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_IMPORT_SUBSCRIPTION
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_import_subscription(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_LATENCY_TEST_BATCH
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_LATENCY_TEST_BATCH
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_latency_test_batch(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_LATENCY_TTL_HOURS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_LATENCY_TTL_HOURS
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_latency_ttl_hours(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_LOAD_RULES
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_LOAD_RULES
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_load_rules(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_NODE_DETAIL
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_NODE_DETAIL
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_detail(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_NODE_FUNNEL
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_NODE_FUNNEL
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_funnel(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_NODE_INDEX
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_NODE_INDEX
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_index(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_NODE_ROWS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_NODE_ROWS
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_rows(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_OVERRIDE_HOST
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_OVERRIDE_HOST
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_override_host(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_PREVIEW_GLOBAL_CHANGE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_PREVIEW_GLOBAL_CHANGE
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_global_change(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_PREVIEW_SCENE_CHANGE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_PREVIEW_SCENE_CHANGE
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_scene_change(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_PREVIEW_SCENE_NODE_FILTER
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_PREVIEW_SCENE_NODE_FILTER
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_scene_node_filter(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_PREVIEW_SUBSCRIPTION_UPDATE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_PREVIEW_SUBSCRIPTION_UPDATE
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_subscription_update(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_QUERY_NODES
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_QUERY_NODES
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_query_nodes(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REBUILD_FROM_SUBSCRIPTIONS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REBUILD_FROM_SUBSCRIPTIONS
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_from_subscriptions(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REBUILD_MOCK_NODES
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REBUILD_MOCK_NODES
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_mock_nodes(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REBUILD_MOCK_NODES_WITH_PROGRESS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REBUILD_MOCK_NODES_WITH_PROGRESS
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_mock_nodes_with_progress(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REBUILD_NODES
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REBUILD_NODES
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_nodes(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REBUILD_NODES_WITH_PROGRESS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REBUILD_NODES_WITH_PROGRESS
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_nodes_with_progress(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RECORD_LATENCIES
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RECORD_LATENCIES
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_latencies(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RECORD_URL_TEST
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RECORD_URL_TEST
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_url_test(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REPORT_SCENE_EXIT
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REPORT_SCENE_EXIT
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_exit(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REPORT_SCENE_PROBE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REPORT_SCENE_PROBE
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_probe(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REPORT_SCENE_SERVICE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REPORT_SCENE_SERVICE
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_service(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REPORT_SCENE_TRACE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_REPORT_SCENE_TRACE
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_trace(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RULE_PROVIDERS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RULE_PROVIDERS
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_rule_providers(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RULE_STATS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RULE_STATS
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_rule_stats(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RUNTIME_CONFIG
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RUNTIME_CONFIG
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RUNTIME_CONFIG_NOTES
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_RUNTIME_CONFIG_NOTES
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_notes(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCAN_TARGETS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCAN_TARGETS
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_scan_targets(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENE_CANDIDATES
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENE_CANDIDATES
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_candidates(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENE_EXIT_PROBE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENE_EXIT_PROBE
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_exit_probe(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENE_FOR_HOST
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENE_FOR_HOST
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_for_host(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENE_FUNNEL
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENE_FUNNEL
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_funnel(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENE_PROBE_TARGETS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENE_PROBE_TARGETS
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_probe_targets(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENES
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SCENES
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_scenes(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SEED_KERNEL_GEODATA
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SEED_KERNEL_GEODATA
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_seed_kernel_geodata(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_ACTIVE_SUBSCRIPTION
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_ACTIVE_SUBSCRIPTION
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_active_subscription(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_FAILOVER_POLICY
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_FAILOVER_POLICY
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_failover_policy(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_GLOBAL_NODE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_GLOBAL_NODE
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_global_node(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_LATENCY_TTL_HOURS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_LATENCY_TTL_HOURS
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_latency_ttl_hours(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_SCENE_EXCEPTION
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_SCENE_EXCEPTION
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_exception(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_SCENE_NODE_FILTER
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_SCENE_NODE_FILTER
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_node_filter(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_SCENE_SOURCE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_SCENE_SOURCE
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_source(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_SUBSCRIPTION_AUTO_UPDATE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SET_SUBSCRIPTION_AUTO_UPDATE
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_subscription_auto_update(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_STORAGE_INFO
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_STORAGE_INFO
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_storage_info(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SUBSCRIPTION_FETCH_URL
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SUBSCRIPTION_FETCH_URL
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscription_fetch_url(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SUBSCRIPTIONS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SUBSCRIPTIONS
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscriptions(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SUBSCRIPTIONS_SUMMARY
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SUBSCRIPTIONS_SUMMARY
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscriptions_summary(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SYNC_SUBSCRIPTION_RULES
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_SYNC_SUBSCRIPTION_RULES
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_sync_subscription_rules(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_TCP_PING_TARGETS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_TCP_PING_TARGETS
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_tcp_ping_targets(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_TEST_RULE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_TEST_RULE
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_test_rule(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_TESTED_COUNT
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_TESTED_COUNT
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_tested_count(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_UPDATE_SUBSCRIPTION
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_METHOD_MOBILECORE_UPDATE_SUBSCRIPTION
-uint16_t uniffi_zephyr_mobile_core_checksum_method_mobilecore_update_subscription(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_CONSTRUCTOR_MOBILECORE_NEW
+#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_CONSTRUCTOR_MOBILECORE_NEW
+uint16_t uniffi_zephyr_mobile_core_checksum_constructor_mobilecore_new(void
     
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_CONSTRUCTOR_MIHOMOCLIENT_NEW
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_CONSTRUCTOR_MIHOMOCLIENT_NEW
 uint16_t uniffi_zephyr_mobile_core_checksum_constructor_mihomoclient_new(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_CONSTRUCTOR_MOBILECORE_NEW
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_MOBILE_CORE_CHECKSUM_CONSTRUCTOR_MOBILECORE_NEW
-uint16_t uniffi_zephyr_mobile_core_checksum_constructor_mobilecore_new(void
     
 );
 #endif

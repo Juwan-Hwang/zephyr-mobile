@@ -12,67 +12,73 @@
 - Go 标准库与运行时（go1.27.4）：BSD-3-Clause。
 - ⚠️ `github.com/rasky/go-lzo` v0.0.0-20200203143853-96a758eda86e：README 称沿用原 LZO 的 GPLv2（原 LZO 库为 GPL-2.0-or-later）；若为 GPL-2.0-only 则与 GPL-3.0 不兼容，由上游 mihomo 引入，需跟进。
 
-## Rust 运行时依赖（core-mobile，151 个）
+## Rust 运行时依赖（core-mobile，164 个）
 
 目标：`aarch64-apple-ios`、`aarch64-apple-ios-sim`、`aarch64-linux-android`、`x86_64-linux-android`；不含 dev / build 依赖与 proc-macro。
 
-许可分布：MIT OR Apache-2.0 ×81，MIT ×18，Unicode-3.0 ×15，Apache-2.0 OR MIT ×12，MPL-2.0 ×6，MIT/Apache-2.0 ×5，Unlicense OR MIT ×3，Apache-2.0 ×2，Zlib ×2，Zlib OR Apache-2.0 OR MIT ×2，(MIT OR Apache-2.0) AND Unicode-3.0 ×1，Apache-2.0 OR BSL-1.0 ×1，BSD-2-Clause OR Apache-2.0 OR MIT ×1，BSD-3-Clause ×1，BSL-1.0 ×1
+许可分布：MIT OR Apache-2.0 ×89，MIT ×19，Unicode-3.0 ×15，Apache-2.0 OR MIT ×14，MPL-2.0 ×7，Unlicense OR MIT ×4，Apache-2.0 ×3，(MIT OR Apache-2.0) AND Unicode-3.0 ×2，Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT ×2，MIT/Apache-2.0 ×2，Zlib ×2，Zlib OR Apache-2.0 OR MIT ×2，Apache-2.0 OR BSL-1.0 ×1，Apache-2.0 WITH LLVM-exception ×1，BSL-1.0 ×1
 
 | crate | 版本 | 许可（Cargo.toml） | 来源 |
 |---|---|---|---|
-| aead | 0.5.2 | MIT OR Apache-2.0 | crates.io |
-| aes | 0.8.4 | MIT OR Apache-2.0 | crates.io |
-| aes-gcm | 0.10.3 | Apache-2.0 OR MIT | crates.io |
+| aead | 0.6.1 | MIT OR Apache-2.0 | crates.io |
+| aes | 0.9.4 | MIT OR Apache-2.0 | crates.io |
+| aes-gcm | 0.11.1 | Apache-2.0 OR MIT | crates.io |
 | aho-corasick | 1.1.5 | Unlicense OR MIT | crates.io |
 | allocator-api2 | 0.2.21 | MIT OR Apache-2.0 | crates.io |
 | android_system_properties | 0.1.6 | MIT OR Apache-2.0 | crates.io |
-| anstream | 1.0.0 | MIT OR Apache-2.0 | crates.io |
 | anstyle | 1.0.14 | MIT OR Apache-2.0 | crates.io |
-| anstyle-parse | 1.0.0 | MIT OR Apache-2.0 | crates.io |
-| anstyle-query | 1.1.5 | MIT OR Apache-2.0 | crates.io |
 | anyhow | 1.0.104 | MIT OR Apache-2.0 | crates.io |
-| askama | 0.12.1 | MIT OR Apache-2.0 | crates.io |
-| askama_escape | 0.10.3 | MIT OR Apache-2.0 | crates.io |
+| askama | 0.16.1 | MIT OR Apache-2.0 | crates.io |
 | base64 | 0.22.1 | MIT OR Apache-2.0 | crates.io |
+| base64 | 0.23.1 | MIT OR Apache-2.0 | crates.io |
+| bitflags | 2.13.2 | MIT OR Apache-2.0 | crates.io |
 | block-buffer | 0.10.4 | MIT OR Apache-2.0 | crates.io |
+| block-buffer | 0.12.3 | MIT OR Apache-2.0 | crates.io |
 | bytemuck | 1.25.2 | Zlib OR Apache-2.0 OR MIT | crates.io |
 | byteorder | 1.5.0 | Unlicense OR MIT | crates.io |
 | bytes | 1.12.1 | MIT | crates.io |
 | camino | 1.2.6 | MIT OR Apache-2.0 | crates.io |
-| cargo-platform | 0.1.9 | MIT OR Apache-2.0 | crates.io |
-| cargo_metadata | 0.15.4 | MIT | crates.io |
+| cargo-platform | 0.3.5 | MIT OR Apache-2.0 | crates.io |
+| cargo_metadata | 0.23.1 | MIT | crates.io |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 | crates.io |
+| chacha20 | 0.10.2 | MIT OR Apache-2.0 | crates.io |
 | chrono | 0.4.45 | MIT OR Apache-2.0 | crates.io |
-| cipher | 0.4.4 | MIT OR Apache-2.0 | crates.io |
+| cipher | 0.5.3 | MIT OR Apache-2.0 | crates.io |
 | clap | 4.6.7 | MIT OR Apache-2.0 | crates.io |
 | clap_builder | 4.6.7 | MIT OR Apache-2.0 | crates.io |
 | clap_lex | 1.1.1 | MIT OR Apache-2.0 | crates.io |
 | clash-prism-core | 0.1.5 | Apache-2.0 | crates.io |
 | clash-prism-smart | 0.1.1 | Apache-2.0 | crates.io |
-| colorchoice | 1.0.5 | MIT OR Apache-2.0 | crates.io |
+| cmov | 0.5.4 | Apache-2.0 OR MIT | crates.io |
+| codespan-reporting | 0.13.1 | Apache-2.0 | crates.io |
 | core-foundation-sys | 0.8.7 | MIT OR Apache-2.0 | crates.io |
+| cpubits | 0.1.1 | MIT OR Apache-2.0 | crates.io |
 | cpufeatures | 0.2.17 | MIT OR Apache-2.0 | crates.io |
+| cpufeatures | 0.3.2 | MIT OR Apache-2.0 | crates.io |
 | crossbeam-utils | 0.8.23 | MIT OR Apache-2.0 | crates.io |
 | crypto-common | 0.1.7 | MIT OR Apache-2.0 | crates.io |
-| ctr | 0.9.2 | MIT OR Apache-2.0 | crates.io |
+| crypto-common | 0.2.2 | MIT OR Apache-2.0 | crates.io |
+| ctr | 0.10.1 | MIT OR Apache-2.0 | crates.io |
+| ctutils | 0.4.9 | Apache-2.0 OR MIT | crates.io |
 | dashmap | 6.2.1 | MIT | crates.io |
 | digest | 0.10.7 | MIT OR Apache-2.0 | crates.io |
 | equivalent | 1.0.3 | Apache-2.0 OR MIT | crates.io |
+| errno | 0.3.14 | MIT OR Apache-2.0 | crates.io |
+| fastrand | 2.5.0 | Apache-2.0 OR MIT | crates.io |
 | foldhash | 0.1.5 | Zlib | crates.io |
 | foldhash | 0.2.0 | Zlib | crates.io |
 | form_urlencoded | 1.2.2 | MIT OR Apache-2.0 | crates.io |
-| fs-err | 2.11.0 | MIT/Apache-2.0 | crates.io |
+| fs-err | 3.3.3 | MIT OR Apache-2.0 | crates.io |
 | generic-array | 0.14.7 | MIT | crates.io |
-| getrandom | 0.2.17 | MIT OR Apache-2.0 | crates.io |
-| getrandom | 0.3.4 | MIT OR Apache-2.0 | crates.io |
 | getrandom | 0.4.3 | MIT OR Apache-2.0 | crates.io |
-| ghash | 0.5.1 | Apache-2.0 OR MIT | crates.io |
+| ghash | 0.6.0 | Apache-2.0 OR MIT | crates.io |
 | glob | 0.3.4 | MIT OR Apache-2.0 | crates.io |
 | goblin | 0.8.2 | MIT | crates.io |
 | hashbrown | 0.14.5 | MIT OR Apache-2.0 | crates.io |
 | hashbrown | 0.15.5 | MIT OR Apache-2.0 | crates.io |
 | hashbrown | 0.17.1 | MIT OR Apache-2.0 | crates.io |
 | heck | 0.5.0 | MIT OR Apache-2.0 | crates.io |
+| hybrid-array | 0.4.16 | MIT OR Apache-2.0 | crates.io |
 | iana-time-zone | 0.1.65 | MIT OR Apache-2.0 | crates.io |
 | icu_collections | 2.4.0 | Unicode-3.0 | crates.io |
 | icu_locale_core | 2.4.0 | Unicode-3.0 | crates.io |
@@ -84,10 +90,10 @@
 | idna | 1.1.0 | MIT OR Apache-2.0 | crates.io |
 | idna_adapter | 1.2.2 | Apache-2.0 OR MIT | crates.io |
 | indexmap | 2.14.2 | Apache-2.0 OR MIT | crates.io |
-| inout | 0.1.4 | MIT OR Apache-2.0 | crates.io |
-| is_terminal_polyfill | 1.70.2 | MIT OR Apache-2.0 | crates.io |
+| inout | 0.2.6 | MIT OR Apache-2.0 | crates.io |
 | itoa | 1.0.18 | MIT OR Apache-2.0 | crates.io |
 | libc | 0.2.191 | MIT OR Apache-2.0 | crates.io |
+| linux-raw-sys | 0.12.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | crates.io |
 | litemap | 0.8.3 | Unicode-3.0 | crates.io |
 | lock_api | 0.4.14 | MIT OR Apache-2.0 | crates.io |
 | log | 0.4.35 | MIT OR Apache-2.0 | crates.io |
@@ -97,24 +103,23 @@
 | nom | 7.1.3 | MIT | crates.io |
 | num-traits | 0.2.19 | MIT OR Apache-2.0 | crates.io |
 | once_cell | 1.21.4 | MIT OR Apache-2.0 | crates.io |
-| opaque-debug | 0.3.1 | MIT OR Apache-2.0 | crates.io |
 | parking_lot | 0.12.5 | MIT OR Apache-2.0 | crates.io |
 | parking_lot_core | 0.9.12 | MIT OR Apache-2.0 | crates.io |
 | percent-encoding | 2.3.2 | MIT OR Apache-2.0 | crates.io |
 | pin-project-lite | 0.2.17 | Apache-2.0 OR MIT | crates.io |
 | plain | 0.2.3 | MIT/Apache-2.0 | crates.io |
-| polyval | 0.6.2 | Apache-2.0 OR MIT | crates.io |
+| polyval | 0.7.3 | Apache-2.0 OR MIT | crates.io |
 | potential_utf | 0.1.6 | Unicode-3.0 | crates.io |
-| ppv-lite86 | 0.2.21 | MIT OR Apache-2.0 | crates.io |
-| rand | 0.9.5 | MIT OR Apache-2.0 | crates.io |
-| rand_chacha | 0.9.0 | MIT OR Apache-2.0 | crates.io |
-| rand_core | 0.6.4 | MIT OR Apache-2.0 | crates.io |
-| rand_core | 0.9.5 | MIT OR Apache-2.0 | crates.io |
+| proc-macro2 | 1.0.107 | MIT OR Apache-2.0 | crates.io |
+| quote | 1.0.47 | MIT OR Apache-2.0 | crates.io |
+| rand | 0.10.5 | MIT OR Apache-2.0 | crates.io |
+| rand_core | 0.10.1 | MIT OR Apache-2.0 | crates.io |
 | regex | 1.13.1 | MIT OR Apache-2.0 | crates.io |
 | regex-automata | 0.4.18 | MIT OR Apache-2.0 | crates.io |
 | regex-syntax | 0.8.11 | MIT OR Apache-2.0 | crates.io |
 | roaring | 0.10.12 | MIT OR Apache-2.0 | crates.io |
 | rustc-hash | 2.1.3 | Apache-2.0 OR MIT | crates.io |
+| rustix | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | crates.io |
 | ryu | 1.0.23 | Apache-2.0 OR BSL-1.0 | crates.io |
 | scopeguard | 1.2.0 | MIT OR Apache-2.0 | crates.io |
 | scroll | 0.12.0 | MIT | crates.io |
@@ -123,50 +128,58 @@
 | serde_core | 1.0.229 | MIT OR Apache-2.0 | crates.io |
 | serde_json | 1.0.154 | MIT OR Apache-2.0 | crates.io |
 | serde_spanned | 0.6.9 | MIT OR Apache-2.0 | crates.io |
+| serde_spanned | 1.1.3 | MIT OR Apache-2.0 | crates.io |
 | serde_yaml_ng | 0.10.0 | MIT | crates.io |
 | sha2 | 0.10.9 | MIT OR Apache-2.0 | crates.io |
-| siphasher | 0.3.11 | MIT/Apache-2.0 | crates.io |
+| siphasher | 1.0.6 | MIT OR Apache-2.0 | crates.io |
 | smallvec | 1.16.4 | MIT OR Apache-2.0 | crates.io |
 | smawk | 0.3.3 | MIT | crates.io |
 | stable_deref_trait | 1.2.1 | MIT OR Apache-2.0 | crates.io |
 | static_assertions | 1.1.0 | MIT OR Apache-2.0 | crates.io |
 | strsim | 0.11.1 | MIT | crates.io |
-| subtle | 2.6.1 | BSD-3-Clause | crates.io |
+| syn | 2.0.119 | MIT OR Apache-2.0 | crates.io |
+| target-lexicon | 0.13.6 | Apache-2.0 WITH LLVM-exception | crates.io |
+| tempfile | 3.27.0 | MIT OR Apache-2.0 | crates.io |
+| termcolor | 1.4.1 | Unlicense OR MIT | crates.io |
 | textwrap | 0.16.4 | MIT | crates.io |
 | thiserror | 1.0.69 | MIT OR Apache-2.0 | crates.io |
 | thiserror | 2.0.21 | MIT OR Apache-2.0 | crates.io |
 | tinystr | 0.8.5 | Unicode-3.0 | crates.io |
 | tinyvec | 1.13.3 | Zlib OR Apache-2.0 OR MIT | crates.io |
-| toml | 0.5.11 | MIT/Apache-2.0 | crates.io |
 | toml | 0.8.23 | MIT OR Apache-2.0 | crates.io |
+| toml | 1.2.3+spec-1.1.0 | MIT OR Apache-2.0 | crates.io |
 | toml_datetime | 0.6.11 | MIT OR Apache-2.0 | crates.io |
+| toml_datetime | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 | crates.io |
 | toml_edit | 0.22.27 | MIT OR Apache-2.0 | crates.io |
+| toml_parser | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 | crates.io |
 | toml_write | 0.1.2 | MIT OR Apache-2.0 | crates.io |
+| toml_writer | 1.2.0+spec-1.1.0 | MIT OR Apache-2.0 | crates.io |
 | tracing | 0.1.44 | MIT | crates.io |
 | tracing-core | 0.1.36 | MIT | crates.io |
 | typenum | 1.20.1 | MIT OR Apache-2.0 | crates.io |
+| unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | crates.io |
 | unicode-normalization | 0.1.26 | (MIT OR Apache-2.0) AND Unicode-3.0 | crates.io |
 | unicode-width | 0.2.3 | MIT OR Apache-2.0 | crates.io |
-| uniffi | 0.28.3 | MPL-2.0 | crates.io |
-| uniffi_bindgen | 0.28.3 | MPL-2.0 | crates.io |
-| uniffi_core | 0.28.3 | MPL-2.0 | crates.io |
-| uniffi_meta | 0.28.3 | MPL-2.0 | crates.io |
-| uniffi_testing | 0.28.3 | MPL-2.0 | crates.io |
-| uniffi_udl | 0.28.3 | MPL-2.0 | crates.io |
-| universal-hash | 0.5.1 | MIT OR Apache-2.0 | crates.io |
+| uniffi | 0.33.0 | MPL-2.0 | crates.io |
+| uniffi_bindgen | 0.33.0 | MPL-2.0 | crates.io |
+| uniffi_core | 0.33.0 | MPL-2.0 | crates.io |
+| uniffi_meta | 0.33.0 | MPL-2.0 | crates.io |
+| uniffi_parse_rs | 0.33.0 | MPL-2.0 | crates.io |
+| uniffi_pipeline | 0.33.0 | MPL-2.0 | crates.io |
+| uniffi_udl | 0.33.0 | MPL-2.0 | crates.io |
+| universal-hash | 0.6.1 | MIT OR Apache-2.0 | crates.io |
 | unsafe-libyaml | 0.2.11 | MIT | crates.io |
 | url | 2.5.8 | MIT OR Apache-2.0 | crates.io |
 | utf8_iter | 1.1.0 | Apache-2.0 OR MIT | crates.io |
-| utf8parse | 0.2.2 | Apache-2.0 OR MIT | crates.io |
 | utf_types | 1.0.0 | Apache-2.0 OR MIT | crates.io |
 | uuid | 1.29.0 | Apache-2.0 OR MIT | crates.io |
 | weedle2 | 5.0.0 | MIT | crates.io |
 | winnow | 0.7.15 | MIT | crates.io |
+| winnow | 1.0.5 | MIT | crates.io |
 | writeable | 0.6.4 | Unicode-3.0 | crates.io |
 | xxhash-rust | 0.8.19 | BSL-1.0 | crates.io |
 | yoke | 0.8.4 | Unicode-3.0 | crates.io |
 | zephyr-core | 0.1.0 | MIT | vendor/zephyr（子模块） |
-| zerocopy | 0.8.63 | BSD-2-Clause OR Apache-2.0 OR MIT | crates.io |
 | zerofrom | 0.1.8 | Unicode-3.0 | crates.io |
 | zerotrie | 0.2.5 | Unicode-3.0 | crates.io |
 | zerovec | 0.11.9 | Unicode-3.0 | crates.io |

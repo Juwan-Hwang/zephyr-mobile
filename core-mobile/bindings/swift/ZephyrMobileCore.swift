@@ -39,6 +39,74 @@ fileprivate extension ForeignBytes {
     init(bufferPointer: UnsafeBufferPointer<UInt8>) {
         self.init(len: Int32(bufferPointer.count), data: bufferPointer.baseAddress)
     }
+
+    init(rawBufferPointer: UnsafeRawBufferPointer) {
+        self.init(
+            len: Int32(rawBufferPointer.count),
+            data: rawBufferPointer.baseAddress?.assumingMemoryBound(to: UInt8.self)
+        )
+    }
+
+    init(mutableRawBufferPointer: UnsafeMutableRawBufferPointer) {
+        self.init(
+            len: Int32(mutableRawBufferPointer.count),
+            data: mutableRawBufferPointer.baseAddress?.assumingMemoryBound(to: UInt8.self)
+        )
+    }
+}
+
+// Converter for `&[u8]` / `[ByRef] bytes` arguments.
+//
+// Conforms to `FfiConverter` so the compiler enforces the full converter
+// method set. Only the scope-bound `lower(_:_body:)` overload is sound —
+// zero-copy byte buffers only flow foreign -> Rust, and only in argument
+// position. The four protocol-witness methods (`lift`, `lower`, `read`,
+// `write`) `fatalError` at runtime if anyone reaches them.
+//
+// The scope-bound `lower` takes a closure because the `ForeignBytes`
+// pointer is only guaranteed valid for the duration of
+// `Data.withUnsafeBytes`. Callers must run the full FFI call inside
+// the closure body.
+fileprivate enum FfiConverterByRefBytes: FfiConverter {
+    typealias SwiftType = Data
+    typealias FfiType = ForeignBytes
+
+    static func lower<R>(_ value: Data, _ body: (ForeignBytes) throws -> R) rethrows -> R {
+        return try value.withUnsafeBytes { rawBuf in
+            try body(ForeignBytes(rawBufferPointer: rawBuf))
+        }
+    }
+
+    static func lower(_ value: Data) -> ForeignBytes {
+        fatalError("ByRef bytes cannot use the plain lower: returning ForeignBytes escapes the Data.withUnsafeBytes scope. Use the scope-bound lower(_:_body:) overload instead.")
+    }
+
+    static func lift(_ value: ForeignBytes) throws -> Data {
+        fatalError("ByRef bytes cannot be lifted: zero-copy &[u8] only flows foreign->Rust")
+    }
+
+    static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Data {
+        fatalError("ByRef bytes cannot be read from a buffer: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
+    }
+
+    static func write(_ value: Data, into buf: inout [UInt8]) {
+        fatalError("ByRef bytes cannot be written to a buffer: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
+    }
+}
+
+// Converter for `&mut [u8]` / `[ByMutRef] bytes` arguments.
+//
+// Zero-copy and foreign -> Rust only, like `FfiConverterByRefBytes`, but the
+// buffer is writable: Rust's writes through the pointer land directly in the
+// caller's `Data`. The scope-bound `lower(_:_body:)` takes the `Data` `inout`
+// and runs the full FFI call inside `withUnsafeMutableBytes`, whose pointer is
+// only valid for the closure's duration.
+fileprivate enum FfiConverterByMutRefBytes {
+    static func lower<R>(_ value: inout Data, _ body: (ForeignBytes) throws -> R) rethrows -> R {
+        return try value.withUnsafeMutableBytes { rawBuf in
+            try body(ForeignBytes(mutableRawBufferPointer: rawBuf))
+        }
+    }
 }
 
 // For every type used in the interface, we provide helper methods for conveniently
@@ -281,7 +349,7 @@ private func makeRustCall<T, E: Swift.Error>(
     _ callback: (UnsafeMutablePointer<RustCallStatus>) -> T,
     errorHandler: ((RustBuffer) throws -> E)?
 ) throws -> T {
-    uniffiEnsureInitialized()
+    uniffiEnsureZephyrMobileCoreInitialized()
     var callStatus = RustCallStatus.init()
     let returnedVal = callback(&callStatus)
     try uniffiCheckCallStatus(callStatus: callStatus, errorHandler: errorHandler)
@@ -352,18 +420,29 @@ private func uniffiTraitInterfaceCallWithError<T, E>(
         callStatus.pointee.errorBuf = FfiConverterString.lower(String(describing: error))
     }
 }
-fileprivate class UniffiHandleMap<T> {
-    private var map: [UInt64: T] = [:]
+// Initial value and increment amount for handles. 
+// These ensure that SWIFT handles always have the lowest bit set
+fileprivate let UNIFFI_HANDLEMAP_INITIAL: UInt64 = 1
+fileprivate let UNIFFI_HANDLEMAP_DELTA: UInt64 = 2
+
+fileprivate final class UniffiHandleMap<T>: @unchecked Sendable {
+    // All mutation happens with this lock held, which is why we implement @unchecked Sendable.
     private let lock = NSLock()
-    private var currentHandle: UInt64 = 1
+    private var map: [UInt64: T] = [:]
+    private var currentHandle: UInt64 = UNIFFI_HANDLEMAP_INITIAL
 
     func insert(obj: T) -> UInt64 {
         lock.withLock {
-            let handle = currentHandle
-            currentHandle += 1
-            map[handle] = obj
-            return handle
+            return doInsert(obj)
         }
+    }
+
+    // Low-level insert function, this assumes `lock` is held.
+    private func doInsert(_ obj: T) -> UInt64 {
+        let handle = currentHandle
+        currentHandle += UNIFFI_HANDLEMAP_DELTA
+        map[handle] = obj
+        return handle
     }
 
      func get(handle: UInt64) throws -> T {
@@ -372,6 +451,15 @@ fileprivate class UniffiHandleMap<T> {
                 throw UniffiInternalError.unexpectedStaleHandle
             }
             return obj
+        }
+    }
+
+     func clone(handle: UInt64) throws -> UInt64 {
+        try lock.withLock {
+            guard let obj = map[handle] else {
+                throw UniffiInternalError.unexpectedStaleHandle
+            }
+            return doInsert(obj)
         }
     }
 
@@ -394,7 +482,13 @@ fileprivate class UniffiHandleMap<T> {
 
 
 // Public interface members begin here.
-
+// Magic number for the Rust proxy to call using the same mechanism as every other method,
+// to free the callback once it's dropped by Rust.
+private let IDX_CALLBACK_FREE: Int32 = 0
+// Callback return codes
+private let UNIFFI_CALLBACK_SUCCESS: Int32 = 0
+private let UNIFFI_CALLBACK_ERROR: Int32 = 1
+private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -547,7 +641,11 @@ fileprivate struct FfiConverterString: FfiConverter {
             return String()
         }
         let bytes = UnsafeBufferPointer<UInt8>(start: value.data!, count: Int(value.len))
-        return String(bytes: bytes, encoding: String.Encoding.utf8)!
+        // Use Swift's native UTF-8 decoder; `String(bytes:encoding:.utf8)` goes
+        // through Foundation's NSString and silently strips a leading U+FEFF BOM.
+        // Invalid UTF-8 substitutes U+FFFD instead of trapping (unreachable
+        // given Rust's `String` invariant).
+        return String(decoding: bytes, as: UTF8.self)
     }
 
     public static func lower(_ value: String) -> RustBuffer {
@@ -563,7 +661,8 @@ fileprivate struct FfiConverterString: FfiConverter {
 
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> String {
         let len: Int32 = try readInt(&buf)
-        return String(bytes: try readBytes(&buf, count: Int(len)), encoding: String.Encoding.utf8)!
+        // See `lift` above for why we avoid Foundation's NSString-backed decoder here.
+        return String(decoding: try readBytes(&buf, count: Int(len)), as: UTF8.self)
     }
 
     public static func write(_ value: String, into buf: inout [UInt8]) {
@@ -576,7 +675,7 @@ fileprivate struct FfiConverterString: FfiConverter {
 
 
 
-public protocol MihomoClientProtocol : AnyObject {
+public protocol MihomoClientProtocol: AnyObject, Sendable {
     
     /**
      * 活动连接（contract §8：最多 200 条最新）。
@@ -628,63 +727,66 @@ public protocol MihomoClientProtocol : AnyObject {
     func version() throws  -> String
     
 }
+open class MihomoClient: MihomoClientProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
 
-open class MihomoClient:
-    MihomoClientProtocol {
-    fileprivate let pointer: UnsafeMutableRawPointer!
-
-    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
 #if swift(>=5.8)
     @_documentation(visibility: private)
 #endif
-    public struct NoPointer {
+    public struct NoHandle {
         public init() {}
     }
 
     // TODO: We'd like this to be `private` but for Swifty reasons,
     // we can't implement `FfiConverter` without making this `required` and we can't
     // make it `required` without making it `public`.
-    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
-        self.pointer = pointer
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
     }
 
     // This constructor can be used to instantiate a fake object.
-    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
     //
     // - Warning:
-    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
 #if swift(>=5.8)
     @_documentation(visibility: private)
 #endif
-    public init(noPointer: NoPointer) {
-        self.pointer = nil
+    public init(noHandle: NoHandle) {
+        self.handle = 0
     }
 
 #if swift(>=5.8)
     @_documentation(visibility: private)
 #endif
-    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
-        return try! rustCall { uniffi_zephyr_mobile_core_fn_clone_mihomoclient(self.pointer, $0) }
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_zephyr_mobile_core_fn_clone_mihomoclient(self.handle, $0) }
     }
     /**
      * socket：zm_start 时传入的 external-controller-unix 路径。
      */
 public convenience init(socketPath: String) {
-    let pointer =
+    let handle =
         try! rustCall() {
+        uniffiCallStatus in
     uniffi_zephyr_mobile_core_fn_constructor_mihomoclient_new(
-        FfiConverterString.lower(socketPath),$0
+        FfiConverterString.lower(socketPath),uniffiCallStatus
     )
 }
-    self.init(unsafeFromRawPointer: pointer)
+    self.init(unsafeFromHandle: handle)
 }
 
     deinit {
-        guard let pointer = pointer else {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
             return
         }
 
-        try! rustCall { uniffi_zephyr_mobile_core_fn_free_mihomoclient(pointer, $0) }
+        try! rustCall { uniffi_zephyr_mobile_core_fn_free_mihomoclient(handle, $0) }
     }
 
     
@@ -693,23 +795,29 @@ public convenience init(socketPath: String) {
     /**
      * 活动连接（contract §8：最多 200 条最新）。
      */
-open func activeConnections(limit: UInt32)throws  -> [ConnectionInfo] {
-    return try  FfiConverterSequenceTypeConnectionInfo.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mihomoclient_active_connections(self.uniffiClonePointer(),
-        FfiConverterUInt32.lower(limit),$0
+open func activeConnections(limit: UInt32)throws  -> [ConnectionInfo]  {
+    return try  FfiConverterSequenceTypeConnectionInfo.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mihomoclient_active_connections(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(limit),uniffiCallStatus
     )
 })
 }
     
-open func closeAllConnections()throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mihomoclient_close_all_connections(self.uniffiClonePointer(),$0
+open func closeAllConnections()throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mihomoclient_close_all_connections(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
 }
     
-open func closeConnection(id: String)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mihomoclient_close_connection(self.uniffiClonePointer(),
-        FfiConverterString.lower(id),$0
+open func closeConnection(id: String)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mihomoclient_close_connection(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
     )
 }
 }
@@ -717,12 +825,14 @@ open func closeConnection(id: String)throws  {try rustCallWithError(FfiConverter
     /**
      * 组成员分页（contract §4 limit ≤ 500）。
      */
-open func groupMembers(group: String, offset: UInt32, limit: UInt32)throws  -> [GroupMember] {
-    return try  FfiConverterSequenceTypeGroupMember.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mihomoclient_group_members(self.uniffiClonePointer(),
+open func groupMembers(group: String, offset: UInt32, limit: UInt32)throws  -> [GroupMember]  {
+    return try  FfiConverterSequenceTypeGroupMember.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mihomoclient_group_members(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(group),
         FfiConverterUInt32.lower(offset),
-        FfiConverterUInt32.lower(limit),$0
+        FfiConverterUInt32.lower(limit),uniffiCallStatus
     )
 })
 }
@@ -730,10 +840,12 @@ open func groupMembers(group: String, offset: UInt32, limit: UInt32)throws  -> [
     /**
      * 连接轨迹（contract §13）。host 当前无连接 → NotFound。
      */
-open func hostTrace(host: String)throws  -> HostTrace {
-    return try  FfiConverterTypeHostTrace.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mihomoclient_host_trace(self.uniffiClonePointer(),
-        FfiConverterString.lower(host),$0
+open func hostTrace(host: String)throws  -> HostTrace  {
+    return try  FfiConverterTypeHostTrace_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mihomoclient_host_trace(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(host),uniffiCallStatus
     )
 })
 }
@@ -741,9 +853,11 @@ open func hostTrace(host: String)throws  -> HostTrace {
     /**
      * 策略组，按配置文件顺序（GLOBAL 组里的顺序；没有则按名称）。
      */
-open func policyGroups()throws  -> [PolicyGroup] {
-    return try  FfiConverterSequenceTypePolicyGroup.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mihomoclient_policy_groups(self.uniffiClonePointer(),$0
+open func policyGroups()throws  -> [PolicyGroup]  {
+    return try  FfiConverterSequenceTypePolicyGroup.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mihomoclient_policy_groups(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -751,18 +865,22 @@ open func policyGroups()throws  -> [PolicyGroup] {
     /**
      * "最近连接"：按 host 聚合，最近活跃在前。
      */
-open func recentHosts(limit: UInt32)throws  -> [HostActivity] {
-    return try  FfiConverterSequenceTypeHostActivity.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mihomoclient_recent_hosts(self.uniffiClonePointer(),
-        FfiConverterUInt32.lower(limit),$0
+open func recentHosts(limit: UInt32)throws  -> [HostActivity]  {
+    return try  FfiConverterSequenceTypeHostActivity.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mihomoclient_recent_hosts(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(limit),uniffiCallStatus
     )
 })
 }
     
-open func selectInGroup(group: String, member: String)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mihomoclient_select_in_group(self.uniffiClonePointer(),
+open func selectInGroup(group: String, member: String)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mihomoclient_select_in_group(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(group),
-        FfiConverterString.lower(member),$0
+        FfiConverterString.lower(member),uniffiCallStatus
     )
 }
 }
@@ -771,9 +889,11 @@ open func selectInGroup(group: String, member: String)throws  {try rustCallWithE
      * 热改 mihomo 日志级别（debug / info / warning / error / silent，不区分大小写），不重载配置。
      * 未知级别 → Invalid。日志页选 debug 时临时调高，离开时恢复 info（契约 §16.h）。
      */
-open func setLogLevel(level: String)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mihomoclient_set_log_level(self.uniffiClonePointer(),
-        FfiConverterString.lower(level),$0
+open func setLogLevel(level: String)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mihomoclient_set_log_level(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(level),uniffiCallStatus
     )
 }
 }
@@ -781,9 +901,11 @@ open func setLogLevel(level: String)throws  {try rustCallWithError(FfiConverterT
     /**
      * 模式切换（rule / global / direct）。
      */
-open func setMode(mode: String)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mihomoclient_set_mode(self.uniffiClonePointer(),
-        FfiConverterString.lower(mode),$0
+open func setMode(mode: String)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mihomoclient_set_mode(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(mode),uniffiCallStatus
     )
 }
 }
@@ -791,83 +913,78 @@ open func setMode(mode: String)throws  {try rustCallWithError(FfiConverterTypeMo
     /**
      * 只测该组；返回 (成员, 毫秒)，超时 = -1。
      */
-open func testGroup(group: String, url: String, timeoutMs: UInt32)throws  -> [GroupMember] {
-    return try  FfiConverterSequenceTypeGroupMember.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mihomoclient_test_group(self.uniffiClonePointer(),
+open func testGroup(group: String, url: String, timeoutMs: UInt32)throws  -> [GroupMember]  {
+    return try  FfiConverterSequenceTypeGroupMember.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mihomoclient_test_group(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(group),
         FfiConverterString.lower(url),
-        FfiConverterUInt32.lower(timeoutMs),$0
+        FfiConverterUInt32.lower(timeoutMs),uniffiCallStatus
     )
 })
 }
     
-open func version()throws  -> String {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mihomoclient_version(self.uniffiClonePointer(),$0
+open func version()throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mihomoclient_version(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
     
 
+    
 }
+
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
 public struct FfiConverterTypeMihomoClient: FfiConverter {
-
-    typealias FfiType = UnsafeMutableRawPointer
+    typealias FfiType = UInt64
     typealias SwiftType = MihomoClient
 
-    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> MihomoClient {
-        return MihomoClient(unsafeFromRawPointer: pointer)
+    public static func lift(_ handle: UInt64) throws -> MihomoClient {
+        return MihomoClient(unsafeFromHandle: handle)
     }
 
-    public static func lower(_ value: MihomoClient) -> UnsafeMutableRawPointer {
-        return value.uniffiClonePointer()
+    public static func lower(_ value: MihomoClient) -> UInt64 {
+        return value.uniffiCloneHandle()
     }
 
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MihomoClient {
-        let v: UInt64 = try readInt(&buf)
-        // The Rust code won't compile if a pointer won't fit in a UInt64.
-        // We have to go via `UInt` because that's the thing that's the size of a pointer.
-        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
-        if (ptr == nil) {
-            throw UniffiInternalError.unexpectedNullPointer
-        }
-        return try lift(ptr!)
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
     }
 
     public static func write(_ value: MihomoClient, into buf: inout [UInt8]) {
-        // This fiddling is because `Int` is the thing that's the same size as a pointer.
-        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
-        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+        writeInt(&buf, lower(value))
     }
 }
 
 
-
-
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeMihomoClient_lift(_ pointer: UnsafeMutableRawPointer) throws -> MihomoClient {
-    return try FfiConverterTypeMihomoClient.lift(pointer)
+public func FfiConverterTypeMihomoClient_lift(_ handle: UInt64) throws -> MihomoClient {
+    return try FfiConverterTypeMihomoClient.lift(handle)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeMihomoClient_lower(_ value: MihomoClient) -> UnsafeMutableRawPointer {
+@Sendable public func FfiConverterTypeMihomoClient_lower(_ value: MihomoClient) -> UInt64 {
     return FfiConverterTypeMihomoClient.lower(value)
 }
 
 
 
 
-public protocol MobileCoreProtocol : AnyObject {
-    
-    func applySceneChange(sceneId: String, nodeId: UInt64, nowMillis: Int64) throws  -> SceneApply
+
+
+public protocol MobileCoreProtocol: AnyObject, Sendable {
     
     /**
      * 按 id 取缓存延迟：None = 未测或超过 max_age_millis（<=0 不过期）；-1 = 超时。顺序与 ids 一致。
@@ -875,19 +992,9 @@ public protocol MobileCoreProtocol : AnyObject {
     func cachedLatencies(ids: [UInt64], nowMillis: Int64, maxAgeMillis: Int64)  -> [Int32?]
     
     /**
-     * 平台把 dat 下载到 `geoSources()` 给的 path 后调用：编译该类全部用到的分类，返回编译的层数。
-     */
-    func compileGeo(kind: GeoKind, nowMillis: Int64) throws  -> UInt32
-    
-    /**
      * 编译一层规则（文本为 Clash 规则行或规则集 payload）。index 决定匹配顺序。
      */
     func compileRuleLayer(index: UInt32, name: String, kind: LayerKind, note: String, defaultPolicy: String, text: String) throws  -> RuleLayerInfo
-    
-    /**
-     * 平台拉到规则集正文后交回：编译为对应层并热加载全部规则。
-     */
-    func compileRuleProvider(name: String, body: String, nowMillis: Int64) throws  -> RuleLayerInfo
     
     func deleteSubscription(id: String) throws 
     
@@ -896,8 +1003,6 @@ public protocol MobileCoreProtocol : AnyObject {
      */
     func dueSubscriptions(nowMillis: Int64)  -> [String]
     
-    func failoverPolicy()  -> FailoverPolicy
-    
     /**
      * 查询结果里已测速节点，用桌面端 smart_selector 打分排序后取前 limit 个（未测/过期不出现）。
      * 先按最近延迟预筛 256 个再打分，千万级库里也只对少量节点计算。
@@ -905,35 +1010,15 @@ public protocol MobileCoreProtocol : AnyObject {
      */
     func fastestNodes(query: String, limit: UInt32, nowMillis: Int64, maxAgeMillis: Int64) throws  -> [RankedNode]
     
-    func geoSources(nowMillis: Int64)  -> [GeoSource]
-    
-    func globalNode()  -> UInt64?
-    
-    func hostOverride(host: String)  -> HostOverride?
-    
     /**
      * 导入并重建节点库。url 可空（剪贴板/文件导入）。
      */
     func importSubscription(name: String, url: String?, fetched: FetchedSubscription, autoUpdateHours: Int32, progress: BuildProgress?) throws  -> Subscription
     
     /**
-     * 给 `zm_url_test` 的一批代理定义（JSON 数组，name = id 十六进制）。超过 512 个报错；找不到定义的 id 跳过。
-     */
-    func latencyTestBatch(ids: [UInt64]) throws  -> String
-    
-    func latencyTtlHours()  -> UInt32
-    
-    /**
      * 重新加载 rules/ 下全部层（按文件名序），final_policy 为 MATCH 的去向（通常是场景 "other"）。
      */
     func loadRules(finalPolicy: String) throws  -> RuleStats
-    
-    func nodeDetail(id: UInt64) throws  -> NodeDetail
-    
-    /**
-     * 漏斗计数（§15.c）。只看每个节点最近一次样本；max_age ≤ 0 不限新鲜度；threshold_ms ≤ 0 按 300。
-     */
-    func nodeFunnel(nowMillis: Int64, maxAgeMillis: Int64, thresholdMs: Int32) throws  -> NodeFunnel
     
     func nodeIndex() throws  -> NodeIndex
     
@@ -941,23 +1026,6 @@ public protocol MobileCoreProtocol : AnyObject {
      * offset：结果集内节点序号（不含分区头行）。
      */
     func nodeRows(token: UInt64, offset: UInt64, limit: UInt32) throws  -> NodePage
-    
-    /**
-     * 连接轨迹里的覆写（contract §13）。改完需重载；persistent = false 不落盘。
-     */
-    func overrideHost(host: String, target: TraceTarget, sceneId: String?, persistent: Bool) throws 
-    
-    /**
-     * 全局模式换出口的预览（"所有流量均经由新加坡 02。场景已暂停。"）：影响全部应用。
-     */
-    func previewGlobalChange(nodeId: UInt64) throws  -> ExitChange
-    
-    func previewSceneChange(sceneId: String, nodeId: UInt64) throws  -> ExitChange
-    
-    /**
-     * §15.h 预览节点过滤："22 个中 14 个支持 4K"；当前节点不满足时给出最快的满足候选与出口变化。
-     */
-    func previewSceneNodeFilter(sceneId: String, filter: SceneNodeFilter, nowMillis: Int64) throws  -> NodeFilterPreview
     
     /**
      * "更新前显示更改"：不落盘。
@@ -995,37 +1063,6 @@ public protocol MobileCoreProtocol : AnyObject {
      */
     func recordLatencies(samples: [LatencySample]) throws 
     
-    /**
-     * `zm_url_test` 的返回 JSON 入延迟缓存，返回记录下的样本（供 latencyUpdates 推送）。
-     */
-    func recordUrlTest(resultJson: String, nowMillis: Int64) throws  -> [LatencySample]
-    
-    /**
-     * 平台测得出口后回填（"198.51.100.7 · 美国"）。
-     */
-    func reportSceneExit(sceneId: String, ip: String, region: String?, testedAt: Int64) throws 
-    
-    /**
-     * 平台对场景当前出口做健康探测（或连接失败）后上报。达到阈值且不在冷却期时，
-     * 自动换到热备里最优的节点并返回动作；否则 None。
-     *
-     * AI 场景永不自动切换（原型 index.html 672–675：AI 出口 IP 只能在用户确认后更改；
-     * 应用例外如 Claude 固定出口也不被任何自动逻辑改动）：照常计数，但恒返回 None，平台只提示。
-     */
-    func reportSceneProbe(sceneId: String, success: Bool, nowMillis: Int64) throws  -> SceneFailover?
-    
-    /**
-     * 平台探测某服务后上报；只记录，不触发任何切换（AI 出口仅用户确认后更改，§14.y）。
-     */
-    func reportSceneService(sceneId: String, appId: String, ok: Bool, nowMillis: Int64) throws 
-    
-    /**
-     * 平台把 trace 响应正文交回；解析出 ip 与地区代码后回填出口。返回出口 IP。
-     */
-    func reportSceneTrace(sceneId: String, body: String, nowMillis: Int64) throws  -> String
-    
-    func ruleProviders(nowMillis: Int64)  -> [RuleProvider]
-    
     func ruleStats()  -> RuleStats
     
     /**
@@ -1039,11 +1076,153 @@ public protocol MobileCoreProtocol : AnyObject {
     func runtimeConfigNotes(subscriptionId: String) throws  -> [String]
     
     /**
+     * 设为生效订阅（契约 §22.a）：移到订阅列表第一位，随后同步第 2 层订阅规则并热加载。
+     * 节点库不重建（各订阅的节点都在库里，顺序不影响查询）。隧道运行中平台随后重写配置并 reloadConfig。
+     */
+    func setActiveSubscription(id: String) throws  -> [Subscription]
+    
+    /**
+     * 改订阅的自动更新间隔（小时，0 = 手动，0–720，越界 Invalid）。设置页"自动更新"改动时，
+     * 平台对每个间隔 > 0 的订阅调用（契约 §16.c / §16.g）。返回更新后的订阅。
+     */
+    func setSubscriptionAutoUpdate(id: String, hours: Int32) throws  -> Subscription
+    
+    /**
+     * 平台拉取用的完整 URL（不出现在 Subscription.url 里）。
+     */
+    func subscriptionFetchUrl(id: String) throws  -> String?
+    
+    func subscriptions()  -> [Subscription]
+    
+    func subscriptionsSummary()  -> SubscriptionsSummary
+    
+    /**
+     * 规则页第 2 层"订阅规则"：生效订阅（列表第一个，与运行配置一致）的 rules 编译进 rules/001.zr，
+     * MATCH 的去向作为最终策略；没有订阅时删除该层、最终策略回到 DIRECT。随后热加载全部层。
+     */
+    func syncSubscriptionRules() throws 
+    
+    func testRule(input: String) throws  -> RuleTrace
+    
+    func updateSubscription(id: String, fetched: FetchedSubscription, progress: BuildProgress?) throws  -> SubscriptionDiff
+    
+    func failoverPolicy()  -> FailoverPolicy
+    
+    /**
+     * 平台对场景当前出口做健康探测（或连接失败）后上报。达到阈值且不在冷却期时，
+     * 自动换到热备里最优的节点并返回动作；否则 None。
+     *
+     * AI 场景永不自动切换（原型 index.html 672–675：AI 出口 IP 只能在用户确认后更改；
+     * 应用例外如 Claude 固定出口也不被任何自动逻辑改动）：照常计数，但恒返回 None，平台只提示。
+     */
+    func reportSceneProbe(sceneId: String, success: Bool, nowMillis: Int64) throws  -> SceneFailover?
+    
+    func setFailoverPolicy(policy: FailoverPolicy) throws 
+    
+    /**
+     * 平台把 dat 下载到 `geoSources()` 给的 path 后调用：编译该类全部用到的分类，返回编译的层数。
+     */
+    func compileGeo(kind: GeoKind, nowMillis: Int64) throws  -> UInt32
+    
+    func geoSources(nowMillis: Int64)  -> [GeoSource]
+    
+    /**
+     * 把核心已有的地理数据拷进 mihomo 内核目录（zm_start 的 home_dir），内核启动就不必联网下载。
+     * 只拷内核目录里还没有的：geo/geosite.dat → GeoSite.dat；geo/geoip.dat → GeoIP.dat（仅 `geodata-mode: true` 时 mihomo 读它，
+     * 默认模式的 GEOIP 读 geoip.metadb，需随安装包分发，见 docs/geodata.md）。返回拷入的文件名。
+     * 平台在每次 zm_start 前调用（便宜：文件已在就直接返回）。
+     */
+    func seedKernelGeodata(kernelHome: String) throws  -> [String]
+    
+    /**
+     * 给 `zm_url_test` 的一批代理定义（JSON 数组，name = id 十六进制）。超过 512 个报错；找不到定义的 id 跳过。
+     */
+    func latencyTestBatch(ids: [UInt64]) throws  -> String
+    
+    func nodeDetail(id: UInt64) throws  -> NodeDetail
+    
+    /**
+     * 漏斗计数（§15.c）。只看每个节点最近一次样本；max_age ≤ 0 不限新鲜度；threshold_ms ≤ 0 按 300。
+     */
+    func nodeFunnel(nowMillis: Int64, maxAgeMillis: Int64, thresholdMs: Int32) throws  -> NodeFunnel
+    
+    /**
+     * `zm_url_test` 的返回 JSON 入延迟缓存，返回记录下的样本（供 latencyUpdates 推送）。
+     */
+    func recordUrlTest(resultJson: String, nowMillis: Int64) throws  -> [LatencySample]
+    
+    /**
      * 扫描目标（§15.d）：查询结果里该测的节点 id，先未测、再按上次测速时间从旧到新；
      * max_age 内已测的不返回（max_age ≤ 0：只返回从未测过的）。limit 上限 512（一批 latencyTestBatch）。
      * 只看结果集前 65536 个节点，千万级库里也是毫秒级；平台按返回个数显示“正在检测 done/total”。
      */
     func scanTargets(query: String, limit: UInt32, nowMillis: Int64, maxAgeMillis: Int64) throws  -> [UInt64]
+    
+    /**
+     * 场景漏斗（§19.a）：只数该场景候选范围内的节点——当前节点所在地区，且遵守场景节点过滤（§15.h，视频只用 4K）。
+     * 口径与 `sceneCandidates` / `Scene.available` 的范围一致；`sourceCount` 仍是全部订阅数，`poolSize` = 该范围节点数（不看测速）。
+     * 场景尚未选节点（地区未知）时返回 poolSize = tested = 0。未知 sceneId 抛 SceneNotFound。
+     */
+    func sceneFunnel(sceneId: String, nowMillis: Int64, maxAgeMillis: Int64, thresholdMs: Int32) throws  -> NodeFunnel
+    
+    /**
+     * 隧道未连接时的测速目标（契约 §14.u）：平台直接测到 server:port 的 TCP 握手时间，结果用 recordLatencies 写回。
+     * 只在本进程内使用，不展示，server 不脱敏。基于 UDP 的协议（hysteria/hysteria2/hy2/tuic/wireguard/wg）无法 TCP 握手，跳过。
+     * 超过 512 个报错；找不到定义的 id 跳过。
+     */
+    func tcpPingTargets(ids: [UInt64]) throws  -> [TcpTarget]
+    
+    /**
+     * 有新鲜测速结果（max_age 内，含超时）的节点数；max_age ≤ 0 不限。
+     */
+    func testedCount(nowMillis: Int64, maxAgeMillis: Int64)  -> UInt64
+    
+    /**
+     * 平台拉到规则集正文后交回：编译为对应层并热加载全部规则。
+     */
+    func compileRuleProvider(name: String, body: String, nowMillis: Int64) throws  -> RuleLayerInfo
+    
+    func ruleProviders(nowMillis: Int64)  -> [RuleProvider]
+    
+    func applySceneChange(sceneId: String, nodeId: UInt64, nowMillis: Int64) throws  -> SceneApply
+    
+    func globalNode()  -> UInt64?
+    
+    func hostOverride(host: String)  -> HostOverride?
+    
+    func latencyTtlHours()  -> UInt32
+    
+    /**
+     * 连接轨迹里的覆写（contract §13）。改完需重载；persistent = false 不落盘。
+     */
+    func overrideHost(host: String, target: TraceTarget, sceneId: String?, persistent: Bool) throws 
+    
+    /**
+     * 全局模式换出口的预览（"所有流量均经由新加坡 02。场景已暂停。"）：影响全部应用。
+     */
+    func previewGlobalChange(nodeId: UInt64) throws  -> ExitChange
+    
+    func previewSceneChange(sceneId: String, nodeId: UInt64) throws  -> ExitChange
+    
+    /**
+     * §15.h 预览节点过滤："22 个中 14 个支持 4K"；当前节点不满足时给出最快的满足候选与出口变化。
+     */
+    func previewSceneNodeFilter(sceneId: String, filter: SceneNodeFilter, nowMillis: Int64) throws  -> NodeFilterPreview
+    
+    /**
+     * 平台测得出口后回填（"198.51.100.7 · 美国"）。
+     */
+    func reportSceneExit(sceneId: String, ip: String, region: String?, testedAt: Int64) throws 
+    
+    /**
+     * 平台探测某服务后上报；只记录，不触发任何切换（AI 出口仅用户确认后更改，§14.y）。
+     */
+    func reportSceneService(sceneId: String, appId: String, ok: Bool, nowMillis: Int64) throws 
+    
+    /**
+     * 平台把 trace 响应正文交回；解析出 ip 与地区代码后回填出口。返回出口 IP。
+     */
+    func reportSceneTrace(sceneId: String, body: String, nowMillis: Int64) throws  -> String
     
     /**
      * 左右滑动切地区；region 为空时用当前节点所在地区。按 smart 分数排序，最多 50。
@@ -1062,34 +1241,11 @@ public protocol MobileCoreProtocol : AnyObject {
     func sceneForHost(host: String)  -> String?
     
     /**
-     * 场景漏斗（§19.a）：只数该场景候选范围内的节点——当前节点所在地区，且遵守场景节点过滤（§15.h，视频只用 4K）。
-     * 口径与 `sceneCandidates` / `Scene.available` 的范围一致；`sourceCount` 仍是全部订阅数，`poolSize` = 该范围节点数（不看测速）。
-     * 场景尚未选节点（地区未知）时返回 poolSize = tested = 0。未知 sceneId 抛 SceneNotFound。
-     */
-    func sceneFunnel(sceneId: String, nowMillis: Int64, maxAgeMillis: Int64, thresholdMs: Int32) throws  -> NodeFunnel
-    
-    /**
      * 场景内需要探测健康的服务（按内置应用目录，有 probe 地址的）。
      */
     func sceneProbeTargets(sceneId: String) throws  -> [ProbeTarget]
     
     func scenes(nowMillis: Int64) throws  -> [Scene]
-    
-    /**
-     * 把核心已有的地理数据拷进 mihomo 内核目录（zm_start 的 home_dir），内核启动就不必联网下载。
-     * 只拷内核目录里还没有的：geo/geosite.dat → GeoSite.dat；geo/geoip.dat → GeoIP.dat（仅 `geodata-mode: true` 时 mihomo 读它，
-     * 默认模式的 GEOIP 读 geoip.metadb，需随安装包分发，见 docs/geodata.md）。返回拷入的文件名。
-     * 平台在每次 zm_start 前调用（便宜：文件已在就直接返回）。
-     */
-    func seedKernelGeodata(kernelHome: String) throws  -> [String]
-    
-    /**
-     * 设为生效订阅（契约 §22.a）：移到订阅列表第一位，随后同步第 2 层订阅规则并热加载。
-     * 节点库不重建（各订阅的节点都在库里，顺序不影响查询）。隧道运行中平台随后重写配置并 reloadConfig。
-     */
-    func setActiveSubscription(id: String) throws  -> [Subscription]
-    
-    func setFailoverPolicy(policy: FailoverPolicy) throws 
     
     /**
      * 全局模式出口。返回的 group 恒为 mihomo 内置 "GLOBAL"：平台在需要时先重载（节点此前不在配置里），
@@ -1120,139 +1276,85 @@ public protocol MobileCoreProtocol : AnyObject {
      */
     func setSceneSource(sceneId: String, source: SceneSource, nowMillis: Int64) throws  -> SceneApply?
     
-    /**
-     * 改订阅的自动更新间隔（小时，0 = 手动，0–720，越界 Invalid）。设置页"自动更新"改动时，
-     * 平台对每个间隔 > 0 的订阅调用（契约 §16.c / §16.g）。返回更新后的订阅。
-     */
-    func setSubscriptionAutoUpdate(id: String, hours: Int32) throws  -> Subscription
-    
     func storageInfo()  -> StorageInfo
     
-    /**
-     * 平台拉取用的完整 URL（不出现在 Subscription.url 里）。
-     */
-    func subscriptionFetchUrl(id: String) throws  -> String?
-    
-    func subscriptions()  -> [Subscription]
-    
-    func subscriptionsSummary()  -> SubscriptionsSummary
-    
-    /**
-     * 规则页第 2 层"订阅规则"：生效订阅（列表第一个，与运行配置一致）的 rules 编译进 rules/001.zr，
-     * MATCH 的去向作为最终策略；没有订阅时删除该层、最终策略回到 DIRECT。随后热加载全部层。
-     */
-    func syncSubscriptionRules() throws 
-    
-    /**
-     * 隧道未连接时的测速目标（契约 §14.u）：平台直接测到 server:port 的 TCP 握手时间，结果用 recordLatencies 写回。
-     * 只在本进程内使用，不展示，server 不脱敏。基于 UDP 的协议（hysteria/hysteria2/hy2/tuic/wireguard/wg）无法 TCP 握手，跳过。
-     * 超过 512 个报错；找不到定义的 id 跳过。
-     */
-    func tcpPingTargets(ids: [UInt64]) throws  -> [TcpTarget]
-    
-    func testRule(input: String) throws  -> RuleTrace
-    
-    /**
-     * 有新鲜测速结果（max_age 内，含超时）的节点数；max_age ≤ 0 不限。
-     */
-    func testedCount(nowMillis: Int64, maxAgeMillis: Int64)  -> UInt64
-    
-    func updateSubscription(id: String, fetched: FetchedSubscription, progress: BuildProgress?) throws  -> SubscriptionDiff
-    
 }
+open class MobileCore: MobileCoreProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
 
-open class MobileCore:
-    MobileCoreProtocol {
-    fileprivate let pointer: UnsafeMutableRawPointer!
-
-    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
 #if swift(>=5.8)
     @_documentation(visibility: private)
 #endif
-    public struct NoPointer {
+    public struct NoHandle {
         public init() {}
     }
 
     // TODO: We'd like this to be `private` but for Swifty reasons,
     // we can't implement `FfiConverter` without making this `required` and we can't
     // make it `required` without making it `public`.
-    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
-        self.pointer = pointer
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
     }
 
     // This constructor can be used to instantiate a fake object.
-    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
     //
     // - Warning:
-    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
 #if swift(>=5.8)
     @_documentation(visibility: private)
 #endif
-    public init(noPointer: NoPointer) {
-        self.pointer = nil
+    public init(noHandle: NoHandle) {
+        self.handle = 0
     }
 
 #if swift(>=5.8)
     @_documentation(visibility: private)
 #endif
-    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
-        return try! rustCall { uniffi_zephyr_mobile_core_fn_clone_mobilecore(self.pointer, $0) }
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_zephyr_mobile_core_fn_clone_mobilecore(self.handle, $0) }
     }
     /**
      * data_dir：App Group 容器下的目录（iOS 扩展与 App 共享）/ Android filesDir。
      */
 public convenience init(dataDir: String)throws  {
-    let pointer =
-        try rustCallWithError(FfiConverterTypeMobileError.lift) {
+    let handle =
+        try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
     uniffi_zephyr_mobile_core_fn_constructor_mobilecore_new(
-        FfiConverterString.lower(dataDir),$0
+        FfiConverterString.lower(dataDir),uniffiCallStatus
     )
 }
-    self.init(unsafeFromRawPointer: pointer)
+    self.init(unsafeFromHandle: handle)
 }
 
     deinit {
-        guard let pointer = pointer else {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
             return
         }
 
-        try! rustCall { uniffi_zephyr_mobile_core_fn_free_mobilecore(pointer, $0) }
+        try! rustCall { uniffi_zephyr_mobile_core_fn_free_mobilecore(handle, $0) }
     }
 
     
 
     
-open func applySceneChange(sceneId: String, nodeId: UInt64, nowMillis: Int64)throws  -> SceneApply {
-    return try  FfiConverterTypeSceneApply.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_apply_scene_change(self.uniffiClonePointer(),
-        FfiConverterString.lower(sceneId),
-        FfiConverterUInt64.lower(nodeId),
-        FfiConverterInt64.lower(nowMillis),$0
-    )
-})
-}
-    
     /**
      * 按 id 取缓存延迟：None = 未测或超过 max_age_millis（<=0 不过期）；-1 = 超时。顺序与 ids 一致。
      */
-open func cachedLatencies(ids: [UInt64], nowMillis: Int64, maxAgeMillis: Int64) -> [Int32?] {
+open func cachedLatencies(ids: [UInt64], nowMillis: Int64, maxAgeMillis: Int64) -> [Int32?]  {
     return try!  FfiConverterSequenceOptionInt32.lift(try! rustCall() {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_cached_latencies(self.uniffiClonePointer(),
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_cached_latencies(
+            self.uniffiCloneHandle(),
         FfiConverterSequenceUInt64.lower(ids),
         FfiConverterInt64.lower(nowMillis),
-        FfiConverterInt64.lower(maxAgeMillis),$0
-    )
-})
-}
-    
-    /**
-     * 平台把 dat 下载到 `geoSources()` 给的 path 后调用：编译该类全部用到的分类，返回编译的层数。
-     */
-open func compileGeo(kind: GeoKind, nowMillis: Int64)throws  -> UInt32 {
-    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_geo(self.uniffiClonePointer(),
-        FfiConverterTypeGeoKind.lower(kind),
-        FfiConverterInt64.lower(nowMillis),$0
+        FfiConverterInt64.lower(maxAgeMillis),uniffiCallStatus
     )
 })
 }
@@ -1260,35 +1362,26 @@ open func compileGeo(kind: GeoKind, nowMillis: Int64)throws  -> UInt32 {
     /**
      * 编译一层规则（文本为 Clash 规则行或规则集 payload）。index 决定匹配顺序。
      */
-open func compileRuleLayer(index: UInt32, name: String, kind: LayerKind, note: String, defaultPolicy: String, text: String)throws  -> RuleLayerInfo {
-    return try  FfiConverterTypeRuleLayerInfo.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_rule_layer(self.uniffiClonePointer(),
+open func compileRuleLayer(index: UInt32, name: String, kind: LayerKind, note: String, defaultPolicy: String, text: String)throws  -> RuleLayerInfo  {
+    return try  FfiConverterTypeRuleLayerInfo_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_rule_layer(
+            self.uniffiCloneHandle(),
         FfiConverterUInt32.lower(index),
         FfiConverterString.lower(name),
-        FfiConverterTypeLayerKind.lower(kind),
+        FfiConverterTypeLayerKind_lower(kind),
         FfiConverterString.lower(note),
         FfiConverterString.lower(defaultPolicy),
-        FfiConverterString.lower(text),$0
+        FfiConverterString.lower(text),uniffiCallStatus
     )
 })
 }
     
-    /**
-     * 平台拉到规则集正文后交回：编译为对应层并热加载全部规则。
-     */
-open func compileRuleProvider(name: String, body: String, nowMillis: Int64)throws  -> RuleLayerInfo {
-    return try  FfiConverterTypeRuleLayerInfo.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_rule_provider(self.uniffiClonePointer(),
-        FfiConverterString.lower(name),
-        FfiConverterString.lower(body),
-        FfiConverterInt64.lower(nowMillis),$0
-    )
-})
-}
-    
-open func deleteSubscription(id: String)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_delete_subscription(self.uniffiClonePointer(),
-        FfiConverterString.lower(id),$0
+open func deleteSubscription(id: String)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_delete_subscription(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
     )
 }
 }
@@ -1296,17 +1389,12 @@ open func deleteSubscription(id: String)throws  {try rustCallWithError(FfiConver
     /**
      * 到了自动更新时间的订阅 id（后台任务：逐个拉取后 update_subscription）。
      */
-open func dueSubscriptions(nowMillis: Int64) -> [String] {
+open func dueSubscriptions(nowMillis: Int64) -> [String]  {
     return try!  FfiConverterSequenceString.lift(try! rustCall() {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_due_subscriptions(self.uniffiClonePointer(),
-        FfiConverterInt64.lower(nowMillis),$0
-    )
-})
-}
-    
-open func failoverPolicy() -> FailoverPolicy {
-    return try!  FfiConverterTypeFailoverPolicy.lift(try! rustCall() {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_failover_policy(self.uniffiClonePointer(),$0
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_due_subscriptions(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(nowMillis),uniffiCallStatus
     )
 })
 }
@@ -1316,36 +1404,15 @@ open func failoverPolicy() -> FailoverPolicy {
      * 先按最近延迟预筛 256 个再打分，千万级库里也只对少量节点计算。
      * 场景候选：query = 地区代码（"JP"）；命令"最快节点"：query = 用户输入。
      */
-open func fastestNodes(query: String, limit: UInt32, nowMillis: Int64, maxAgeMillis: Int64)throws  -> [RankedNode] {
-    return try  FfiConverterSequenceTypeRankedNode.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_fastest_nodes(self.uniffiClonePointer(),
+open func fastestNodes(query: String, limit: UInt32, nowMillis: Int64, maxAgeMillis: Int64)throws  -> [RankedNode]  {
+    return try  FfiConverterSequenceTypeRankedNode.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_fastest_nodes(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(query),
         FfiConverterUInt32.lower(limit),
         FfiConverterInt64.lower(nowMillis),
-        FfiConverterInt64.lower(maxAgeMillis),$0
-    )
-})
-}
-    
-open func geoSources(nowMillis: Int64) -> [GeoSource] {
-    return try!  FfiConverterSequenceTypeGeoSource.lift(try! rustCall() {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_geo_sources(self.uniffiClonePointer(),
-        FfiConverterInt64.lower(nowMillis),$0
-    )
-})
-}
-    
-open func globalNode() -> UInt64? {
-    return try!  FfiConverterOptionUInt64.lift(try! rustCall() {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_global_node(self.uniffiClonePointer(),$0
-    )
-})
-}
-    
-open func hostOverride(host: String) -> HostOverride? {
-    return try!  FfiConverterOptionTypeHostOverride.lift(try! rustCall() {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_host_override(self.uniffiClonePointer(),
-        FfiConverterString.lower(host),$0
+        FfiConverterInt64.lower(maxAgeMillis),uniffiCallStatus
     )
 })
 }
@@ -1353,32 +1420,16 @@ open func hostOverride(host: String) -> HostOverride? {
     /**
      * 导入并重建节点库。url 可空（剪贴板/文件导入）。
      */
-open func importSubscription(name: String, url: String?, fetched: FetchedSubscription, autoUpdateHours: Int32, progress: BuildProgress?)throws  -> Subscription {
-    return try  FfiConverterTypeSubscription.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_import_subscription(self.uniffiClonePointer(),
+open func importSubscription(name: String, url: String?, fetched: FetchedSubscription, autoUpdateHours: Int32, progress: BuildProgress?)throws  -> Subscription  {
+    return try  FfiConverterTypeSubscription_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_import_subscription(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(name),
         FfiConverterOptionString.lower(url),
-        FfiConverterTypeFetchedSubscription.lower(fetched),
+        FfiConverterTypeFetchedSubscription_lower(fetched),
         FfiConverterInt32.lower(autoUpdateHours),
-        FfiConverterOptionCallbackInterfaceBuildProgress.lower(progress),$0
-    )
-})
-}
-    
-    /**
-     * 给 `zm_url_test` 的一批代理定义（JSON 数组，name = id 十六进制）。超过 512 个报错；找不到定义的 id 跳过。
-     */
-open func latencyTestBatch(ids: [UInt64])throws  -> String {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_latency_test_batch(self.uniffiClonePointer(),
-        FfiConverterSequenceUInt64.lower(ids),$0
-    )
-})
-}
-    
-open func latencyTtlHours() -> UInt32 {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_latency_ttl_hours(self.uniffiClonePointer(),$0
+        FfiConverterOptionCallbackInterfaceBuildProgress.lower(progress),uniffiCallStatus
     )
 })
 }
@@ -1386,38 +1437,21 @@ open func latencyTtlHours() -> UInt32 {
     /**
      * 重新加载 rules/ 下全部层（按文件名序），final_policy 为 MATCH 的去向（通常是场景 "other"）。
      */
-open func loadRules(finalPolicy: String)throws  -> RuleStats {
-    return try  FfiConverterTypeRuleStats.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_load_rules(self.uniffiClonePointer(),
-        FfiConverterString.lower(finalPolicy),$0
+open func loadRules(finalPolicy: String)throws  -> RuleStats  {
+    return try  FfiConverterTypeRuleStats_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_load_rules(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(finalPolicy),uniffiCallStatus
     )
 })
 }
     
-open func nodeDetail(id: UInt64)throws  -> NodeDetail {
-    return try  FfiConverterTypeNodeDetail.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_node_detail(self.uniffiClonePointer(),
-        FfiConverterUInt64.lower(id),$0
-    )
-})
-}
-    
-    /**
-     * 漏斗计数（§15.c）。只看每个节点最近一次样本；max_age ≤ 0 不限新鲜度；threshold_ms ≤ 0 按 300。
-     */
-open func nodeFunnel(nowMillis: Int64, maxAgeMillis: Int64, thresholdMs: Int32)throws  -> NodeFunnel {
-    return try  FfiConverterTypeNodeFunnel.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_node_funnel(self.uniffiClonePointer(),
-        FfiConverterInt64.lower(nowMillis),
-        FfiConverterInt64.lower(maxAgeMillis),
-        FfiConverterInt32.lower(thresholdMs),$0
-    )
-})
-}
-    
-open func nodeIndex()throws  -> NodeIndex {
-    return try  FfiConverterTypeNodeIndex.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_node_index(self.uniffiClonePointer(),$0
+open func nodeIndex()throws  -> NodeIndex  {
+    return try  FfiConverterTypeNodeIndex_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_node_index(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -1425,58 +1459,14 @@ open func nodeIndex()throws  -> NodeIndex {
     /**
      * offset：结果集内节点序号（不含分区头行）。
      */
-open func nodeRows(token: UInt64, offset: UInt64, limit: UInt32)throws  -> NodePage {
-    return try  FfiConverterTypeNodePage.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_node_rows(self.uniffiClonePointer(),
+open func nodeRows(token: UInt64, offset: UInt64, limit: UInt32)throws  -> NodePage  {
+    return try  FfiConverterTypeNodePage_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_node_rows(
+            self.uniffiCloneHandle(),
         FfiConverterUInt64.lower(token),
         FfiConverterUInt64.lower(offset),
-        FfiConverterUInt32.lower(limit),$0
-    )
-})
-}
-    
-    /**
-     * 连接轨迹里的覆写（contract §13）。改完需重载；persistent = false 不落盘。
-     */
-open func overrideHost(host: String, target: TraceTarget, sceneId: String?, persistent: Bool)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_override_host(self.uniffiClonePointer(),
-        FfiConverterString.lower(host),
-        FfiConverterTypeTraceTarget.lower(target),
-        FfiConverterOptionString.lower(sceneId),
-        FfiConverterBool.lower(persistent),$0
-    )
-}
-}
-    
-    /**
-     * 全局模式换出口的预览（"所有流量均经由新加坡 02。场景已暂停。"）：影响全部应用。
-     */
-open func previewGlobalChange(nodeId: UInt64)throws  -> ExitChange {
-    return try  FfiConverterTypeExitChange.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_global_change(self.uniffiClonePointer(),
-        FfiConverterUInt64.lower(nodeId),$0
-    )
-})
-}
-    
-open func previewSceneChange(sceneId: String, nodeId: UInt64)throws  -> ExitChange {
-    return try  FfiConverterTypeExitChange.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_scene_change(self.uniffiClonePointer(),
-        FfiConverterString.lower(sceneId),
-        FfiConverterUInt64.lower(nodeId),$0
-    )
-})
-}
-    
-    /**
-     * §15.h 预览节点过滤："22 个中 14 个支持 4K"；当前节点不满足时给出最快的满足候选与出口变化。
-     */
-open func previewSceneNodeFilter(sceneId: String, filter: SceneNodeFilter, nowMillis: Int64)throws  -> NodeFilterPreview {
-    return try  FfiConverterTypeNodeFilterPreview.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_scene_node_filter(self.uniffiClonePointer(),
-        FfiConverterString.lower(sceneId),
-        FfiConverterTypeSceneNodeFilter.lower(filter),
-        FfiConverterInt64.lower(nowMillis),$0
+        FfiConverterUInt32.lower(limit),uniffiCallStatus
     )
 })
 }
@@ -1484,19 +1474,23 @@ open func previewSceneNodeFilter(sceneId: String, filter: SceneNodeFilter, nowMi
     /**
      * "更新前显示更改"：不落盘。
      */
-open func previewSubscriptionUpdate(id: String, fetched: FetchedSubscription)throws  -> SubscriptionDiff {
-    return try  FfiConverterTypeSubscriptionDiff.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_subscription_update(self.uniffiClonePointer(),
+open func previewSubscriptionUpdate(id: String, fetched: FetchedSubscription)throws  -> SubscriptionDiff  {
+    return try  FfiConverterTypeSubscriptionDiff_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_subscription_update(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
-        FfiConverterTypeFetchedSubscription.lower(fetched),$0
+        FfiConverterTypeFetchedSubscription_lower(fetched),uniffiCallStatus
     )
 })
 }
     
-open func queryNodes(query: String)throws  -> NodeQueryResult {
-    return try  FfiConverterTypeNodeQueryResult.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_query_nodes(self.uniffiClonePointer(),
-        FfiConverterString.lower(query),$0
+open func queryNodes(query: String)throws  -> NodeQueryResult  {
+    return try  FfiConverterTypeNodeQueryResult_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_query_nodes(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),uniffiCallStatus
     )
 })
 }
@@ -1504,10 +1498,12 @@ open func queryNodes(query: String)throws  -> NodeQueryResult {
     /**
      * 由已保存的全部订阅正文重建节点库（启动修复、批量更新后调用一次即可）。
      */
-open func rebuildFromSubscriptions(progress: BuildProgress?)throws  -> BuildReport {
-    return try  FfiConverterTypeBuildReport.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_from_subscriptions(self.uniffiClonePointer(),
-        FfiConverterOptionCallbackInterfaceBuildProgress.lower(progress),$0
+open func rebuildFromSubscriptions(progress: BuildProgress?)throws  -> BuildReport  {
+    return try  FfiConverterTypeBuildReport_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_from_subscriptions(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionCallbackInterfaceBuildProgress.lower(progress),uniffiCallStatus
     )
 })
 }
@@ -1515,19 +1511,23 @@ open func rebuildFromSubscriptions(progress: BuildProgress?)throws  -> BuildRepo
     /**
      * 开发/演示：用原型生成器建库。scale=1.0 即 13,109,802 个节点。
      */
-open func rebuildMockNodes(scale: Double)throws  -> BuildReport {
-    return try  FfiConverterTypeBuildReport.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_mock_nodes(self.uniffiClonePointer(),
-        FfiConverterDouble.lower(scale),$0
+open func rebuildMockNodes(scale: Double)throws  -> BuildReport  {
+    return try  FfiConverterTypeBuildReport_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_mock_nodes(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(scale),uniffiCallStatus
     )
 })
 }
     
-open func rebuildMockNodesWithProgress(scale: Double, progress: BuildProgress)throws  -> BuildReport {
-    return try  FfiConverterTypeBuildReport.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_mock_nodes_with_progress(self.uniffiClonePointer(),
+open func rebuildMockNodesWithProgress(scale: Double, progress: BuildProgress)throws  -> BuildReport  {
+    return try  FfiConverterTypeBuildReport_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_mock_nodes_with_progress(
+            self.uniffiCloneHandle(),
         FfiConverterDouble.lower(scale),
-        FfiConverterCallbackInterfaceBuildProgress.lower(progress),$0
+        FfiConverterCallbackInterfaceBuildProgress_lower(progress),uniffiCallStatus
     )
 })
 }
@@ -1535,10 +1535,12 @@ open func rebuildMockNodesWithProgress(scale: Double, progress: BuildProgress)th
     /**
      * 由全部订阅重建节点库，返回与旧库的差异（"+1,204 节点 −318 节点"）。
      */
-open func rebuildNodes(sources: [SubscriptionSource])throws  -> BuildReport {
-    return try  FfiConverterTypeBuildReport.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_nodes(self.uniffiClonePointer(),
-        FfiConverterSequenceTypeSubscriptionSource.lower(sources),$0
+open func rebuildNodes(sources: [SubscriptionSource])throws  -> BuildReport  {
+    return try  FfiConverterTypeBuildReport_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_nodes(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeSubscriptionSource.lower(sources),uniffiCallStatus
     )
 })
 }
@@ -1546,11 +1548,13 @@ open func rebuildNodes(sources: [SubscriptionSource])throws  -> BuildReport {
     /**
      * 同 rebuild_nodes，带进度与取消（UI 显示"正在建立索引 62%"；回调返回 false 取消，旧库保持不变）。
      */
-open func rebuildNodesWithProgress(sources: [SubscriptionSource], progress: BuildProgress)throws  -> BuildReport {
-    return try  FfiConverterTypeBuildReport.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_nodes_with_progress(self.uniffiClonePointer(),
+open func rebuildNodesWithProgress(sources: [SubscriptionSource], progress: BuildProgress)throws  -> BuildReport  {
+    return try  FfiConverterTypeBuildReport_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_nodes_with_progress(
+            self.uniffiCloneHandle(),
         FfiConverterSequenceTypeSubscriptionSource.lower(sources),
-        FfiConverterCallbackInterfaceBuildProgress.lower(progress),$0
+        FfiConverterCallbackInterfaceBuildProgress_lower(progress),uniffiCallStatus
     )
 })
 }
@@ -1560,36 +1564,152 @@ open func rebuildNodesWithProgress(sources: [SubscriptionSource], progress: Buil
      * 在后台线程调用：新出现的节点会在这里一次性补齐行号（1310 万行全表扫描约 2 s），
      * 这样随后的 fastestNodes / scenes 在主线程上始终是毫秒级。
      */
-open func recordLatencies(samples: [LatencySample])throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_record_latencies(self.uniffiClonePointer(),
-        FfiConverterSequenceTypeLatencySample.lower(samples),$0
+open func recordLatencies(samples: [LatencySample])throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_record_latencies(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeLatencySample.lower(samples),uniffiCallStatus
     )
 }
 }
     
-    /**
-     * `zm_url_test` 的返回 JSON 入延迟缓存，返回记录下的样本（供 latencyUpdates 推送）。
-     */
-open func recordUrlTest(resultJson: String, nowMillis: Int64)throws  -> [LatencySample] {
-    return try  FfiConverterSequenceTypeLatencySample.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_record_url_test(self.uniffiClonePointer(),
-        FfiConverterString.lower(resultJson),
-        FfiConverterInt64.lower(nowMillis),$0
+open func ruleStats() -> RuleStats  {
+    return try!  FfiConverterTypeRuleStats_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_rule_stats(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
     
     /**
-     * 平台测得出口后回填（"198.51.100.7 · 美国"）。
+     * 嵌入式 mihomo 的运行时配置（zm_start / zm_reload 的输入）：该订阅正文 + Zephyr 设置。
      */
-open func reportSceneExit(sceneId: String, ip: String, region: String?, testedAt: Int64)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_exit(self.uniffiClonePointer(),
-        FfiConverterString.lower(sceneId),
-        FfiConverterString.lower(ip),
-        FfiConverterOptionString.lower(region),
-        FfiConverterInt64.lower(testedAt),$0
+open func runtimeConfig(subscriptionId: String, options: RuntimeOptions)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(subscriptionId),
+        FfiConverterTypeRuntimeOptions_lower(options),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 该订阅里被运行配置原样保留的解析 / 嗅探相关键（契约 §23.c），只有键名。平台在 start / reload 时打一行 info 日志。
+     */
+open func runtimeConfigNotes(subscriptionId: String)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config_notes(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(subscriptionId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 设为生效订阅（契约 §22.a）：移到订阅列表第一位，随后同步第 2 层订阅规则并热加载。
+     * 节点库不重建（各订阅的节点都在库里，顺序不影响查询）。隧道运行中平台随后重写配置并 reloadConfig。
+     */
+open func setActiveSubscription(id: String)throws  -> [Subscription]  {
+    return try  FfiConverterSequenceTypeSubscription.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_set_active_subscription(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 改订阅的自动更新间隔（小时，0 = 手动，0–720，越界 Invalid）。设置页"自动更新"改动时，
+     * 平台对每个间隔 > 0 的订阅调用（契约 §16.c / §16.g）。返回更新后的订阅。
+     */
+open func setSubscriptionAutoUpdate(id: String, hours: Int32)throws  -> Subscription  {
+    return try  FfiConverterTypeSubscription_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_set_subscription_auto_update(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterInt32.lower(hours),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 平台拉取用的完整 URL（不出现在 Subscription.url 里）。
+     */
+open func subscriptionFetchUrl(id: String)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_subscription_fetch_url(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+open func subscriptions() -> [Subscription]  {
+    return try!  FfiConverterSequenceTypeSubscription.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_subscriptions(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func subscriptionsSummary() -> SubscriptionsSummary  {
+    return try!  FfiConverterTypeSubscriptionsSummary_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_subscriptions_summary(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 规则页第 2 层"订阅规则"：生效订阅（列表第一个，与运行配置一致）的 rules 编译进 rules/001.zr，
+     * MATCH 的去向作为最终策略；没有订阅时删除该层、最终策略回到 DIRECT。随后热加载全部层。
+     */
+open func syncSubscriptionRules()throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_sync_subscription_rules(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
+}
+    
+open func testRule(input: String)throws  -> RuleTrace  {
+    return try  FfiConverterTypeRuleTrace_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_test_rule(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(input),uniffiCallStatus
+    )
+})
+}
+    
+open func updateSubscription(id: String, fetched: FetchedSubscription, progress: BuildProgress?)throws  -> SubscriptionDiff  {
+    return try  FfiConverterTypeSubscriptionDiff_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_update_subscription(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterTypeFetchedSubscription_lower(fetched),
+        FfiConverterOptionCallbackInterfaceBuildProgress.lower(progress),uniffiCallStatus
+    )
+})
+}
+    
+open func failoverPolicy() -> FailoverPolicy  {
+    return try!  FfiConverterTypeFailoverPolicy_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_failover_policy(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -1599,163 +1719,47 @@ open func reportSceneExit(sceneId: String, ip: String, region: String?, testedAt
      * AI 场景永不自动切换（原型 index.html 672–675：AI 出口 IP 只能在用户确认后更改；
      * 应用例外如 Claude 固定出口也不被任何自动逻辑改动）：照常计数，但恒返回 None，平台只提示。
      */
-open func reportSceneProbe(sceneId: String, success: Bool, nowMillis: Int64)throws  -> SceneFailover? {
-    return try  FfiConverterOptionTypeSceneFailover.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_probe(self.uniffiClonePointer(),
+open func reportSceneProbe(sceneId: String, success: Bool, nowMillis: Int64)throws  -> SceneFailover?  {
+    return try  FfiConverterOptionTypeSceneFailover.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_probe(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(sceneId),
         FfiConverterBool.lower(success),
-        FfiConverterInt64.lower(nowMillis),$0
+        FfiConverterInt64.lower(nowMillis),uniffiCallStatus
     )
 })
 }
     
-    /**
-     * 平台探测某服务后上报；只记录，不触发任何切换（AI 出口仅用户确认后更改，§14.y）。
-     */
-open func reportSceneService(sceneId: String, appId: String, ok: Bool, nowMillis: Int64)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_service(self.uniffiClonePointer(),
-        FfiConverterString.lower(sceneId),
-        FfiConverterString.lower(appId),
-        FfiConverterBool.lower(ok),
-        FfiConverterInt64.lower(nowMillis),$0
+open func setFailoverPolicy(policy: FailoverPolicy)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_set_failover_policy(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFailoverPolicy_lower(policy),uniffiCallStatus
     )
 }
 }
     
     /**
-     * 平台把 trace 响应正文交回；解析出 ip 与地区代码后回填出口。返回出口 IP。
+     * 平台把 dat 下载到 `geoSources()` 给的 path 后调用：编译该类全部用到的分类，返回编译的层数。
      */
-open func reportSceneTrace(sceneId: String, body: String, nowMillis: Int64)throws  -> String {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_trace(self.uniffiClonePointer(),
-        FfiConverterString.lower(sceneId),
-        FfiConverterString.lower(body),
-        FfiConverterInt64.lower(nowMillis),$0
+open func compileGeo(kind: GeoKind, nowMillis: Int64)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_geo(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeGeoKind_lower(kind),
+        FfiConverterInt64.lower(nowMillis),uniffiCallStatus
     )
 })
 }
     
-open func ruleProviders(nowMillis: Int64) -> [RuleProvider] {
-    return try!  FfiConverterSequenceTypeRuleProvider.lift(try! rustCall() {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_rule_providers(self.uniffiClonePointer(),
-        FfiConverterInt64.lower(nowMillis),$0
-    )
-})
-}
-    
-open func ruleStats() -> RuleStats {
-    return try!  FfiConverterTypeRuleStats.lift(try! rustCall() {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_rule_stats(self.uniffiClonePointer(),$0
-    )
-})
-}
-    
-    /**
-     * 嵌入式 mihomo 的运行时配置（zm_start / zm_reload 的输入）：该订阅正文 + Zephyr 设置。
-     */
-open func runtimeConfig(subscriptionId: String, options: RuntimeOptions)throws  -> String {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config(self.uniffiClonePointer(),
-        FfiConverterString.lower(subscriptionId),
-        FfiConverterTypeRuntimeOptions.lower(options),$0
-    )
-})
-}
-    
-    /**
-     * 该订阅里被运行配置原样保留的解析 / 嗅探相关键（契约 §23.c），只有键名。平台在 start / reload 时打一行 info 日志。
-     */
-open func runtimeConfigNotes(subscriptionId: String)throws  -> [String] {
-    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config_notes(self.uniffiClonePointer(),
-        FfiConverterString.lower(subscriptionId),$0
-    )
-})
-}
-    
-    /**
-     * 扫描目标（§15.d）：查询结果里该测的节点 id，先未测、再按上次测速时间从旧到新；
-     * max_age 内已测的不返回（max_age ≤ 0：只返回从未测过的）。limit 上限 512（一批 latencyTestBatch）。
-     * 只看结果集前 65536 个节点，千万级库里也是毫秒级；平台按返回个数显示“正在检测 done/total”。
-     */
-open func scanTargets(query: String, limit: UInt32, nowMillis: Int64, maxAgeMillis: Int64)throws  -> [UInt64] {
-    return try  FfiConverterSequenceUInt64.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_scan_targets(self.uniffiClonePointer(),
-        FfiConverterString.lower(query),
-        FfiConverterUInt32.lower(limit),
-        FfiConverterInt64.lower(nowMillis),
-        FfiConverterInt64.lower(maxAgeMillis),$0
-    )
-})
-}
-    
-    /**
-     * 左右滑动切地区；region 为空时用当前节点所在地区。按 smart 分数排序，最多 50。
-     */
-open func sceneCandidates(sceneId: String, region: String?, nowMillis: Int64)throws  -> [RankedNode] {
-    return try  FfiConverterSequenceTypeRankedNode.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_candidates(self.uniffiClonePointer(),
-        FfiConverterString.lower(sceneId),
-        FfiConverterOptionString.lower(region),
-        FfiConverterInt64.lower(nowMillis),$0
-    )
-})
-}
-    
-    /**
-     * 测场景出口用的地址（Cloudflare trace，返回 ip= / loc=）。请求按域名走规则，所以选一个属于该场景、
-     * 且没被设成例外的服务域名；视频与自定义场景没有可用的 trace 域名，返回 None。
-     */
-open func sceneExitProbe(sceneId: String)throws  -> String? {
-    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_exit_probe(self.uniffiClonePointer(),
-        FfiConverterString.lower(sceneId),$0
-    )
-})
-}
-    
-    /**
-     * 该 host 走哪个场景（内置应用目录），用于轨迹页"场景"一栏。
-     */
-open func sceneForHost(host: String) -> String? {
-    return try!  FfiConverterOptionString.lift(try! rustCall() {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_for_host(self.uniffiClonePointer(),
-        FfiConverterString.lower(host),$0
-    )
-})
-}
-    
-    /**
-     * 场景漏斗（§19.a）：只数该场景候选范围内的节点——当前节点所在地区，且遵守场景节点过滤（§15.h，视频只用 4K）。
-     * 口径与 `sceneCandidates` / `Scene.available` 的范围一致；`sourceCount` 仍是全部订阅数，`poolSize` = 该范围节点数（不看测速）。
-     * 场景尚未选节点（地区未知）时返回 poolSize = tested = 0。未知 sceneId 抛 SceneNotFound。
-     */
-open func sceneFunnel(sceneId: String, nowMillis: Int64, maxAgeMillis: Int64, thresholdMs: Int32)throws  -> NodeFunnel {
-    return try  FfiConverterTypeNodeFunnel.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_funnel(self.uniffiClonePointer(),
-        FfiConverterString.lower(sceneId),
-        FfiConverterInt64.lower(nowMillis),
-        FfiConverterInt64.lower(maxAgeMillis),
-        FfiConverterInt32.lower(thresholdMs),$0
-    )
-})
-}
-    
-    /**
-     * 场景内需要探测健康的服务（按内置应用目录，有 probe 地址的）。
-     */
-open func sceneProbeTargets(sceneId: String)throws  -> [ProbeTarget] {
-    return try  FfiConverterSequenceTypeProbeTarget.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_probe_targets(self.uniffiClonePointer(),
-        FfiConverterString.lower(sceneId),$0
-    )
-})
-}
-    
-open func scenes(nowMillis: Int64)throws  -> [Scene] {
-    return try  FfiConverterSequenceTypeScene.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_scenes(self.uniffiClonePointer(),
-        FfiConverterInt64.lower(nowMillis),$0
+open func geoSources(nowMillis: Int64) -> [GeoSource]  {
+    return try!  FfiConverterSequenceTypeGeoSource.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_geo_sources(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(nowMillis),uniffiCallStatus
     )
 })
 }
@@ -1766,41 +1770,372 @@ open func scenes(nowMillis: Int64)throws  -> [Scene] {
      * 默认模式的 GEOIP 读 geoip.metadb，需随安装包分发，见 docs/geodata.md）。返回拷入的文件名。
      * 平台在每次 zm_start 前调用（便宜：文件已在就直接返回）。
      */
-open func seedKernelGeodata(kernelHome: String)throws  -> [String] {
-    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_seed_kernel_geodata(self.uniffiClonePointer(),
-        FfiConverterString.lower(kernelHome),$0
+open func seedKernelGeodata(kernelHome: String)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_seed_kernel_geodata(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(kernelHome),uniffiCallStatus
     )
 })
 }
     
     /**
-     * 设为生效订阅（契约 §22.a）：移到订阅列表第一位，随后同步第 2 层订阅规则并热加载。
-     * 节点库不重建（各订阅的节点都在库里，顺序不影响查询）。隧道运行中平台随后重写配置并 reloadConfig。
+     * 给 `zm_url_test` 的一批代理定义（JSON 数组，name = id 十六进制）。超过 512 个报错；找不到定义的 id 跳过。
      */
-open func setActiveSubscription(id: String)throws  -> [Subscription] {
-    return try  FfiConverterSequenceTypeSubscription.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_set_active_subscription(self.uniffiClonePointer(),
-        FfiConverterString.lower(id),$0
+open func latencyTestBatch(ids: [UInt64])throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_latency_test_batch(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceUInt64.lower(ids),uniffiCallStatus
     )
 })
 }
     
-open func setFailoverPolicy(policy: FailoverPolicy)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_set_failover_policy(self.uniffiClonePointer(),
-        FfiConverterTypeFailoverPolicy.lower(policy),$0
+open func nodeDetail(id: UInt64)throws  -> NodeDetail  {
+    return try  FfiConverterTypeNodeDetail_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_node_detail(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 漏斗计数（§15.c）。只看每个节点最近一次样本；max_age ≤ 0 不限新鲜度；threshold_ms ≤ 0 按 300。
+     */
+open func nodeFunnel(nowMillis: Int64, maxAgeMillis: Int64, thresholdMs: Int32)throws  -> NodeFunnel  {
+    return try  FfiConverterTypeNodeFunnel_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_node_funnel(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(nowMillis),
+        FfiConverterInt64.lower(maxAgeMillis),
+        FfiConverterInt32.lower(thresholdMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * `zm_url_test` 的返回 JSON 入延迟缓存，返回记录下的样本（供 latencyUpdates 推送）。
+     */
+open func recordUrlTest(resultJson: String, nowMillis: Int64)throws  -> [LatencySample]  {
+    return try  FfiConverterSequenceTypeLatencySample.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_record_url_test(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(resultJson),
+        FfiConverterInt64.lower(nowMillis),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 扫描目标（§15.d）：查询结果里该测的节点 id，先未测、再按上次测速时间从旧到新；
+     * max_age 内已测的不返回（max_age ≤ 0：只返回从未测过的）。limit 上限 512（一批 latencyTestBatch）。
+     * 只看结果集前 65536 个节点，千万级库里也是毫秒级；平台按返回个数显示“正在检测 done/total”。
+     */
+open func scanTargets(query: String, limit: UInt32, nowMillis: Int64, maxAgeMillis: Int64)throws  -> [UInt64]  {
+    return try  FfiConverterSequenceUInt64.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_scan_targets(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),
+        FfiConverterUInt32.lower(limit),
+        FfiConverterInt64.lower(nowMillis),
+        FfiConverterInt64.lower(maxAgeMillis),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 场景漏斗（§19.a）：只数该场景候选范围内的节点——当前节点所在地区，且遵守场景节点过滤（§15.h，视频只用 4K）。
+     * 口径与 `sceneCandidates` / `Scene.available` 的范围一致；`sourceCount` 仍是全部订阅数，`poolSize` = 该范围节点数（不看测速）。
+     * 场景尚未选节点（地区未知）时返回 poolSize = tested = 0。未知 sceneId 抛 SceneNotFound。
+     */
+open func sceneFunnel(sceneId: String, nowMillis: Int64, maxAgeMillis: Int64, thresholdMs: Int32)throws  -> NodeFunnel  {
+    return try  FfiConverterTypeNodeFunnel_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_funnel(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sceneId),
+        FfiConverterInt64.lower(nowMillis),
+        FfiConverterInt64.lower(maxAgeMillis),
+        FfiConverterInt32.lower(thresholdMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 隧道未连接时的测速目标（契约 §14.u）：平台直接测到 server:port 的 TCP 握手时间，结果用 recordLatencies 写回。
+     * 只在本进程内使用，不展示，server 不脱敏。基于 UDP 的协议（hysteria/hysteria2/hy2/tuic/wireguard/wg）无法 TCP 握手，跳过。
+     * 超过 512 个报错；找不到定义的 id 跳过。
+     */
+open func tcpPingTargets(ids: [UInt64])throws  -> [TcpTarget]  {
+    return try  FfiConverterSequenceTypeTcpTarget.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_tcp_ping_targets(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceUInt64.lower(ids),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 有新鲜测速结果（max_age 内，含超时）的节点数；max_age ≤ 0 不限。
+     */
+open func testedCount(nowMillis: Int64, maxAgeMillis: Int64) -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_tested_count(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(nowMillis),
+        FfiConverterInt64.lower(maxAgeMillis),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 平台拉到规则集正文后交回：编译为对应层并热加载全部规则。
+     */
+open func compileRuleProvider(name: String, body: String, nowMillis: Int64)throws  -> RuleLayerInfo  {
+    return try  FfiConverterTypeRuleLayerInfo_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_rule_provider(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),
+        FfiConverterString.lower(body),
+        FfiConverterInt64.lower(nowMillis),uniffiCallStatus
+    )
+})
+}
+    
+open func ruleProviders(nowMillis: Int64) -> [RuleProvider]  {
+    return try!  FfiConverterSequenceTypeRuleProvider.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_rule_providers(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(nowMillis),uniffiCallStatus
+    )
+})
+}
+    
+open func applySceneChange(sceneId: String, nodeId: UInt64, nowMillis: Int64)throws  -> SceneApply  {
+    return try  FfiConverterTypeSceneApply_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_apply_scene_change(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sceneId),
+        FfiConverterUInt64.lower(nodeId),
+        FfiConverterInt64.lower(nowMillis),uniffiCallStatus
+    )
+})
+}
+    
+open func globalNode() -> UInt64?  {
+    return try!  FfiConverterOptionUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_global_node(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func hostOverride(host: String) -> HostOverride?  {
+    return try!  FfiConverterOptionTypeHostOverride.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_host_override(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(host),uniffiCallStatus
+    )
+})
+}
+    
+open func latencyTtlHours() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_latency_ttl_hours(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 连接轨迹里的覆写（contract §13）。改完需重载；persistent = false 不落盘。
+     */
+open func overrideHost(host: String, target: TraceTarget, sceneId: String?, persistent: Bool)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_override_host(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(host),
+        FfiConverterTypeTraceTarget_lower(target),
+        FfiConverterOptionString.lower(sceneId),
+        FfiConverterBool.lower(persistent),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * 全局模式换出口的预览（"所有流量均经由新加坡 02。场景已暂停。"）：影响全部应用。
+     */
+open func previewGlobalChange(nodeId: UInt64)throws  -> ExitChange  {
+    return try  FfiConverterTypeExitChange_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_global_change(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(nodeId),uniffiCallStatus
+    )
+})
+}
+    
+open func previewSceneChange(sceneId: String, nodeId: UInt64)throws  -> ExitChange  {
+    return try  FfiConverterTypeExitChange_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_scene_change(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sceneId),
+        FfiConverterUInt64.lower(nodeId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * §15.h 预览节点过滤："22 个中 14 个支持 4K"；当前节点不满足时给出最快的满足候选与出口变化。
+     */
+open func previewSceneNodeFilter(sceneId: String, filter: SceneNodeFilter, nowMillis: Int64)throws  -> NodeFilterPreview  {
+    return try  FfiConverterTypeNodeFilterPreview_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_scene_node_filter(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sceneId),
+        FfiConverterTypeSceneNodeFilter_lower(filter),
+        FfiConverterInt64.lower(nowMillis),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 平台测得出口后回填（"198.51.100.7 · 美国"）。
+     */
+open func reportSceneExit(sceneId: String, ip: String, region: String?, testedAt: Int64)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_exit(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sceneId),
+        FfiConverterString.lower(ip),
+        FfiConverterOptionString.lower(region),
+        FfiConverterInt64.lower(testedAt),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * 平台探测某服务后上报；只记录，不触发任何切换（AI 出口仅用户确认后更改，§14.y）。
+     */
+open func reportSceneService(sceneId: String, appId: String, ok: Bool, nowMillis: Int64)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_service(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sceneId),
+        FfiConverterString.lower(appId),
+        FfiConverterBool.lower(ok),
+        FfiConverterInt64.lower(nowMillis),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * 平台把 trace 响应正文交回；解析出 ip 与地区代码后回填出口。返回出口 IP。
+     */
+open func reportSceneTrace(sceneId: String, body: String, nowMillis: Int64)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_trace(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sceneId),
+        FfiConverterString.lower(body),
+        FfiConverterInt64.lower(nowMillis),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 左右滑动切地区；region 为空时用当前节点所在地区。按 smart 分数排序，最多 50。
+     */
+open func sceneCandidates(sceneId: String, region: String?, nowMillis: Int64)throws  -> [RankedNode]  {
+    return try  FfiConverterSequenceTypeRankedNode.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_candidates(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sceneId),
+        FfiConverterOptionString.lower(region),
+        FfiConverterInt64.lower(nowMillis),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 测场景出口用的地址（Cloudflare trace，返回 ip= / loc=）。请求按域名走规则，所以选一个属于该场景、
+     * 且没被设成例外的服务域名；视频与自定义场景没有可用的 trace 域名，返回 None。
+     */
+open func sceneExitProbe(sceneId: String)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_exit_probe(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sceneId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 该 host 走哪个场景（内置应用目录），用于轨迹页"场景"一栏。
+     */
+open func sceneForHost(host: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_for_host(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(host),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 场景内需要探测健康的服务（按内置应用目录，有 probe 地址的）。
+     */
+open func sceneProbeTargets(sceneId: String)throws  -> [ProbeTarget]  {
+    return try  FfiConverterSequenceTypeProbeTarget.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_probe_targets(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sceneId),uniffiCallStatus
+    )
+})
+}
+    
+open func scenes(nowMillis: Int64)throws  -> [Scene]  {
+    return try  FfiConverterSequenceTypeScene.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_scenes(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(nowMillis),uniffiCallStatus
+    )
+})
 }
     
     /**
      * 全局模式出口。返回的 group 恒为 mihomo 内置 "GLOBAL"：平台在需要时先重载（节点此前不在配置里），
      * 然后**总是** selectInGroup("GLOBAL", member)。
      */
-open func setGlobalNode(nodeId: UInt64)throws  -> SceneApply {
-    return try  FfiConverterTypeSceneApply.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_set_global_node(self.uniffiClonePointer(),
-        FfiConverterUInt64.lower(nodeId),$0
+open func setGlobalNode(nodeId: UInt64)throws  -> SceneApply  {
+    return try  FfiConverterTypeSceneApply_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_set_global_node(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(nodeId),uniffiCallStatus
     )
 })
 }
@@ -1809,9 +2144,11 @@ open func setGlobalNode(nodeId: UInt64)throws  -> SceneApply {
      * 用户设置"测速结果有效期"（latencyTtlHours）。影响场景候选、自动选点、热备与 Scene.available；
      * 进程内有效，平台启动时与设置变更时调用。0 = 恢复默认 24 h。（§15.e）
      */
-open func setLatencyTtlHours(hours: UInt32) {try! rustCall() {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_set_latency_ttl_hours(self.uniffiClonePointer(),
-        FfiConverterUInt32.lower(hours),$0
+open func setLatencyTtlHours(hours: UInt32)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_set_latency_ttl_hours(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(hours),uniffiCallStatus
     )
 }
 }
@@ -1819,11 +2156,13 @@ open func setLatencyTtlHours(hours: UInt32) {try! rustCall() {
     /**
      * 例外："Claude：US-Fixed-01"。node_id = None 删除例外。改完需重载。
      */
-open func setSceneException(sceneId: String, appId: String, nodeId: UInt64?)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_exception(self.uniffiClonePointer(),
+open func setSceneException(sceneId: String, appId: String, nodeId: UInt64?)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_exception(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(sceneId),
         FfiConverterString.lower(appId),
-        FfiConverterOptionUInt64.lower(nodeId),$0
+        FfiConverterOptionUInt64.lower(nodeId),uniffiCallStatus
     )
 }
 }
@@ -1831,10 +2170,12 @@ open func setSceneException(sceneId: String, appId: String, nodeId: UInt64?)thro
     /**
      * §15.h 设置 / 清除节点过滤（持久化）。不切走当前节点；当前地区没有满足过滤的节点时报 Invalid。
      */
-open func setSceneNodeFilter(sceneId: String, filter: SceneNodeFilter?)throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_node_filter(self.uniffiClonePointer(),
+open func setSceneNodeFilter(sceneId: String, filter: SceneNodeFilter?)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_node_filter(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(sceneId),
-        FfiConverterOptionTypeSceneNodeFilter.lower(filter),$0
+        FfiConverterOptionTypeSceneNodeFilter.lower(filter),uniffiCallStatus
     )
 }
 }
@@ -1844,170 +2185,76 @@ open func setSceneNodeFilter(sceneId: String, filter: SceneNodeFilter?)throws  {
      * Auto：立即换到延迟缓存里最优的节点（当前地区优先，无选择时全库），返回需要平台执行的动作；
      * 已是最优或没有测速数据时返回 None。Manual / SubscriptionGroup：只记录。
      */
-open func setSceneSource(sceneId: String, source: SceneSource, nowMillis: Int64)throws  -> SceneApply? {
-    return try  FfiConverterOptionTypeSceneApply.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_source(self.uniffiClonePointer(),
+open func setSceneSource(sceneId: String, source: SceneSource, nowMillis: Int64)throws  -> SceneApply?  {
+    return try  FfiConverterOptionTypeSceneApply.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_source(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(sceneId),
-        FfiConverterTypeSceneSource.lower(source),
-        FfiConverterInt64.lower(nowMillis),$0
+        FfiConverterTypeSceneSource_lower(source),
+        FfiConverterInt64.lower(nowMillis),uniffiCallStatus
     )
 })
 }
     
-    /**
-     * 改订阅的自动更新间隔（小时，0 = 手动，0–720，越界 Invalid）。设置页"自动更新"改动时，
-     * 平台对每个间隔 > 0 的订阅调用（契约 §16.c / §16.g）。返回更新后的订阅。
-     */
-open func setSubscriptionAutoUpdate(id: String, hours: Int32)throws  -> Subscription {
-    return try  FfiConverterTypeSubscription.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_set_subscription_auto_update(self.uniffiClonePointer(),
-        FfiConverterString.lower(id),
-        FfiConverterInt32.lower(hours),$0
-    )
-})
-}
-    
-open func storageInfo() -> StorageInfo {
-    return try!  FfiConverterTypeStorageInfo.lift(try! rustCall() {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_storage_info(self.uniffiClonePointer(),$0
-    )
-})
-}
-    
-    /**
-     * 平台拉取用的完整 URL（不出现在 Subscription.url 里）。
-     */
-open func subscriptionFetchUrl(id: String)throws  -> String? {
-    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_subscription_fetch_url(self.uniffiClonePointer(),
-        FfiConverterString.lower(id),$0
-    )
-})
-}
-    
-open func subscriptions() -> [Subscription] {
-    return try!  FfiConverterSequenceTypeSubscription.lift(try! rustCall() {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_subscriptions(self.uniffiClonePointer(),$0
-    )
-})
-}
-    
-open func subscriptionsSummary() -> SubscriptionsSummary {
-    return try!  FfiConverterTypeSubscriptionsSummary.lift(try! rustCall() {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_subscriptions_summary(self.uniffiClonePointer(),$0
-    )
-})
-}
-    
-    /**
-     * 规则页第 2 层"订阅规则"：生效订阅（列表第一个，与运行配置一致）的 rules 编译进 rules/001.zr，
-     * MATCH 的去向作为最终策略；没有订阅时删除该层、最终策略回到 DIRECT。随后热加载全部层。
-     */
-open func syncSubscriptionRules()throws  {try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_sync_subscription_rules(self.uniffiClonePointer(),$0
-    )
-}
-}
-    
-    /**
-     * 隧道未连接时的测速目标（契约 §14.u）：平台直接测到 server:port 的 TCP 握手时间，结果用 recordLatencies 写回。
-     * 只在本进程内使用，不展示，server 不脱敏。基于 UDP 的协议（hysteria/hysteria2/hy2/tuic/wireguard/wg）无法 TCP 握手，跳过。
-     * 超过 512 个报错；找不到定义的 id 跳过。
-     */
-open func tcpPingTargets(ids: [UInt64])throws  -> [TcpTarget] {
-    return try  FfiConverterSequenceTypeTcpTarget.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_tcp_ping_targets(self.uniffiClonePointer(),
-        FfiConverterSequenceUInt64.lower(ids),$0
-    )
-})
-}
-    
-open func testRule(input: String)throws  -> RuleTrace {
-    return try  FfiConverterTypeRuleTrace.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_test_rule(self.uniffiClonePointer(),
-        FfiConverterString.lower(input),$0
-    )
-})
-}
-    
-    /**
-     * 有新鲜测速结果（max_age 内，含超时）的节点数；max_age ≤ 0 不限。
-     */
-open func testedCount(nowMillis: Int64, maxAgeMillis: Int64) -> UInt64 {
-    return try!  FfiConverterUInt64.lift(try! rustCall() {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_tested_count(self.uniffiClonePointer(),
-        FfiConverterInt64.lower(nowMillis),
-        FfiConverterInt64.lower(maxAgeMillis),$0
-    )
-})
-}
-    
-open func updateSubscription(id: String, fetched: FetchedSubscription, progress: BuildProgress?)throws  -> SubscriptionDiff {
-    return try  FfiConverterTypeSubscriptionDiff.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
-    uniffi_zephyr_mobile_core_fn_method_mobilecore_update_subscription(self.uniffiClonePointer(),
-        FfiConverterString.lower(id),
-        FfiConverterTypeFetchedSubscription.lower(fetched),
-        FfiConverterOptionCallbackInterfaceBuildProgress.lower(progress),$0
+open func storageInfo() -> StorageInfo  {
+    return try!  FfiConverterTypeStorageInfo_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_storage_info(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
     
 
+    
 }
+
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
 public struct FfiConverterTypeMobileCore: FfiConverter {
-
-    typealias FfiType = UnsafeMutableRawPointer
+    typealias FfiType = UInt64
     typealias SwiftType = MobileCore
 
-    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> MobileCore {
-        return MobileCore(unsafeFromRawPointer: pointer)
+    public static func lift(_ handle: UInt64) throws -> MobileCore {
+        return MobileCore(unsafeFromHandle: handle)
     }
 
-    public static func lower(_ value: MobileCore) -> UnsafeMutableRawPointer {
-        return value.uniffiClonePointer()
+    public static func lower(_ value: MobileCore) -> UInt64 {
+        return value.uniffiCloneHandle()
     }
 
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileCore {
-        let v: UInt64 = try readInt(&buf)
-        // The Rust code won't compile if a pointer won't fit in a UInt64.
-        // We have to go via `UInt` because that's the thing that's the size of a pointer.
-        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
-        if (ptr == nil) {
-            throw UniffiInternalError.unexpectedNullPointer
-        }
-        return try lift(ptr!)
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
     }
 
     public static func write(_ value: MobileCore, into buf: inout [UInt8]) {
-        // This fiddling is because `Int` is the thing that's the same size as a pointer.
-        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
-        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+        writeInt(&buf, lower(value))
     }
 }
 
 
-
-
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeMobileCore_lift(_ pointer: UnsafeMutableRawPointer) throws -> MobileCore {
-    return try FfiConverterTypeMobileCore.lift(pointer)
+public func FfiConverterTypeMobileCore_lift(_ handle: UInt64) throws -> MobileCore {
+    return try FfiConverterTypeMobileCore.lift(handle)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeMobileCore_lower(_ value: MobileCore) -> UnsafeMutableRawPointer {
+@Sendable public func FfiConverterTypeMobileCore_lower(_ value: MobileCore) -> UInt64 {
     return FfiConverterTypeMobileCore.lower(value)
 }
 
 
-public struct BuildReport {
+
+
+public struct BuildReport: Equatable, Hashable {
     public var total: UInt64
     public var skipped: UInt64
     public var diff: NodeDiff
@@ -2021,35 +2268,15 @@ public struct BuildReport {
         self.diff = diff
         self.tookMillis = tookMillis
     }
+
+    
+
+    
 }
 
-
-
-extension BuildReport: Equatable, Hashable {
-    public static func ==(lhs: BuildReport, rhs: BuildReport) -> Bool {
-        if lhs.total != rhs.total {
-            return false
-        }
-        if lhs.skipped != rhs.skipped {
-            return false
-        }
-        if lhs.diff != rhs.diff {
-            return false
-        }
-        if lhs.tookMillis != rhs.tookMillis {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(total)
-        hasher.combine(skipped)
-        hasher.combine(diff)
-        hasher.combine(tookMillis)
-    }
-}
-
+#if compiler(>=6)
+extension BuildReport: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2084,12 +2311,12 @@ public func FfiConverterTypeBuildReport_lift(_ buf: RustBuffer) throws -> BuildR
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeBuildReport_lower(_ value: BuildReport) -> RustBuffer {
+@Sendable public func FfiConverterTypeBuildReport_lower(_ value: BuildReport) -> RustBuffer {
     return FfiConverterTypeBuildReport.lower(value)
 }
 
 
-public struct ConnectionInfo {
+public struct ConnectionInfo: Equatable, Hashable {
     public var id: String
     public var host: String
     /**
@@ -2131,55 +2358,15 @@ public struct ConnectionInfo {
         self.startedAt = startedAt
         self.rule = rule
     }
+
+    
+
+    
 }
 
-
-
-extension ConnectionInfo: Equatable, Hashable {
-    public static func ==(lhs: ConnectionInfo, rhs: ConnectionInfo) -> Bool {
-        if lhs.id != rhs.id {
-            return false
-        }
-        if lhs.host != rhs.host {
-            return false
-        }
-        if lhs.app != rhs.app {
-            return false
-        }
-        if lhs.scene != rhs.scene {
-            return false
-        }
-        if lhs.node != rhs.node {
-            return false
-        }
-        if lhs.upBytes != rhs.upBytes {
-            return false
-        }
-        if lhs.downBytes != rhs.downBytes {
-            return false
-        }
-        if lhs.startedAt != rhs.startedAt {
-            return false
-        }
-        if lhs.rule != rhs.rule {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-        hasher.combine(host)
-        hasher.combine(app)
-        hasher.combine(scene)
-        hasher.combine(node)
-        hasher.combine(upBytes)
-        hasher.combine(downBytes)
-        hasher.combine(startedAt)
-        hasher.combine(rule)
-    }
-}
-
+#if compiler(>=6)
+extension ConnectionInfo: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2224,12 +2411,12 @@ public func FfiConverterTypeConnectionInfo_lift(_ buf: RustBuffer) throws -> Con
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeConnectionInfo_lower(_ value: ConnectionInfo) -> RustBuffer {
+@Sendable public func FfiConverterTypeConnectionInfo_lower(_ value: ConnectionInfo) -> RustBuffer {
     return FfiConverterTypeConnectionInfo.lower(value)
 }
 
 
-public struct DnsConfig {
+public struct DnsConfig: Equatable, Hashable {
     public var fakeIp: Bool
     public var nameservers: [String]
     public var fallback: [String]
@@ -2243,35 +2430,15 @@ public struct DnsConfig {
         self.fallback = fallback
         self.ipv6 = ipv6
     }
+
+    
+
+    
 }
 
-
-
-extension DnsConfig: Equatable, Hashable {
-    public static func ==(lhs: DnsConfig, rhs: DnsConfig) -> Bool {
-        if lhs.fakeIp != rhs.fakeIp {
-            return false
-        }
-        if lhs.nameservers != rhs.nameservers {
-            return false
-        }
-        if lhs.fallback != rhs.fallback {
-            return false
-        }
-        if lhs.ipv6 != rhs.ipv6 {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(fakeIp)
-        hasher.combine(nameservers)
-        hasher.combine(fallback)
-        hasher.combine(ipv6)
-    }
-}
-
+#if compiler(>=6)
+extension DnsConfig: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2306,12 +2473,12 @@ public func FfiConverterTypeDnsConfig_lift(_ buf: RustBuffer) throws -> DnsConfi
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeDnsConfig_lower(_ value: DnsConfig) -> RustBuffer {
+@Sendable public func FfiConverterTypeDnsConfig_lower(_ value: DnsConfig) -> RustBuffer {
     return FfiConverterTypeDnsConfig.lower(value)
 }
 
 
-public struct ExitChange {
+public struct ExitChange: Equatable, Hashable {
     public var sceneId: String?
     public var fromRegion: String?
     public var fromIp: String?
@@ -2337,47 +2504,15 @@ public struct ExitChange {
         self.affectedApps = affectedApps
         self.unchangedApps = unchangedApps
     }
+
+    
+
+    
 }
 
-
-
-extension ExitChange: Equatable, Hashable {
-    public static func ==(lhs: ExitChange, rhs: ExitChange) -> Bool {
-        if lhs.sceneId != rhs.sceneId {
-            return false
-        }
-        if lhs.fromRegion != rhs.fromRegion {
-            return false
-        }
-        if lhs.fromIp != rhs.fromIp {
-            return false
-        }
-        if lhs.toRegion != rhs.toRegion {
-            return false
-        }
-        if lhs.toIp != rhs.toIp {
-            return false
-        }
-        if lhs.affectedApps != rhs.affectedApps {
-            return false
-        }
-        if lhs.unchangedApps != rhs.unchangedApps {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(sceneId)
-        hasher.combine(fromRegion)
-        hasher.combine(fromIp)
-        hasher.combine(toRegion)
-        hasher.combine(toIp)
-        hasher.combine(affectedApps)
-        hasher.combine(unchangedApps)
-    }
-}
-
+#if compiler(>=6)
+extension ExitChange: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2418,12 +2553,12 @@ public func FfiConverterTypeExitChange_lift(_ buf: RustBuffer) throws -> ExitCha
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeExitChange_lower(_ value: ExitChange) -> RustBuffer {
+@Sendable public func FfiConverterTypeExitChange_lower(_ value: ExitChange) -> RustBuffer {
     return FfiConverterTypeExitChange.lower(value)
 }
 
 
-public struct FailoverPolicy {
+public struct FailoverPolicy: Equatable, Hashable {
     public var enabled: Bool
     /**
      * 连续失败多少次切换（默认 3）
@@ -2447,31 +2582,15 @@ public struct FailoverPolicy {
         self.threshold = threshold
         self.cooldownSecs = cooldownSecs
     }
+
+    
+
+    
 }
 
-
-
-extension FailoverPolicy: Equatable, Hashable {
-    public static func ==(lhs: FailoverPolicy, rhs: FailoverPolicy) -> Bool {
-        if lhs.enabled != rhs.enabled {
-            return false
-        }
-        if lhs.threshold != rhs.threshold {
-            return false
-        }
-        if lhs.cooldownSecs != rhs.cooldownSecs {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(enabled)
-        hasher.combine(threshold)
-        hasher.combine(cooldownSecs)
-    }
-}
-
+#if compiler(>=6)
+extension FailoverPolicy: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2504,12 +2623,12 @@ public func FfiConverterTypeFailoverPolicy_lift(_ buf: RustBuffer) throws -> Fai
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeFailoverPolicy_lower(_ value: FailoverPolicy) -> RustBuffer {
+@Sendable public func FfiConverterTypeFailoverPolicy_lower(_ value: FailoverPolicy) -> RustBuffer {
     return FfiConverterTypeFailoverPolicy.lower(value)
 }
 
 
-public struct FetchTarget {
+public struct FetchTarget: Equatable, Hashable {
     /**
      * 小写主机名或 IP 字面量（IPv6 不带方括号）
      */
@@ -2537,35 +2656,15 @@ public struct FetchTarget {
         self.https = https
         self.userEnteredPrivate = userEnteredPrivate
     }
+
+    
+
+    
 }
 
-
-
-extension FetchTarget: Equatable, Hashable {
-    public static func ==(lhs: FetchTarget, rhs: FetchTarget) -> Bool {
-        if lhs.host != rhs.host {
-            return false
-        }
-        if lhs.port != rhs.port {
-            return false
-        }
-        if lhs.https != rhs.https {
-            return false
-        }
-        if lhs.userEnteredPrivate != rhs.userEnteredPrivate {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(host)
-        hasher.combine(port)
-        hasher.combine(https)
-        hasher.combine(userEnteredPrivate)
-    }
-}
-
+#if compiler(>=6)
+extension FetchTarget: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2600,7 +2699,7 @@ public func FfiConverterTypeFetchTarget_lift(_ buf: RustBuffer) throws -> FetchT
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeFetchTarget_lower(_ value: FetchTarget) -> RustBuffer {
+@Sendable public func FfiConverterTypeFetchTarget_lower(_ value: FetchTarget) -> RustBuffer {
     return FfiConverterTypeFetchTarget.lower(value)
 }
 
@@ -2608,7 +2707,7 @@ public func FfiConverterTypeFetchTarget_lower(_ value: FetchTarget) -> RustBuffe
 /**
  * 平台拉取结果。
  */
-public struct FetchedSubscription {
+public struct FetchedSubscription: Equatable, Hashable {
     public var body: String
     /**
      * 原样的 `subscription-userinfo` 响应头（可为空）
@@ -2632,31 +2731,15 @@ public struct FetchedSubscription {
         self.userinfo = userinfo
         self.nowMillis = nowMillis
     }
+
+    
+
+    
 }
 
-
-
-extension FetchedSubscription: Equatable, Hashable {
-    public static func ==(lhs: FetchedSubscription, rhs: FetchedSubscription) -> Bool {
-        if lhs.body != rhs.body {
-            return false
-        }
-        if lhs.userinfo != rhs.userinfo {
-            return false
-        }
-        if lhs.nowMillis != rhs.nowMillis {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(body)
-        hasher.combine(userinfo)
-        hasher.combine(nowMillis)
-    }
-}
-
+#if compiler(>=6)
+extension FetchedSubscription: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2689,12 +2772,12 @@ public func FfiConverterTypeFetchedSubscription_lift(_ buf: RustBuffer) throws -
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeFetchedSubscription_lower(_ value: FetchedSubscription) -> RustBuffer {
+@Sendable public func FfiConverterTypeFetchedSubscription_lower(_ value: FetchedSubscription) -> RustBuffer {
     return FfiConverterTypeFetchedSubscription.lower(value)
 }
 
 
-public struct GeoSource {
+public struct GeoSource: Equatable, Hashable {
     public var kind: GeoKind
     public var url: String
     /**
@@ -2722,39 +2805,15 @@ public struct GeoSource {
         self.codes = codes
         self.due = due
     }
+
+    
+
+    
 }
 
-
-
-extension GeoSource: Equatable, Hashable {
-    public static func ==(lhs: GeoSource, rhs: GeoSource) -> Bool {
-        if lhs.kind != rhs.kind {
-            return false
-        }
-        if lhs.url != rhs.url {
-            return false
-        }
-        if lhs.path != rhs.path {
-            return false
-        }
-        if lhs.codes != rhs.codes {
-            return false
-        }
-        if lhs.due != rhs.due {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(kind)
-        hasher.combine(url)
-        hasher.combine(path)
-        hasher.combine(codes)
-        hasher.combine(due)
-    }
-}
-
+#if compiler(>=6)
+extension GeoSource: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2791,12 +2850,12 @@ public func FfiConverterTypeGeoSource_lift(_ buf: RustBuffer) throws -> GeoSourc
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeGeoSource_lower(_ value: GeoSource) -> RustBuffer {
+@Sendable public func FfiConverterTypeGeoSource_lower(_ value: GeoSource) -> RustBuffer {
     return FfiConverterTypeGeoSource.lower(value)
 }
 
 
-public struct GroupMember {
+public struct GroupMember: Equatable, Hashable {
     public var name: String
     public var proxyType: String
     /**
@@ -2814,31 +2873,15 @@ public struct GroupMember {
         self.proxyType = proxyType
         self.latencyMs = latencyMs
     }
+
+    
+
+    
 }
 
-
-
-extension GroupMember: Equatable, Hashable {
-    public static func ==(lhs: GroupMember, rhs: GroupMember) -> Bool {
-        if lhs.name != rhs.name {
-            return false
-        }
-        if lhs.proxyType != rhs.proxyType {
-            return false
-        }
-        if lhs.latencyMs != rhs.latencyMs {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(name)
-        hasher.combine(proxyType)
-        hasher.combine(latencyMs)
-    }
-}
-
+#if compiler(>=6)
+extension GroupMember: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2871,12 +2914,12 @@ public func FfiConverterTypeGroupMember_lift(_ buf: RustBuffer) throws -> GroupM
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeGroupMember_lower(_ value: GroupMember) -> RustBuffer {
+@Sendable public func FfiConverterTypeGroupMember_lower(_ value: GroupMember) -> RustBuffer {
     return FfiConverterTypeGroupMember.lower(value)
 }
 
 
-public struct HostActivity {
+public struct HostActivity: Equatable, Hashable {
     public var host: String
     public var scene: String?
     public var node: String
@@ -2894,43 +2937,15 @@ public struct HostActivity {
         self.totalBytes = totalBytes
         self.lastSeenAt = lastSeenAt
     }
+
+    
+
+    
 }
 
-
-
-extension HostActivity: Equatable, Hashable {
-    public static func ==(lhs: HostActivity, rhs: HostActivity) -> Bool {
-        if lhs.host != rhs.host {
-            return false
-        }
-        if lhs.scene != rhs.scene {
-            return false
-        }
-        if lhs.node != rhs.node {
-            return false
-        }
-        if lhs.connections != rhs.connections {
-            return false
-        }
-        if lhs.totalBytes != rhs.totalBytes {
-            return false
-        }
-        if lhs.lastSeenAt != rhs.lastSeenAt {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(host)
-        hasher.combine(scene)
-        hasher.combine(node)
-        hasher.combine(connections)
-        hasher.combine(totalBytes)
-        hasher.combine(lastSeenAt)
-    }
-}
-
+#if compiler(>=6)
+extension HostActivity: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2969,12 +2984,12 @@ public func FfiConverterTypeHostActivity_lift(_ buf: RustBuffer) throws -> HostA
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeHostActivity_lower(_ value: HostActivity) -> RustBuffer {
+@Sendable public func FfiConverterTypeHostActivity_lower(_ value: HostActivity) -> RustBuffer {
     return FfiConverterTypeHostActivity.lower(value)
 }
 
 
-public struct HostOverride {
+public struct HostOverride: Equatable, Hashable {
     public var host: String
     public var target: TraceTarget
     public var sceneId: String?
@@ -2988,35 +3003,15 @@ public struct HostOverride {
         self.sceneId = sceneId
         self.persistent = persistent
     }
+
+    
+
+    
 }
 
-
-
-extension HostOverride: Equatable, Hashable {
-    public static func ==(lhs: HostOverride, rhs: HostOverride) -> Bool {
-        if lhs.host != rhs.host {
-            return false
-        }
-        if lhs.target != rhs.target {
-            return false
-        }
-        if lhs.sceneId != rhs.sceneId {
-            return false
-        }
-        if lhs.persistent != rhs.persistent {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(host)
-        hasher.combine(target)
-        hasher.combine(sceneId)
-        hasher.combine(persistent)
-    }
-}
-
+#if compiler(>=6)
+extension HostOverride: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3051,12 +3046,12 @@ public func FfiConverterTypeHostOverride_lift(_ buf: RustBuffer) throws -> HostO
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeHostOverride_lower(_ value: HostOverride) -> RustBuffer {
+@Sendable public func FfiConverterTypeHostOverride_lower(_ value: HostOverride) -> RustBuffer {
     return FfiConverterTypeHostOverride.lower(value)
 }
 
 
-public struct HostTrace {
+public struct HostTrace: Equatable, Hashable {
     public var host: String
     public var lastSeenAt: Int64
     public var connections: Int32
@@ -3090,51 +3085,15 @@ public struct HostTrace {
         self.scene = scene
         self.node = node
     }
+
+    
+
+    
 }
 
-
-
-extension HostTrace: Equatable, Hashable {
-    public static func ==(lhs: HostTrace, rhs: HostTrace) -> Bool {
-        if lhs.host != rhs.host {
-            return false
-        }
-        if lhs.lastSeenAt != rhs.lastSeenAt {
-            return false
-        }
-        if lhs.connections != rhs.connections {
-            return false
-        }
-        if lhs.totalBytes != rhs.totalBytes {
-            return false
-        }
-        if lhs.rule != rhs.rule {
-            return false
-        }
-        if lhs.chain != rhs.chain {
-            return false
-        }
-        if lhs.scene != rhs.scene {
-            return false
-        }
-        if lhs.node != rhs.node {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(host)
-        hasher.combine(lastSeenAt)
-        hasher.combine(connections)
-        hasher.combine(totalBytes)
-        hasher.combine(rule)
-        hasher.combine(chain)
-        hasher.combine(scene)
-        hasher.combine(node)
-    }
-}
-
+#if compiler(>=6)
+extension HostTrace: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3177,12 +3136,12 @@ public func FfiConverterTypeHostTrace_lift(_ buf: RustBuffer) throws -> HostTrac
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeHostTrace_lower(_ value: HostTrace) -> RustBuffer {
+@Sendable public func FfiConverterTypeHostTrace_lower(_ value: HostTrace) -> RustBuffer {
     return FfiConverterTypeHostTrace.lower(value)
 }
 
 
-public struct ImportItem {
+public struct ImportItem: Equatable, Hashable {
     /**
      * 订阅名；载荷未给则 None（平台层用脱敏 URL 兜底，与 importSubscription 一致）
      */
@@ -3212,31 +3171,15 @@ public struct ImportItem {
         self.url = url
         self.autoUpdateHours = autoUpdateHours
     }
+
+    
+
+    
 }
 
-
-
-extension ImportItem: Equatable, Hashable {
-    public static func ==(lhs: ImportItem, rhs: ImportItem) -> Bool {
-        if lhs.name != rhs.name {
-            return false
-        }
-        if lhs.url != rhs.url {
-            return false
-        }
-        if lhs.autoUpdateHours != rhs.autoUpdateHours {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(name)
-        hasher.combine(url)
-        hasher.combine(autoUpdateHours)
-    }
-}
-
+#if compiler(>=6)
+extension ImportItem: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3269,12 +3212,12 @@ public func FfiConverterTypeImportItem_lift(_ buf: RustBuffer) throws -> ImportI
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeImportItem_lower(_ value: ImportItem) -> RustBuffer {
+@Sendable public func FfiConverterTypeImportItem_lower(_ value: ImportItem) -> RustBuffer {
     return FfiConverterTypeImportItem.lower(value)
 }
 
 
-public struct ImportPayload {
+public struct ImportPayload: Equatable, Hashable {
     public var kind: ImportPayloadKind
     public var items: [ImportItem]
 
@@ -3284,27 +3227,15 @@ public struct ImportPayload {
         self.kind = kind
         self.items = items
     }
+
+    
+
+    
 }
 
-
-
-extension ImportPayload: Equatable, Hashable {
-    public static func ==(lhs: ImportPayload, rhs: ImportPayload) -> Bool {
-        if lhs.kind != rhs.kind {
-            return false
-        }
-        if lhs.items != rhs.items {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(kind)
-        hasher.combine(items)
-    }
-}
-
+#if compiler(>=6)
+extension ImportPayload: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3335,12 +3266,12 @@ public func FfiConverterTypeImportPayload_lift(_ buf: RustBuffer) throws -> Impo
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeImportPayload_lower(_ value: ImportPayload) -> RustBuffer {
+@Sendable public func FfiConverterTypeImportPayload_lower(_ value: ImportPayload) -> RustBuffer {
     return FfiConverterTypeImportPayload.lower(value)
 }
 
 
-public struct LatencySample {
+public struct LatencySample: Equatable, Hashable {
     public var id: UInt64
     /**
      * 毫秒；-1 = 超时
@@ -3364,31 +3295,15 @@ public struct LatencySample {
         self.ms = ms
         self.at = at
     }
+
+    
+
+    
 }
 
-
-
-extension LatencySample: Equatable, Hashable {
-    public static func ==(lhs: LatencySample, rhs: LatencySample) -> Bool {
-        if lhs.id != rhs.id {
-            return false
-        }
-        if lhs.ms != rhs.ms {
-            return false
-        }
-        if lhs.at != rhs.at {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-        hasher.combine(ms)
-        hasher.combine(at)
-    }
-}
-
+#if compiler(>=6)
+extension LatencySample: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3421,12 +3336,12 @@ public func FfiConverterTypeLatencySample_lift(_ buf: RustBuffer) throws -> Late
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeLatencySample_lower(_ value: LatencySample) -> RustBuffer {
+@Sendable public func FfiConverterTypeLatencySample_lower(_ value: LatencySample) -> RustBuffer {
     return FfiConverterTypeLatencySample.lower(value)
 }
 
 
-public struct LocalProxy {
+public struct LocalProxy: Equatable, Hashable {
     public var port: UInt16
     /**
      * "user:pass"；None = 不鉴权（仍只绑回环地址）
@@ -3442,27 +3357,15 @@ public struct LocalProxy {
         self.port = port
         self.auth = auth
     }
+
+    
+
+    
 }
 
-
-
-extension LocalProxy: Equatable, Hashable {
-    public static func ==(lhs: LocalProxy, rhs: LocalProxy) -> Bool {
-        if lhs.port != rhs.port {
-            return false
-        }
-        if lhs.auth != rhs.auth {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(port)
-        hasher.combine(auth)
-    }
-}
-
+#if compiler(>=6)
+extension LocalProxy: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3493,12 +3396,12 @@ public func FfiConverterTypeLocalProxy_lift(_ buf: RustBuffer) throws -> LocalPr
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeLocalProxy_lower(_ value: LocalProxy) -> RustBuffer {
+@Sendable public func FfiConverterTypeLocalProxy_lower(_ value: LocalProxy) -> RustBuffer {
     return FfiConverterTypeLocalProxy.lower(value)
 }
 
 
-public struct NodeDetail {
+public struct NodeDetail: Equatable, Hashable {
     public var row: NodeRow
     /**
      * 已脱敏（"a1***.example.com" / "198.51.*.*"）
@@ -3536,47 +3439,15 @@ public struct NodeDetail {
         self.latencyMs = latencyMs
         self.latencyAt = latencyAt
     }
+
+    
+
+    
 }
 
-
-
-extension NodeDetail: Equatable, Hashable {
-    public static func ==(lhs: NodeDetail, rhs: NodeDetail) -> Bool {
-        if lhs.row != rhs.row {
-            return false
-        }
-        if lhs.server != rhs.server {
-            return false
-        }
-        if lhs.port != rhs.port {
-            return false
-        }
-        if lhs.subscription != rhs.subscription {
-            return false
-        }
-        if lhs.extra != rhs.extra {
-            return false
-        }
-        if lhs.latencyMs != rhs.latencyMs {
-            return false
-        }
-        if lhs.latencyAt != rhs.latencyAt {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(row)
-        hasher.combine(server)
-        hasher.combine(port)
-        hasher.combine(subscription)
-        hasher.combine(extra)
-        hasher.combine(latencyMs)
-        hasher.combine(latencyAt)
-    }
-}
-
+#if compiler(>=6)
+extension NodeDetail: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3617,12 +3488,12 @@ public func FfiConverterTypeNodeDetail_lift(_ buf: RustBuffer) throws -> NodeDet
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeNodeDetail_lower(_ value: NodeDetail) -> RustBuffer {
+@Sendable public func FfiConverterTypeNodeDetail_lower(_ value: NodeDetail) -> RustBuffer {
     return FfiConverterTypeNodeDetail.lower(value)
 }
 
 
-public struct NodeDiff {
+public struct NodeDiff: Equatable, Hashable {
     public var added: UInt64
     public var removed: UInt64
     public var kept: UInt64
@@ -3634,31 +3505,15 @@ public struct NodeDiff {
         self.removed = removed
         self.kept = kept
     }
+
+    
+
+    
 }
 
-
-
-extension NodeDiff: Equatable, Hashable {
-    public static func ==(lhs: NodeDiff, rhs: NodeDiff) -> Bool {
-        if lhs.added != rhs.added {
-            return false
-        }
-        if lhs.removed != rhs.removed {
-            return false
-        }
-        if lhs.kept != rhs.kept {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(added)
-        hasher.combine(removed)
-        hasher.combine(kept)
-    }
-}
-
+#if compiler(>=6)
+extension NodeDiff: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3691,7 +3546,7 @@ public func FfiConverterTypeNodeDiff_lift(_ buf: RustBuffer) throws -> NodeDiff 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeNodeDiff_lower(_ value: NodeDiff) -> RustBuffer {
+@Sendable public func FfiConverterTypeNodeDiff_lower(_ value: NodeDiff) -> RustBuffer {
     return FfiConverterTypeNodeDiff.lower(value)
 }
 
@@ -3699,7 +3554,7 @@ public func FfiConverterTypeNodeDiff_lower(_ value: NodeDiff) -> RustBuffer {
 /**
  * §15.h previewSceneNodeFilter 的结果。
  */
-public struct NodeFilterPreview {
+public struct NodeFilterPreview: Equatable, Hashable {
     /**
      * 候选中满足过滤的个数
      */
@@ -3753,43 +3608,15 @@ public struct NodeFilterPreview {
         self.suggested = suggested
         self.change = change
     }
+
+    
+
+    
 }
 
-
-
-extension NodeFilterPreview: Equatable, Hashable {
-    public static func ==(lhs: NodeFilterPreview, rhs: NodeFilterPreview) -> Bool {
-        if lhs.matching != rhs.matching {
-            return false
-        }
-        if lhs.total != rhs.total {
-            return false
-        }
-        if lhs.poolMatching != rhs.poolMatching {
-            return false
-        }
-        if lhs.currentKept != rhs.currentKept {
-            return false
-        }
-        if lhs.suggested != rhs.suggested {
-            return false
-        }
-        if lhs.change != rhs.change {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(matching)
-        hasher.combine(total)
-        hasher.combine(poolMatching)
-        hasher.combine(currentKept)
-        hasher.combine(suggested)
-        hasher.combine(change)
-    }
-}
-
+#if compiler(>=6)
+extension NodeFilterPreview: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3828,7 +3655,7 @@ public func FfiConverterTypeNodeFilterPreview_lift(_ buf: RustBuffer) throws -> 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeNodeFilterPreview_lower(_ value: NodeFilterPreview) -> RustBuffer {
+@Sendable public func FfiConverterTypeNodeFilterPreview_lower(_ value: NodeFilterPreview) -> RustBuffer {
     return FfiConverterTypeNodeFilterPreview.lower(value)
 }
 
@@ -3837,7 +3664,7 @@ public func FfiConverterTypeNodeFilterPreview_lower(_ value: NodeFilterPreview) 
  * 场景 sheet 漏斗（原型"检测自 2 个订阅中的 512 个节点 → 延迟低于 300 ms → …"），契约 §15.c。
  * 只给核心真实知道的级；"可访问 GPT"等按服务的级需要逐节点探测，核心没有，平台不显示。
  */
-public struct NodeFunnel {
+public struct NodeFunnel: Equatable, Hashable {
     /**
      * 订阅数
      */
@@ -3885,43 +3712,15 @@ public struct NodeFunnel {
         self.underThreshold = underThreshold
         self.thresholdMs = thresholdMs
     }
+
+    
+
+    
 }
 
-
-
-extension NodeFunnel: Equatable, Hashable {
-    public static func ==(lhs: NodeFunnel, rhs: NodeFunnel) -> Bool {
-        if lhs.sourceCount != rhs.sourceCount {
-            return false
-        }
-        if lhs.poolSize != rhs.poolSize {
-            return false
-        }
-        if lhs.tested != rhs.tested {
-            return false
-        }
-        if lhs.reachable != rhs.reachable {
-            return false
-        }
-        if lhs.underThreshold != rhs.underThreshold {
-            return false
-        }
-        if lhs.thresholdMs != rhs.thresholdMs {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(sourceCount)
-        hasher.combine(poolSize)
-        hasher.combine(tested)
-        hasher.combine(reachable)
-        hasher.combine(underThreshold)
-        hasher.combine(thresholdMs)
-    }
-}
-
+#if compiler(>=6)
+extension NodeFunnel: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3960,12 +3759,12 @@ public func FfiConverterTypeNodeFunnel_lift(_ buf: RustBuffer) throws -> NodeFun
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeNodeFunnel_lower(_ value: NodeFunnel) -> RustBuffer {
+@Sendable public func FfiConverterTypeNodeFunnel_lower(_ value: NodeFunnel) -> RustBuffer {
     return FfiConverterTypeNodeFunnel.lower(value)
 }
 
 
-public struct NodeIndex {
+public struct NodeIndex: Equatable, Hashable {
     public var total: UInt64
     public var sections: [RegionSection]
 
@@ -3975,27 +3774,15 @@ public struct NodeIndex {
         self.total = total
         self.sections = sections
     }
+
+    
+
+    
 }
 
-
-
-extension NodeIndex: Equatable, Hashable {
-    public static func ==(lhs: NodeIndex, rhs: NodeIndex) -> Bool {
-        if lhs.total != rhs.total {
-            return false
-        }
-        if lhs.sections != rhs.sections {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(total)
-        hasher.combine(sections)
-    }
-}
-
+#if compiler(>=6)
+extension NodeIndex: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4026,12 +3813,12 @@ public func FfiConverterTypeNodeIndex_lift(_ buf: RustBuffer) throws -> NodeInde
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeNodeIndex_lower(_ value: NodeIndex) -> RustBuffer {
+@Sendable public func FfiConverterTypeNodeIndex_lower(_ value: NodeIndex) -> RustBuffer {
     return FfiConverterTypeNodeIndex.lower(value)
 }
 
 
-public struct NodePage {
+public struct NodePage: Equatable, Hashable {
     public var rows: [NodeRow]
     public var offset: UInt64
     public var total: UInt64
@@ -4043,31 +3830,15 @@ public struct NodePage {
         self.offset = offset
         self.total = total
     }
+
+    
+
+    
 }
 
-
-
-extension NodePage: Equatable, Hashable {
-    public static func ==(lhs: NodePage, rhs: NodePage) -> Bool {
-        if lhs.rows != rhs.rows {
-            return false
-        }
-        if lhs.offset != rhs.offset {
-            return false
-        }
-        if lhs.total != rhs.total {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(rows)
-        hasher.combine(offset)
-        hasher.combine(total)
-    }
-}
-
+#if compiler(>=6)
+extension NodePage: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4100,12 +3871,12 @@ public func FfiConverterTypeNodePage_lift(_ buf: RustBuffer) throws -> NodePage 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeNodePage_lower(_ value: NodePage) -> RustBuffer {
+@Sendable public func FfiConverterTypeNodePage_lower(_ value: NodePage) -> RustBuffer {
     return FfiConverterTypeNodePage.lower(value)
 }
 
 
-public struct NodeQueryResult {
+public struct NodeQueryResult: Equatable, Hashable {
     public var query: String
     public var total: UInt64
     public var sections: [RegionSection]
@@ -4123,43 +3894,15 @@ public struct NodeQueryResult {
         self.tookMicros = tookMicros
         self.token = token
     }
+
+    
+
+    
 }
 
-
-
-extension NodeQueryResult: Equatable, Hashable {
-    public static func ==(lhs: NodeQueryResult, rhs: NodeQueryResult) -> Bool {
-        if lhs.query != rhs.query {
-            return false
-        }
-        if lhs.total != rhs.total {
-            return false
-        }
-        if lhs.sections != rhs.sections {
-            return false
-        }
-        if lhs.highlights != rhs.highlights {
-            return false
-        }
-        if lhs.tookMicros != rhs.tookMicros {
-            return false
-        }
-        if lhs.token != rhs.token {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(query)
-        hasher.combine(total)
-        hasher.combine(sections)
-        hasher.combine(highlights)
-        hasher.combine(tookMicros)
-        hasher.combine(token)
-    }
-}
-
+#if compiler(>=6)
+extension NodeQueryResult: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4198,7 +3941,7 @@ public func FfiConverterTypeNodeQueryResult_lift(_ buf: RustBuffer) throws -> No
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeNodeQueryResult_lower(_ value: NodeQueryResult) -> RustBuffer {
+@Sendable public func FfiConverterTypeNodeQueryResult_lower(_ value: NodeQueryResult) -> RustBuffer {
     return FfiConverterTypeNodeQueryResult.lower(value)
 }
 
@@ -4206,7 +3949,7 @@ public func FfiConverterTypeNodeQueryResult_lower(_ value: NodeQueryResult) -> R
 /**
  * 一行查询结果。
  */
-public struct NodeRow {
+public struct NodeRow: Equatable, Hashable {
     public var id: UInt64
     public var name: String
     public var region: String
@@ -4238,59 +3981,15 @@ public struct NodeRow {
         self.subscription = subscription
         self.uhd = uhd
     }
+
+    
+
+    
 }
 
-
-
-extension NodeRow: Equatable, Hashable {
-    public static func ==(lhs: NodeRow, rhs: NodeRow) -> Bool {
-        if lhs.id != rhs.id {
-            return false
-        }
-        if lhs.name != rhs.name {
-            return false
-        }
-        if lhs.region != rhs.region {
-            return false
-        }
-        if lhs.city != rhs.city {
-            return false
-        }
-        if lhs.carrier != rhs.carrier {
-            return false
-        }
-        if lhs.tag != rhs.tag {
-            return false
-        }
-        if lhs.`protocol` != rhs.`protocol` {
-            return false
-        }
-        if lhs.multiplier != rhs.multiplier {
-            return false
-        }
-        if lhs.subscription != rhs.subscription {
-            return false
-        }
-        if lhs.uhd != rhs.uhd {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-        hasher.combine(name)
-        hasher.combine(region)
-        hasher.combine(city)
-        hasher.combine(carrier)
-        hasher.combine(tag)
-        hasher.combine(`protocol`)
-        hasher.combine(multiplier)
-        hasher.combine(subscription)
-        hasher.combine(uhd)
-    }
-}
-
+#if compiler(>=6)
+extension NodeRow: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4337,12 +4036,12 @@ public func FfiConverterTypeNodeRow_lift(_ buf: RustBuffer) throws -> NodeRow {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeNodeRow_lower(_ value: NodeRow) -> RustBuffer {
+@Sendable public func FfiConverterTypeNodeRow_lower(_ value: NodeRow) -> RustBuffer {
     return FfiConverterTypeNodeRow.lower(value)
 }
 
 
-public struct PolicyGroup {
+public struct PolicyGroup: Equatable, Hashable {
     public var name: String
     public var groupType: GroupType
     public var selected: String?
@@ -4364,39 +4063,15 @@ public struct PolicyGroup {
         self.memberCount = memberCount
         self.testedAt = testedAt
     }
+
+    
+
+    
 }
 
-
-
-extension PolicyGroup: Equatable, Hashable {
-    public static func ==(lhs: PolicyGroup, rhs: PolicyGroup) -> Bool {
-        if lhs.name != rhs.name {
-            return false
-        }
-        if lhs.groupType != rhs.groupType {
-            return false
-        }
-        if lhs.selected != rhs.selected {
-            return false
-        }
-        if lhs.memberCount != rhs.memberCount {
-            return false
-        }
-        if lhs.testedAt != rhs.testedAt {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(name)
-        hasher.combine(groupType)
-        hasher.combine(selected)
-        hasher.combine(memberCount)
-        hasher.combine(testedAt)
-    }
-}
-
+#if compiler(>=6)
+extension PolicyGroup: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4433,7 +4108,7 @@ public func FfiConverterTypePolicyGroup_lift(_ buf: RustBuffer) throws -> Policy
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypePolicyGroup_lower(_ value: PolicyGroup) -> RustBuffer {
+@Sendable public func FfiConverterTypePolicyGroup_lower(_ value: PolicyGroup) -> RustBuffer {
     return FfiConverterTypePolicyGroup.lower(value)
 }
 
@@ -4441,7 +4116,7 @@ public func FfiConverterTypePolicyGroup_lower(_ value: PolicyGroup) -> RustBuffe
 /**
  * 平台对场景内服务做健康探测的目标：经 VPN 访问 url，规则会把它路由到该服务实际使用的出口（含应用例外）。
  */
-public struct ProbeTarget {
+public struct ProbeTarget: Equatable, Hashable {
     public var appId: String
     public var name: String
     public var url: String
@@ -4453,31 +4128,15 @@ public struct ProbeTarget {
         self.name = name
         self.url = url
     }
+
+    
+
+    
 }
 
-
-
-extension ProbeTarget: Equatable, Hashable {
-    public static func ==(lhs: ProbeTarget, rhs: ProbeTarget) -> Bool {
-        if lhs.appId != rhs.appId {
-            return false
-        }
-        if lhs.name != rhs.name {
-            return false
-        }
-        if lhs.url != rhs.url {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(appId)
-        hasher.combine(name)
-        hasher.combine(url)
-    }
-}
-
+#if compiler(>=6)
+extension ProbeTarget: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4510,7 +4169,7 @@ public func FfiConverterTypeProbeTarget_lift(_ buf: RustBuffer) throws -> ProbeT
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeProbeTarget_lower(_ value: ProbeTarget) -> RustBuffer {
+@Sendable public func FfiConverterTypeProbeTarget_lower(_ value: ProbeTarget) -> RustBuffer {
     return FfiConverterTypeProbeTarget.lower(value)
 }
 
@@ -4518,7 +4177,7 @@ public func FfiConverterTypeProbeTarget_lower(_ value: ProbeTarget) -> RustBuffe
 /**
  * 节点 + 延迟（场景候选 / 最快节点）。
  */
-public struct RankedNode {
+public struct RankedNode: Equatable, Hashable {
     public var row: NodeRow
     /**
      * 最近一次延迟；-1 = 超时
@@ -4544,35 +4203,15 @@ public struct RankedNode {
         self.testedAt = testedAt
         self.score = score
     }
+
+    
+
+    
 }
 
-
-
-extension RankedNode: Equatable, Hashable {
-    public static func ==(lhs: RankedNode, rhs: RankedNode) -> Bool {
-        if lhs.row != rhs.row {
-            return false
-        }
-        if lhs.latencyMs != rhs.latencyMs {
-            return false
-        }
-        if lhs.testedAt != rhs.testedAt {
-            return false
-        }
-        if lhs.score != rhs.score {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(row)
-        hasher.combine(latencyMs)
-        hasher.combine(testedAt)
-        hasher.combine(score)
-    }
-}
-
+#if compiler(>=6)
+extension RankedNode: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4607,12 +4246,12 @@ public func FfiConverterTypeRankedNode_lift(_ buf: RustBuffer) throws -> RankedN
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeRankedNode_lower(_ value: RankedNode) -> RustBuffer {
+@Sendable public func FfiConverterTypeRankedNode_lower(_ value: RankedNode) -> RustBuffer {
     return FfiConverterTypeRankedNode.lower(value)
 }
 
 
-public struct RegionSection {
+public struct RegionSection: Equatable, Hashable {
     public var region: String
     public var count: UInt64
     /**
@@ -4630,31 +4269,15 @@ public struct RegionSection {
         self.count = count
         self.rowOffset = rowOffset
     }
+
+    
+
+    
 }
 
-
-
-extension RegionSection: Equatable, Hashable {
-    public static func ==(lhs: RegionSection, rhs: RegionSection) -> Bool {
-        if lhs.region != rhs.region {
-            return false
-        }
-        if lhs.count != rhs.count {
-            return false
-        }
-        if lhs.rowOffset != rhs.rowOffset {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(region)
-        hasher.combine(count)
-        hasher.combine(rowOffset)
-    }
-}
-
+#if compiler(>=6)
+extension RegionSection: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4687,12 +4310,12 @@ public func FfiConverterTypeRegionSection_lift(_ buf: RustBuffer) throws -> Regi
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeRegionSection_lower(_ value: RegionSection) -> RustBuffer {
+@Sendable public func FfiConverterTypeRegionSection_lower(_ value: RegionSection) -> RustBuffer {
     return FfiConverterTypeRegionSection.lower(value)
 }
 
 
-public struct RuleLayerInfo {
+public struct RuleLayerInfo: Equatable, Hashable {
     public var index: UInt32
     public var kind: LayerKind
     public var name: String
@@ -4710,43 +4333,15 @@ public struct RuleLayerInfo {
         self.note = note
         self.diskBytes = diskBytes
     }
+
+    
+
+    
 }
 
-
-
-extension RuleLayerInfo: Equatable, Hashable {
-    public static func ==(lhs: RuleLayerInfo, rhs: RuleLayerInfo) -> Bool {
-        if lhs.index != rhs.index {
-            return false
-        }
-        if lhs.kind != rhs.kind {
-            return false
-        }
-        if lhs.name != rhs.name {
-            return false
-        }
-        if lhs.count != rhs.count {
-            return false
-        }
-        if lhs.note != rhs.note {
-            return false
-        }
-        if lhs.diskBytes != rhs.diskBytes {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(index)
-        hasher.combine(kind)
-        hasher.combine(name)
-        hasher.combine(count)
-        hasher.combine(note)
-        hasher.combine(diskBytes)
-    }
-}
-
+#if compiler(>=6)
+extension RuleLayerInfo: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4785,12 +4380,12 @@ public func FfiConverterTypeRuleLayerInfo_lift(_ buf: RustBuffer) throws -> Rule
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeRuleLayerInfo_lower(_ value: RuleLayerInfo) -> RustBuffer {
+@Sendable public func FfiConverterTypeRuleLayerInfo_lower(_ value: RuleLayerInfo) -> RustBuffer {
     return FfiConverterTypeRuleLayerInfo.lower(value)
 }
 
 
-public struct RuleProvider {
+public struct RuleProvider: Equatable, Hashable {
     public var name: String
     /**
      * 完整地址（只在本机用于拉取，不进日志、不上传）
@@ -4846,59 +4441,15 @@ public struct RuleProvider {
         self.updatedAt = updatedAt
         self.due = due
     }
+
+    
+
+    
 }
 
-
-
-extension RuleProvider: Equatable, Hashable {
-    public static func ==(lhs: RuleProvider, rhs: RuleProvider) -> Bool {
-        if lhs.name != rhs.name {
-            return false
-        }
-        if lhs.url != rhs.url {
-            return false
-        }
-        if lhs.behavior != rhs.behavior {
-            return false
-        }
-        if lhs.format != rhs.format {
-            return false
-        }
-        if lhs.intervalSecs != rhs.intervalSecs {
-            return false
-        }
-        if lhs.policy != rhs.policy {
-            return false
-        }
-        if lhs.layerIndex != rhs.layerIndex {
-            return false
-        }
-        if lhs.ruleCount != rhs.ruleCount {
-            return false
-        }
-        if lhs.updatedAt != rhs.updatedAt {
-            return false
-        }
-        if lhs.due != rhs.due {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(name)
-        hasher.combine(url)
-        hasher.combine(behavior)
-        hasher.combine(format)
-        hasher.combine(intervalSecs)
-        hasher.combine(policy)
-        hasher.combine(layerIndex)
-        hasher.combine(ruleCount)
-        hasher.combine(updatedAt)
-        hasher.combine(due)
-    }
-}
-
+#if compiler(>=6)
+extension RuleProvider: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4945,12 +4496,12 @@ public func FfiConverterTypeRuleProvider_lift(_ buf: RustBuffer) throws -> RuleP
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeRuleProvider_lower(_ value: RuleProvider) -> RustBuffer {
+@Sendable public func FfiConverterTypeRuleProvider_lower(_ value: RuleProvider) -> RustBuffer {
     return FfiConverterTypeRuleProvider.lower(value)
 }
 
 
-public struct RuleStats {
+public struct RuleStats: Equatable, Hashable {
     public var total: UInt64
     public var layers: [RuleLayerInfo]
     public var diskBytes: UInt64
@@ -4962,31 +4513,15 @@ public struct RuleStats {
         self.layers = layers
         self.diskBytes = diskBytes
     }
+
+    
+
+    
 }
 
-
-
-extension RuleStats: Equatable, Hashable {
-    public static func ==(lhs: RuleStats, rhs: RuleStats) -> Bool {
-        if lhs.total != rhs.total {
-            return false
-        }
-        if lhs.layers != rhs.layers {
-            return false
-        }
-        if lhs.diskBytes != rhs.diskBytes {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(total)
-        hasher.combine(layers)
-        hasher.combine(diskBytes)
-    }
-}
-
+#if compiler(>=6)
+extension RuleStats: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -5019,12 +4554,12 @@ public func FfiConverterTypeRuleStats_lift(_ buf: RustBuffer) throws -> RuleStat
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeRuleStats_lower(_ value: RuleStats) -> RustBuffer {
+@Sendable public func FfiConverterTypeRuleStats_lower(_ value: RuleStats) -> RustBuffer {
     return FfiConverterTypeRuleStats.lower(value)
 }
 
 
-public struct RuleTrace {
+public struct RuleTrace: Equatable, Hashable {
     public var input: String
     public var isIp: Bool
     /**
@@ -5050,47 +4585,15 @@ public struct RuleTrace {
         self.policy = policy
         self.tookMicros = tookMicros
     }
+
+    
+
+    
 }
 
-
-
-extension RuleTrace: Equatable, Hashable {
-    public static func ==(lhs: RuleTrace, rhs: RuleTrace) -> Bool {
-        if lhs.input != rhs.input {
-            return false
-        }
-        if lhs.isIp != rhs.isIp {
-            return false
-        }
-        if lhs.layerIndex != rhs.layerIndex {
-            return false
-        }
-        if lhs.rule != rhs.rule {
-            return false
-        }
-        if lhs.ruleNo != rhs.ruleNo {
-            return false
-        }
-        if lhs.policy != rhs.policy {
-            return false
-        }
-        if lhs.tookMicros != rhs.tookMicros {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(input)
-        hasher.combine(isIp)
-        hasher.combine(layerIndex)
-        hasher.combine(rule)
-        hasher.combine(ruleNo)
-        hasher.combine(policy)
-        hasher.combine(tookMicros)
-    }
-}
-
+#if compiler(>=6)
+extension RuleTrace: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -5131,12 +4634,12 @@ public func FfiConverterTypeRuleTrace_lift(_ buf: RustBuffer) throws -> RuleTrac
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeRuleTrace_lower(_ value: RuleTrace) -> RustBuffer {
+@Sendable public func FfiConverterTypeRuleTrace_lower(_ value: RuleTrace) -> RustBuffer {
     return FfiConverterTypeRuleTrace.lower(value)
 }
 
 
-public struct RuntimeOptions {
+public struct RuntimeOptions: Equatable, Hashable {
     public var dns: DnsConfig
     public var tun: TunConfig
     public var mode: ProxyMode
@@ -5180,47 +4683,15 @@ public struct RuntimeOptions {
         self.logLevel = logLevel
         self.localProxy = localProxy
     }
+
+    
+
+    
 }
 
-
-
-extension RuntimeOptions: Equatable, Hashable {
-    public static func ==(lhs: RuntimeOptions, rhs: RuntimeOptions) -> Bool {
-        if lhs.dns != rhs.dns {
-            return false
-        }
-        if lhs.tun != rhs.tun {
-            return false
-        }
-        if lhs.mode != rhs.mode {
-            return false
-        }
-        if lhs.controllerSocket != rhs.controllerSocket {
-            return false
-        }
-        if lhs.findProcess != rhs.findProcess {
-            return false
-        }
-        if lhs.logLevel != rhs.logLevel {
-            return false
-        }
-        if lhs.localProxy != rhs.localProxy {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(dns)
-        hasher.combine(tun)
-        hasher.combine(mode)
-        hasher.combine(controllerSocket)
-        hasher.combine(findProcess)
-        hasher.combine(logLevel)
-        hasher.combine(localProxy)
-    }
-}
-
+#if compiler(>=6)
+extension RuntimeOptions: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -5261,12 +4732,12 @@ public func FfiConverterTypeRuntimeOptions_lift(_ buf: RustBuffer) throws -> Run
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeRuntimeOptions_lower(_ value: RuntimeOptions) -> RustBuffer {
+@Sendable public func FfiConverterTypeRuntimeOptions_lower(_ value: RuntimeOptions) -> RustBuffer {
     return FfiConverterTypeRuntimeOptions.lower(value)
 }
 
 
-public struct Scene {
+public struct Scene: Equatable, Hashable {
     public var id: String
     public var kind: SceneKind
     public var name: String
@@ -5336,83 +4807,15 @@ public struct Scene {
         self.scanQuery = scanQuery
         self.nodeFilter = nodeFilter
     }
+
+    
+
+    
 }
 
-
-
-extension Scene: Equatable, Hashable {
-    public static func ==(lhs: Scene, rhs: Scene) -> Bool {
-        if lhs.id != rhs.id {
-            return false
-        }
-        if lhs.kind != rhs.kind {
-            return false
-        }
-        if lhs.name != rhs.name {
-            return false
-        }
-        if lhs.available != rhs.available {
-            return false
-        }
-        if lhs.selected != rhs.selected {
-            return false
-        }
-        if lhs.selectedLatencyMs != rhs.selectedLatencyMs {
-            return false
-        }
-        if lhs.exitIp != rhs.exitIp {
-            return false
-        }
-        if lhs.exitRegion != rhs.exitRegion {
-            return false
-        }
-        if lhs.source != rhs.source {
-            return false
-        }
-        if lhs.testedAt != rhs.testedAt {
-            return false
-        }
-        if lhs.note != rhs.note {
-            return false
-        }
-        if lhs.exceptions != rhs.exceptions {
-            return false
-        }
-        if lhs.services != rhs.services {
-            return false
-        }
-        if lhs.group != rhs.group {
-            return false
-        }
-        if lhs.scanQuery != rhs.scanQuery {
-            return false
-        }
-        if lhs.nodeFilter != rhs.nodeFilter {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-        hasher.combine(kind)
-        hasher.combine(name)
-        hasher.combine(available)
-        hasher.combine(selected)
-        hasher.combine(selectedLatencyMs)
-        hasher.combine(exitIp)
-        hasher.combine(exitRegion)
-        hasher.combine(source)
-        hasher.combine(testedAt)
-        hasher.combine(note)
-        hasher.combine(exceptions)
-        hasher.combine(services)
-        hasher.combine(group)
-        hasher.combine(scanQuery)
-        hasher.combine(nodeFilter)
-    }
-}
-
+#if compiler(>=6)
+extension Scene: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -5471,7 +4874,7 @@ public func FfiConverterTypeScene_lift(_ buf: RustBuffer) throws -> Scene {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeScene_lower(_ value: Scene) -> RustBuffer {
+@Sendable public func FfiConverterTypeScene_lower(_ value: Scene) -> RustBuffer {
     return FfiConverterTypeScene.lower(value)
 }
 
@@ -5479,7 +4882,7 @@ public func FfiConverterTypeScene_lower(_ value: Scene) -> RustBuffer {
 /**
  * applySceneChange 的结果：平台据此决定热切换还是重载。
  */
-public struct SceneApply {
+public struct SceneApply: Equatable, Hashable {
     /**
      * true：新节点不在当前组里，需 runtimeConfig + zm_reload
      */
@@ -5511,35 +4914,15 @@ public struct SceneApply {
         self.member = member
         self.previous = previous
     }
+
+    
+
+    
 }
 
-
-
-extension SceneApply: Equatable, Hashable {
-    public static func ==(lhs: SceneApply, rhs: SceneApply) -> Bool {
-        if lhs.needsReload != rhs.needsReload {
-            return false
-        }
-        if lhs.group != rhs.group {
-            return false
-        }
-        if lhs.member != rhs.member {
-            return false
-        }
-        if lhs.previous != rhs.previous {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(needsReload)
-        hasher.combine(group)
-        hasher.combine(member)
-        hasher.combine(previous)
-    }
-}
-
+#if compiler(>=6)
+extension SceneApply: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -5574,12 +4957,12 @@ public func FfiConverterTypeSceneApply_lift(_ buf: RustBuffer) throws -> SceneAp
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSceneApply_lower(_ value: SceneApply) -> RustBuffer {
+@Sendable public func FfiConverterTypeSceneApply_lower(_ value: SceneApply) -> RustBuffer {
     return FfiConverterTypeSceneApply.lower(value)
 }
 
 
-public struct SceneExceptionView {
+public struct SceneExceptionView: Equatable, Hashable {
     public var appId: String
     public var app: String
     public var node: NodeRow?
@@ -5591,31 +4974,15 @@ public struct SceneExceptionView {
         self.app = app
         self.node = node
     }
+
+    
+
+    
 }
 
-
-
-extension SceneExceptionView: Equatable, Hashable {
-    public static func ==(lhs: SceneExceptionView, rhs: SceneExceptionView) -> Bool {
-        if lhs.appId != rhs.appId {
-            return false
-        }
-        if lhs.app != rhs.app {
-            return false
-        }
-        if lhs.node != rhs.node {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(appId)
-        hasher.combine(app)
-        hasher.combine(node)
-    }
-}
-
+#if compiler(>=6)
+extension SceneExceptionView: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -5648,12 +5015,12 @@ public func FfiConverterTypeSceneExceptionView_lift(_ buf: RustBuffer) throws ->
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSceneExceptionView_lower(_ value: SceneExceptionView) -> RustBuffer {
+@Sendable public func FfiConverterTypeSceneExceptionView_lower(_ value: SceneExceptionView) -> RustBuffer {
     return FfiConverterTypeSceneExceptionView.lower(value)
 }
 
 
-public struct SceneFailover {
+public struct SceneFailover: Equatable, Hashable {
     public var failed: NodeRow
     public var failureCount: UInt32
     /**
@@ -5671,31 +5038,15 @@ public struct SceneFailover {
         self.failureCount = failureCount
         self.apply = apply
     }
+
+    
+
+    
 }
 
-
-
-extension SceneFailover: Equatable, Hashable {
-    public static func ==(lhs: SceneFailover, rhs: SceneFailover) -> Bool {
-        if lhs.failed != rhs.failed {
-            return false
-        }
-        if lhs.failureCount != rhs.failureCount {
-            return false
-        }
-        if lhs.apply != rhs.apply {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(failed)
-        hasher.combine(failureCount)
-        hasher.combine(apply)
-    }
-}
-
+#if compiler(>=6)
+extension SceneFailover: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -5728,12 +5079,12 @@ public func FfiConverterTypeSceneFailover_lift(_ buf: RustBuffer) throws -> Scen
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSceneFailover_lower(_ value: SceneFailover) -> RustBuffer {
+@Sendable public func FfiConverterTypeSceneFailover_lower(_ value: SceneFailover) -> RustBuffer {
     return FfiConverterTypeSceneFailover.lower(value)
 }
 
 
-public struct ServiceHealth {
+public struct ServiceHealth: Equatable, Hashable {
     public var appId: String
     public var name: String
     public var ok: Bool
@@ -5747,35 +5098,15 @@ public struct ServiceHealth {
         self.ok = ok
         self.checkedAt = checkedAt
     }
+
+    
+
+    
 }
 
-
-
-extension ServiceHealth: Equatable, Hashable {
-    public static func ==(lhs: ServiceHealth, rhs: ServiceHealth) -> Bool {
-        if lhs.appId != rhs.appId {
-            return false
-        }
-        if lhs.name != rhs.name {
-            return false
-        }
-        if lhs.ok != rhs.ok {
-            return false
-        }
-        if lhs.checkedAt != rhs.checkedAt {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(appId)
-        hasher.combine(name)
-        hasher.combine(ok)
-        hasher.combine(checkedAt)
-    }
-}
-
+#if compiler(>=6)
+extension ServiceHealth: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -5810,12 +5141,12 @@ public func FfiConverterTypeServiceHealth_lift(_ buf: RustBuffer) throws -> Serv
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeServiceHealth_lower(_ value: ServiceHealth) -> RustBuffer {
+@Sendable public func FfiConverterTypeServiceHealth_lower(_ value: ServiceHealth) -> RustBuffer {
     return FfiConverterTypeServiceHealth.lower(value)
 }
 
 
-public struct StorageInfo {
+public struct StorageInfo: Equatable, Hashable {
     public var nodesBytes: Int64
     public var rulesBytes: Int64
     public var subscriptionsBytes: Int64
@@ -5829,35 +5160,15 @@ public struct StorageInfo {
         self.subscriptionsBytes = subscriptionsBytes
         self.cacheBytes = cacheBytes
     }
+
+    
+
+    
 }
 
-
-
-extension StorageInfo: Equatable, Hashable {
-    public static func ==(lhs: StorageInfo, rhs: StorageInfo) -> Bool {
-        if lhs.nodesBytes != rhs.nodesBytes {
-            return false
-        }
-        if lhs.rulesBytes != rhs.rulesBytes {
-            return false
-        }
-        if lhs.subscriptionsBytes != rhs.subscriptionsBytes {
-            return false
-        }
-        if lhs.cacheBytes != rhs.cacheBytes {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(nodesBytes)
-        hasher.combine(rulesBytes)
-        hasher.combine(subscriptionsBytes)
-        hasher.combine(cacheBytes)
-    }
-}
-
+#if compiler(>=6)
+extension StorageInfo: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -5892,12 +5203,12 @@ public func FfiConverterTypeStorageInfo_lift(_ buf: RustBuffer) throws -> Storag
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeStorageInfo_lower(_ value: StorageInfo) -> RustBuffer {
+@Sendable public func FfiConverterTypeStorageInfo_lower(_ value: StorageInfo) -> RustBuffer {
     return FfiConverterTypeStorageInfo.lower(value)
 }
 
 
-public struct Subscription {
+public struct Subscription: Equatable, Hashable {
     public var id: String
     public var name: String
     /**
@@ -5931,63 +5242,15 @@ public struct Subscription {
         self.autoUpdateHours = autoUpdateHours
         self.lastDiff = lastDiff
     }
+
+    
+
+    
 }
 
-
-
-extension Subscription: Equatable, Hashable {
-    public static func ==(lhs: Subscription, rhs: Subscription) -> Bool {
-        if lhs.id != rhs.id {
-            return false
-        }
-        if lhs.name != rhs.name {
-            return false
-        }
-        if lhs.url != rhs.url {
-            return false
-        }
-        if lhs.nodeCount != rhs.nodeCount {
-            return false
-        }
-        if lhs.usedBytes != rhs.usedBytes {
-            return false
-        }
-        if lhs.totalBytes != rhs.totalBytes {
-            return false
-        }
-        if lhs.remainingBytes != rhs.remainingBytes {
-            return false
-        }
-        if lhs.expiresAt != rhs.expiresAt {
-            return false
-        }
-        if lhs.updatedAt != rhs.updatedAt {
-            return false
-        }
-        if lhs.autoUpdateHours != rhs.autoUpdateHours {
-            return false
-        }
-        if lhs.lastDiff != rhs.lastDiff {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-        hasher.combine(name)
-        hasher.combine(url)
-        hasher.combine(nodeCount)
-        hasher.combine(usedBytes)
-        hasher.combine(totalBytes)
-        hasher.combine(remainingBytes)
-        hasher.combine(expiresAt)
-        hasher.combine(updatedAt)
-        hasher.combine(autoUpdateHours)
-        hasher.combine(lastDiff)
-    }
-}
-
+#if compiler(>=6)
+extension Subscription: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -6036,12 +5299,12 @@ public func FfiConverterTypeSubscription_lift(_ buf: RustBuffer) throws -> Subsc
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSubscription_lower(_ value: Subscription) -> RustBuffer {
+@Sendable public func FfiConverterTypeSubscription_lower(_ value: Subscription) -> RustBuffer {
     return FfiConverterTypeSubscription.lower(value)
 }
 
 
-public struct SubscriptionDiff {
+public struct SubscriptionDiff: Equatable, Hashable {
     public var addedNodes: Int64
     public var removedNodes: Int64
     public var ruleChanges: Int64
@@ -6069,39 +5332,15 @@ public struct SubscriptionDiff {
         self.overridesKept = overridesKept
         self.scenesRetested = scenesRetested
     }
+
+    
+
+    
 }
 
-
-
-extension SubscriptionDiff: Equatable, Hashable {
-    public static func ==(lhs: SubscriptionDiff, rhs: SubscriptionDiff) -> Bool {
-        if lhs.addedNodes != rhs.addedNodes {
-            return false
-        }
-        if lhs.removedNodes != rhs.removedNodes {
-            return false
-        }
-        if lhs.ruleChanges != rhs.ruleChanges {
-            return false
-        }
-        if lhs.overridesKept != rhs.overridesKept {
-            return false
-        }
-        if lhs.scenesRetested != rhs.scenesRetested {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(addedNodes)
-        hasher.combine(removedNodes)
-        hasher.combine(ruleChanges)
-        hasher.combine(overridesKept)
-        hasher.combine(scenesRetested)
-    }
-}
-
+#if compiler(>=6)
+extension SubscriptionDiff: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -6138,12 +5377,12 @@ public func FfiConverterTypeSubscriptionDiff_lift(_ buf: RustBuffer) throws -> S
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSubscriptionDiff_lower(_ value: SubscriptionDiff) -> RustBuffer {
+@Sendable public func FfiConverterTypeSubscriptionDiff_lower(_ value: SubscriptionDiff) -> RustBuffer {
     return FfiConverterTypeSubscriptionDiff.lower(value)
 }
 
 
-public struct SubscriptionSource {
+public struct SubscriptionSource: Equatable, Hashable {
     public var id: UInt16
     /**
      * Clash/mihomo YAML 全文
@@ -6159,27 +5398,15 @@ public struct SubscriptionSource {
         self.id = id
         self.yaml = yaml
     }
+
+    
+
+    
 }
 
-
-
-extension SubscriptionSource: Equatable, Hashable {
-    public static func ==(lhs: SubscriptionSource, rhs: SubscriptionSource) -> Bool {
-        if lhs.id != rhs.id {
-            return false
-        }
-        if lhs.yaml != rhs.yaml {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-        hasher.combine(yaml)
-    }
-}
-
+#if compiler(>=6)
+extension SubscriptionSource: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -6210,12 +5437,12 @@ public func FfiConverterTypeSubscriptionSource_lift(_ buf: RustBuffer) throws ->
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSubscriptionSource_lower(_ value: SubscriptionSource) -> RustBuffer {
+@Sendable public func FfiConverterTypeSubscriptionSource_lower(_ value: SubscriptionSource) -> RustBuffer {
     return FfiConverterTypeSubscriptionSource.lower(value)
 }
 
 
-public struct SubscriptionsSummary {
+public struct SubscriptionsSummary: Equatable, Hashable {
     public var count: Int32
     public var totalNodes: Int64
 
@@ -6225,27 +5452,15 @@ public struct SubscriptionsSummary {
         self.count = count
         self.totalNodes = totalNodes
     }
+
+    
+
+    
 }
 
-
-
-extension SubscriptionsSummary: Equatable, Hashable {
-    public static func ==(lhs: SubscriptionsSummary, rhs: SubscriptionsSummary) -> Bool {
-        if lhs.count != rhs.count {
-            return false
-        }
-        if lhs.totalNodes != rhs.totalNodes {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(count)
-        hasher.combine(totalNodes)
-    }
-}
-
+#if compiler(>=6)
+extension SubscriptionsSummary: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -6276,12 +5491,12 @@ public func FfiConverterTypeSubscriptionsSummary_lift(_ buf: RustBuffer) throws 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSubscriptionsSummary_lower(_ value: SubscriptionsSummary) -> RustBuffer {
+@Sendable public func FfiConverterTypeSubscriptionsSummary_lower(_ value: SubscriptionsSummary) -> RustBuffer {
     return FfiConverterTypeSubscriptionsSummary.lower(value)
 }
 
 
-public struct TcpTarget {
+public struct TcpTarget: Equatable, Hashable {
     public var id: UInt64
     public var host: String
     public var port: UInt16
@@ -6293,31 +5508,15 @@ public struct TcpTarget {
         self.host = host
         self.port = port
     }
+
+    
+
+    
 }
 
-
-
-extension TcpTarget: Equatable, Hashable {
-    public static func ==(lhs: TcpTarget, rhs: TcpTarget) -> Bool {
-        if lhs.id != rhs.id {
-            return false
-        }
-        if lhs.host != rhs.host {
-            return false
-        }
-        if lhs.port != rhs.port {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-        hasher.combine(host)
-        hasher.combine(port)
-    }
-}
-
+#if compiler(>=6)
+extension TcpTarget: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -6350,12 +5549,12 @@ public func FfiConverterTypeTcpTarget_lift(_ buf: RustBuffer) throws -> TcpTarge
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeTcpTarget_lower(_ value: TcpTarget) -> RustBuffer {
+@Sendable public func FfiConverterTypeTcpTarget_lower(_ value: TcpTarget) -> RustBuffer {
     return FfiConverterTypeTcpTarget.lower(value)
 }
 
 
-public struct TunConfig {
+public struct TunConfig: Equatable, Hashable {
     public var stack: TunStackKind
     public var mtu: Int32
     public var ipv6: Bool
@@ -6377,39 +5576,15 @@ public struct TunConfig {
         self.strictRoute = strictRoute
         self.fileDescriptor = fileDescriptor
     }
+
+    
+
+    
 }
 
-
-
-extension TunConfig: Equatable, Hashable {
-    public static func ==(lhs: TunConfig, rhs: TunConfig) -> Bool {
-        if lhs.stack != rhs.stack {
-            return false
-        }
-        if lhs.mtu != rhs.mtu {
-            return false
-        }
-        if lhs.ipv6 != rhs.ipv6 {
-            return false
-        }
-        if lhs.strictRoute != rhs.strictRoute {
-            return false
-        }
-        if lhs.fileDescriptor != rhs.fileDescriptor {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(stack)
-        hasher.combine(mtu)
-        hasher.combine(ipv6)
-        hasher.combine(strictRoute)
-        hasher.combine(fileDescriptor)
-    }
-}
-
+#if compiler(>=6)
+extension TunConfig: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -6446,19 +5621,18 @@ public func FfiConverterTypeTunConfig_lift(_ buf: RustBuffer) throws -> TunConfi
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeTunConfig_lower(_ value: TunConfig) -> RustBuffer {
+@Sendable public func FfiConverterTypeTunConfig_lower(_ value: TunConfig) -> RustBuffer {
     return FfiConverterTypeTunConfig.lower(value)
 }
 
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
 /**
  * 流式建库：push 时立即压成 24 B 记录 + 名称字节，不保留 NodeInput。
  * 1310 万节点峰值内存 ≈ 记录 315 MB + 名称 ~330 MB + 去重临时 210 MB（原实现 2.7 GB 会被 OOM 杀掉）。
  * 建库阶段（进度回调用）。
  */
 
-public enum BuildPhase {
+public enum BuildPhase: Equatable, Hashable {
     
     /**
      * 解析订阅 / 生成节点；total = 0 表示总数未知
@@ -6472,8 +5646,16 @@ public enum BuildPhase {
      * 写文件
      */
     case write
+
+
+
+
+
 }
 
+#if compiler(>=6)
+extension BuildPhase: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -6525,25 +5707,27 @@ public func FfiConverterTypeBuildPhase_lift(_ buf: RustBuffer) throws -> BuildPh
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeBuildPhase_lower(_ value: BuildPhase) -> RustBuffer {
+@Sendable public func FfiConverterTypeBuildPhase_lower(_ value: BuildPhase) -> RustBuffer {
     return FfiConverterTypeBuildPhase.lower(value)
 }
 
 
 
-extension BuildPhase: Equatable, Hashable {}
 
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
-
-public enum GeoKind {
+public enum GeoKind: Equatable, Hashable {
     
     case geosite
     case geoip
+
+
+
+
+
 }
 
+#if compiler(>=6)
+extension GeoKind: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -6589,28 +5773,30 @@ public func FfiConverterTypeGeoKind_lift(_ buf: RustBuffer) throws -> GeoKind {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeGeoKind_lower(_ value: GeoKind) -> RustBuffer {
+@Sendable public func FfiConverterTypeGeoKind_lower(_ value: GeoKind) -> RustBuffer {
     return FfiConverterTypeGeoKind.lower(value)
 }
 
 
 
-extension GeoKind: Equatable, Hashable {}
 
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
-
-public enum GroupType {
+public enum GroupType: Equatable, Hashable {
     
     case select
     case urlTest
     case fallback
     case loadBalance
     case relay
+
+
+
+
+
 }
 
+#if compiler(>=6)
+extension GroupType: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -6674,20 +5860,14 @@ public func FfiConverterTypeGroupType_lift(_ buf: RustBuffer) throws -> GroupTyp
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeGroupType_lower(_ value: GroupType) -> RustBuffer {
+@Sendable public func FfiConverterTypeGroupType_lower(_ value: GroupType) -> RustBuffer {
     return FfiConverterTypeGroupType.lower(value)
 }
 
 
 
-extension GroupType: Equatable, Hashable {}
 
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
-
-public enum ImportPayloadKind {
+public enum ImportPayloadKind: Equatable, Hashable {
     
     /**
      * zephyr://import（桌面同步）
@@ -6701,8 +5881,16 @@ public enum ImportPayloadKind {
      * 裸 http(s) 链接
      */
     case url
+
+
+
+
+
 }
 
+#if compiler(>=6)
+extension ImportPayloadKind: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -6754,27 +5942,29 @@ public func FfiConverterTypeImportPayloadKind_lift(_ buf: RustBuffer) throws -> 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeImportPayloadKind_lower(_ value: ImportPayloadKind) -> RustBuffer {
+@Sendable public func FfiConverterTypeImportPayloadKind_lower(_ value: ImportPayloadKind) -> RustBuffer {
     return FfiConverterTypeImportPayloadKind.lower(value)
 }
 
 
 
-extension ImportPayloadKind: Equatable, Hashable {}
 
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
-
-public enum LayerKind {
+public enum LayerKind: Equatable, Hashable {
     
     case override
     case subscription
     case domain
     case ip
+
+
+
+
+
 }
 
+#if compiler(>=6)
+extension LayerKind: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -6832,18 +6022,14 @@ public func FfiConverterTypeLayerKind_lift(_ buf: RustBuffer) throws -> LayerKin
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeLayerKind_lower(_ value: LayerKind) -> RustBuffer {
+@Sendable public func FfiConverterTypeLayerKind_lower(_ value: LayerKind) -> RustBuffer {
     return FfiConverterTypeLayerKind.lower(value)
 }
 
 
 
-extension LayerKind: Equatable, Hashable {}
-
-
-
-
-public enum MobileError {
+public 
+enum MobileError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
     
     
@@ -6883,8 +6069,21 @@ public enum MobileError {
      * 进度回调返回 false
      */
     case Cancelled
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
 }
 
+#if compiler(>=6)
+extension MobileError: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -7000,24 +6199,37 @@ public struct FfiConverterTypeMobileError: FfiConverterRustBuffer {
 }
 
 
-extension MobileError: Equatable, Hashable {}
-
-extension MobileError: Foundation.LocalizedError {
-    public var errorDescription: String? {
-        String(reflecting: self)
-    }
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileError_lift(_ buf: RustBuffer) throws -> MobileError {
+    return try FfiConverterTypeMobileError.lift(buf)
 }
 
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeMobileError_lower(_ value: MobileError) -> RustBuffer {
+    return FfiConverterTypeMobileError.lower(value)
+}
 
-public enum ProxyMode {
+
+
+public enum ProxyMode: Equatable, Hashable {
     
     case rule
     case global
     case direct
+
+
+
+
+
 }
 
+#if compiler(>=6)
+extension ProxyMode: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -7069,27 +6281,29 @@ public func FfiConverterTypeProxyMode_lift(_ buf: RustBuffer) throws -> ProxyMod
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeProxyMode_lower(_ value: ProxyMode) -> RustBuffer {
+@Sendable public func FfiConverterTypeProxyMode_lower(_ value: ProxyMode) -> RustBuffer {
     return FfiConverterTypeProxyMode.lower(value)
 }
 
 
 
-extension ProxyMode: Equatable, Hashable {}
 
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
-
-public enum SceneKind {
+public enum SceneKind: Equatable, Hashable {
     
     case ai
     case video
     case other
     case custom
+
+
+
+
+
 }
 
+#if compiler(>=6)
+extension SceneKind: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -7147,27 +6361,29 @@ public func FfiConverterTypeSceneKind_lift(_ buf: RustBuffer) throws -> SceneKin
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSceneKind_lower(_ value: SceneKind) -> RustBuffer {
+@Sendable public func FfiConverterTypeSceneKind_lower(_ value: SceneKind) -> RustBuffer {
     return FfiConverterTypeSceneKind.lower(value)
 }
 
 
 
-extension SceneKind: Equatable, Hashable {}
-
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * §15.h 场景节点过滤；以后加 streaming 等再追加。
  */
 
-public enum SceneNodeFilter {
+public enum SceneNodeFilter: Equatable, Hashable {
     
     case uhd
+
+
+
+
+
 }
 
+#if compiler(>=6)
+extension SceneNodeFilter: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -7207,26 +6423,28 @@ public func FfiConverterTypeSceneNodeFilter_lift(_ buf: RustBuffer) throws -> Sc
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSceneNodeFilter_lower(_ value: SceneNodeFilter) -> RustBuffer {
+@Sendable public func FfiConverterTypeSceneNodeFilter_lower(_ value: SceneNodeFilter) -> RustBuffer {
     return FfiConverterTypeSceneNodeFilter.lower(value)
 }
 
 
 
-extension SceneNodeFilter: Equatable, Hashable {}
 
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
-
-public enum SceneSource {
+public enum SceneSource: Equatable, Hashable {
     
     case auto
     case manual
     case subscriptionGroup
+
+
+
+
+
 }
 
+#if compiler(>=6)
+extension SceneSource: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -7278,26 +6496,28 @@ public func FfiConverterTypeSceneSource_lift(_ buf: RustBuffer) throws -> SceneS
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSceneSource_lower(_ value: SceneSource) -> RustBuffer {
+@Sendable public func FfiConverterTypeSceneSource_lower(_ value: SceneSource) -> RustBuffer {
     return FfiConverterTypeSceneSource.lower(value)
 }
 
 
 
-extension SceneSource: Equatable, Hashable {}
 
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
-
-public enum TraceTarget {
+public enum TraceTarget: Equatable, Hashable {
     
     case unchanged
     case direct
     case scene
+
+
+
+
+
 }
 
+#if compiler(>=6)
+extension TraceTarget: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -7349,26 +6569,28 @@ public func FfiConverterTypeTraceTarget_lift(_ buf: RustBuffer) throws -> TraceT
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeTraceTarget_lower(_ value: TraceTarget) -> RustBuffer {
+@Sendable public func FfiConverterTypeTraceTarget_lower(_ value: TraceTarget) -> RustBuffer {
     return FfiConverterTypeTraceTarget.lower(value)
 }
 
 
 
-extension TraceTarget: Equatable, Hashable {}
 
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
-
-public enum TunStackKind {
+public enum TunStackKind: Equatable, Hashable {
     
     case system
     case gvisor
     case mixed
+
+
+
+
+
 }
 
+#if compiler(>=6)
+extension TunStackKind: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -7420,14 +6642,9 @@ public func FfiConverterTypeTunStackKind_lift(_ buf: RustBuffer) throws -> TunSt
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeTunStackKind_lower(_ value: TunStackKind) -> RustBuffer {
+@Sendable public func FfiConverterTypeTunStackKind_lower(_ value: TunStackKind) -> RustBuffer {
     return FfiConverterTypeTunStackKind.lower(value)
 }
-
-
-
-extension TunStackKind: Equatable, Hashable {}
-
 
 
 
@@ -7436,26 +6653,35 @@ extension TunStackKind: Equatable, Hashable {}
 /**
  * 建库进度回调（平台实现）。返回 false = 取消。会在后台线程调用。
  */
-public protocol BuildProgress : AnyObject {
+public protocol BuildProgress: AnyObject, Sendable {
     
     func onProgress(phase: BuildPhase, done: UInt64, total: UInt64)  -> Bool
     
 }
 
-// Magic number for the Rust proxy to call using the same mechanism as every other method,
-// to free the callback once it's dropped by Rust.
-private let IDX_CALLBACK_FREE: Int32 = 0
-// Callback return codes
-private let UNIFFI_CALLBACK_SUCCESS: Int32 = 0
-private let UNIFFI_CALLBACK_ERROR: Int32 = 1
-private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 
 // Put the implementation in a struct so we don't pollute the top-level namespace
 fileprivate struct UniffiCallbackInterfaceBuildProgress {
 
     // Create the VTable using a series of closures.
     // Swift automatically converts these into C callback functions.
-    static var vtable: UniffiVTableCallbackInterfaceBuildProgress = UniffiVTableCallbackInterfaceBuildProgress(
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceBuildProgress = UniffiVTableCallbackInterfaceBuildProgress(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterCallbackInterfaceBuildProgress.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface BuildProgress: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterCallbackInterfaceBuildProgress.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface BuildProgress: handle missing in uniffiClone")
+            }
+        },
         onProgress: { (
             uniffiHandle: UInt64,
             phase: RustBuffer,
@@ -7464,13 +6690,15 @@ fileprivate struct UniffiCallbackInterfaceBuildProgress {
             uniffiOutReturn: UnsafeMutablePointer<Int8>,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            let makeCall = {
+            nonisolated(unsafe) let phase = phase
+
+            let makeCall: @Sendable () throws -> Bool = {
                 () throws -> Bool in
                 guard let uniffiObj = try? FfiConverterCallbackInterfaceBuildProgress.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
                 }
                 return uniffiObj.onProgress(
-                     phase: try FfiConverterTypeBuildPhase.lift(phase),
+                     phase: try FfiConverterTypeBuildPhase_lift(phase),
                      done: try FfiConverterUInt64.lift(done),
                      total: try FfiConverterUInt64.lift(total)
                 )
@@ -7483,18 +6711,24 @@ fileprivate struct UniffiCallbackInterfaceBuildProgress {
                 makeCall: makeCall,
                 writeReturn: writeReturn
             )
-        },
-        uniffiFree: { (uniffiHandle: UInt64) -> () in
-            let result = try? FfiConverterCallbackInterfaceBuildProgress.handleMap.remove(handle: uniffiHandle)
-            if result == nil {
-                print("Uniffi callback interface BuildProgress: handle missing in uniffiFree")
-            }
         }
     )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceBuildProgress> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceBuildProgress>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
 }
 
 private func uniffiCallbackInitBuildProgress() {
-    uniffi_zephyr_mobile_core_fn_init_callback_vtable_buildprogress(&UniffiCallbackInterfaceBuildProgress.vtable)
+    uniffi_zephyr_mobile_core_fn_init_callback_vtable_buildprogress(UniffiCallbackInterfaceBuildProgress.vtablePtr)
 }
 
 // FfiConverter protocol for callback interfaces
@@ -7502,7 +6736,7 @@ private func uniffiCallbackInitBuildProgress() {
 @_documentation(visibility: private)
 #endif
 fileprivate struct FfiConverterCallbackInterfaceBuildProgress {
-    fileprivate static var handleMap = UniffiHandleMap<BuildProgress>()
+    fileprivate static let handleMap = UniffiHandleMap<BuildProgress>()
 }
 
 #if swift(>=5.8)
@@ -7540,6 +6774,21 @@ extension FfiConverterCallbackInterfaceBuildProgress : FfiConverter {
     public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
         writeInt(&buf, lower(v))
     }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfaceBuildProgress_lift(_ handle: UInt64) throws -> BuildProgress {
+    return try FfiConverterCallbackInterfaceBuildProgress.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterCallbackInterfaceBuildProgress_lower(_ v: BuildProgress) -> UInt64 {
+    return FfiConverterCallbackInterfaceBuildProgress.lower(v)
 }
 
 #if swift(>=5.8)
@@ -8478,52 +7727,57 @@ fileprivate struct FfiConverterDictionaryStringString: FfiConverterRustBuffer {
     }
 }
 /**
+ * 折叠空白；`http://` / `https://` 开头的 URL 换成 `redactUrl` 的脱敏形式（去掉 token、路径与凭据）；
+ * 截断到 240 字。返回可直接显示的文本（仍不本地化，只作补充说明，标题照旧按 code 本地化）。
+ */
+public func redactDiagnostic(text: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_func_redact_diagnostic(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
  * zephyr-core（桌面共用核心）版本探针，确认链接正常。
  */
-public func coreGreeting() -> String {
+public func coreGreeting() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_zephyr_mobile_core_fn_func_core_greeting($0
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_func_core_greeting(uniffiCallStatus
     )
 })
 }
 /**
  * 联网前校验订阅 URL（scheme 仅 http/https、必须有 host、无控制字符）；不合法 → `SubscriptionInvalid`。
  */
-public func fetchTarget(url: String)throws  -> FetchTarget {
-    return try  FfiConverterTypeFetchTarget.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
+public func fetchTarget(url: String)throws  -> FetchTarget  {
+    return try  FfiConverterTypeFetchTarget_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
     uniffi_zephyr_mobile_core_fn_func_fetch_target(
-        FfiConverterString.lower(url),$0
+        FfiConverterString.lower(url),uniffiCallStatus
     )
 })
 }
 /**
  * DNS 解析出的地址是否可以直连拉取订阅。无法解析的字符串 → false。
  */
-public func isPublicFetchAddress(ip: String) -> Bool {
+public func isPublicFetchAddress(ip: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
     uniffi_zephyr_mobile_core_fn_func_is_public_fetch_address(
-        FfiConverterString.lower(ip),$0
+        FfiConverterString.lower(ip),uniffiCallStatus
     )
 })
 }
 /**
  * contract §15：`parseImportPayload(payload) -> ImportPayload`。无法识别 / 校验失败 → `Invalid` / `SubscriptionInvalid`。
  */
-public func parseImportPayload(payload: String)throws  -> ImportPayload {
-    return try  FfiConverterTypeImportPayload.lift(try rustCallWithError(FfiConverterTypeMobileError.lift) {
+public func parseImportPayload(payload: String)throws  -> ImportPayload  {
+    return try  FfiConverterTypeImportPayload_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
     uniffi_zephyr_mobile_core_fn_func_parse_import_payload(
-        FfiConverterString.lower(payload),$0
-    )
-})
-}
-/**
- * 折叠空白；`http://` / `https://` 开头的 URL 换成 `redactUrl` 的脱敏形式（去掉 token、路径与凭据）；
- * 截断到 240 字。返回可直接显示的文本（仍不本地化，只作补充说明，标题照旧按 code 本地化）。
- */
-public func redactDiagnostic(text: String) -> String {
-    return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_zephyr_mobile_core_fn_func_redact_diagnostic(
-        FfiConverterString.lower(text),$0
+        FfiConverterString.lower(payload),uniffiCallStatus
     )
 })
 }
@@ -8535,270 +7789,270 @@ private enum InitializationResult {
 }
 // Use a global variable to perform the versioning checks. Swift ensures that
 // the code inside is only computed once.
-private var initializationResult: InitializationResult = {
+private let initializationResult: InitializationResult = {
     // Get the bindings contract version from our ComponentInterface
-    let bindings_contract_version = 26
+    let bindings_contract_version = 33
     // Get the scaffolding contract version by calling the into the dylib
     let scaffolding_contract_version = ffi_zephyr_mobile_core_uniffi_contract_version()
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_func_core_greeting() != 3481) {
+    if (uniffi_zephyr_mobile_core_checksum_func_redact_diagnostic() != 8153) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_func_fetch_target() != 55269) {
+    if (uniffi_zephyr_mobile_core_checksum_func_core_greeting() != 47295) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_func_is_public_fetch_address() != 57759) {
+    if (uniffi_zephyr_mobile_core_checksum_func_fetch_target() != 43124) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_func_parse_import_payload() != 49370) {
+    if (uniffi_zephyr_mobile_core_checksum_func_is_public_fetch_address() != 34207) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_func_redact_diagnostic() != 44515) {
+    if (uniffi_zephyr_mobile_core_checksum_func_parse_import_payload() != 9072) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_active_connections() != 8862) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_cached_latencies() != 51708) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_close_all_connections() != 61646) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_rule_layer() != 34539) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_close_connection() != 31803) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_delete_subscription() != 11328) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_group_members() != 53514) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_due_subscriptions() != 21954) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_host_trace() != 9078) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_fastest_nodes() != 36752) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_policy_groups() != 45489) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_import_subscription() != 13425) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_recent_hosts() != 3573) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_load_rules() != 64821) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_select_in_group() != 300) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_index() != 36889) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_set_log_level() != 27714) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_rows() != 21682) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_set_mode() != 26213) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_subscription_update() != 2737) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_test_group() != 37978) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_query_nodes() != 9225) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_version() != 52279) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_from_subscriptions() != 15601) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_apply_scene_change() != 43586) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_mock_nodes() != 47176) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_cached_latencies() != 41970) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_mock_nodes_with_progress() != 53416) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_geo() != 16095) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_nodes() != 52594) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_rule_layer() != 45440) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_nodes_with_progress() != 11713) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_rule_provider() != 22374) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_latencies() != 42315) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_delete_subscription() != 35061) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_rule_stats() != 4821) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_due_subscriptions() != 39270) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config() != 20682) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_failover_policy() != 44998) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_notes() != 8216) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_fastest_nodes() != 1274) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_active_subscription() != 8898) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_geo_sources() != 32785) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_subscription_auto_update() != 4402) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_global_node() != 56704) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscription_fetch_url() != 35689) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_host_override() != 18746) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscriptions() != 29571) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_import_subscription() != 45715) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscriptions_summary() != 13076) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_latency_test_batch() != 344) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_sync_subscription_rules() != 27510) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_latency_ttl_hours() != 28451) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_test_rule() != 42995) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_load_rules() != 40179) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_update_subscription() != 55048) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_detail() != 17464) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_failover_policy() != 365) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_funnel() != 52687) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_probe() != 31953) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_index() != 24911) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_failover_policy() != 39120) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_rows() != 21841) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_geo() != 3246) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_override_host() != 5360) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_geo_sources() != 63666) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_global_change() != 20284) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_seed_kernel_geodata() != 41999) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_scene_change() != 49107) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_latency_test_batch() != 9248) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_scene_node_filter() != 58442) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_detail() != 10592) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_subscription_update() != 23752) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_funnel() != 46404) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_query_nodes() != 48940) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_url_test() != 53375) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_from_subscriptions() != 24861) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_scan_targets() != 48421) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_mock_nodes() != 56758) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_funnel() != 30836) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_mock_nodes_with_progress() != 6448) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_tcp_ping_targets() != 29970) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_nodes() != 39735) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_tested_count() != 50213) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_nodes_with_progress() != 20747) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_rule_provider() != 30294) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_latencies() != 29104) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_rule_providers() != 64748) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_url_test() != 28438) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_apply_scene_change() != 8117) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_exit() != 54284) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_global_node() != 24597) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_probe() != 17449) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_host_override() != 25778) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_service() != 1083) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_latency_ttl_hours() != 8609) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_trace() != 6617) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_override_host() != 31754) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_rule_providers() != 32902) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_global_change() != 885) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_rule_stats() != 61033) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_scene_change() != 5662) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config() != 46462) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_scene_node_filter() != 47783) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_notes() != 29257) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_exit() != 58761) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_scan_targets() != 51767) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_service() != 55419) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_candidates() != 42848) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_trace() != 37566) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_exit_probe() != 40239) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_candidates() != 23719) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_for_host() != 35644) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_exit_probe() != 18184) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_funnel() != 37880) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_for_host() != 13464) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_probe_targets() != 46639) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_probe_targets() != 13976) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_scenes() != 51937) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_scenes() != 1006) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_seed_kernel_geodata() != 38773) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_global_node() != 50077) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_active_subscription() != 6446) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_latency_ttl_hours() != 40361) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_failover_policy() != 8372) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_exception() != 43243) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_global_node() != 52568) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_node_filter() != 40521) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_latency_ttl_hours() != 22838) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_source() != 7360) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_exception() != 4651) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_storage_info() != 64872) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_node_filter() != 20522) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_active_connections() != 4940) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_source() != 34889) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_close_all_connections() != 65267) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_subscription_auto_update() != 44049) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_close_connection() != 35863) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_storage_info() != 53541) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_group_members() != 6008) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscription_fetch_url() != 43374) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_host_trace() != 8424) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscriptions() != 57975) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_policy_groups() != 32034) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscriptions_summary() != 18705) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_recent_hosts() != 35002) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_sync_subscription_rules() != 47083) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_select_in_group() != 33650) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_tcp_ping_targets() != 53458) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_set_log_level() != 822) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_test_rule() != 8556) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_set_mode() != 12552) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_tested_count() != 44270) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_test_group() != 31181) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_update_subscription() != 7462) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_version() != 945) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_constructor_mihomoclient_new() != 36552) {
+    if (uniffi_zephyr_mobile_core_checksum_constructor_mobilecore_new() != 15789) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_constructor_mobilecore_new() != 4167) {
+    if (uniffi_zephyr_mobile_core_checksum_constructor_mihomoclient_new() != 26630) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_buildprogress_on_progress() != 45870) {
+    if (uniffi_zephyr_mobile_core_checksum_method_buildprogress_on_progress() != 65244) {
         return InitializationResult.apiChecksumMismatch
     }
 
@@ -8806,7 +8060,9 @@ private var initializationResult: InitializationResult = {
     return InitializationResult.ok
 }()
 
-private func uniffiEnsureInitialized() {
+// Make the ensure init function public so that other modules which have external type references to
+// our types can call it.
+public func uniffiEnsureZephyrMobileCoreInitialized() {
     switch initializationResult {
     case .ok:
         break
