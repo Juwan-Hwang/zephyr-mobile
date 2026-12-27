@@ -40,7 +40,8 @@ summary() {
 case "$1" in
   --run-only) ;;
   --summary) summary; exit 0;;
-  --wait) while ! grep -q '^rc=' "$LOG" 2>/dev/null; do sleep 5; done; summary; exit 0;;
+  --wait) while ! grep -q '^rc=' "$LOG" 2>/dev/null; do sleep 5; done; summary
+    [ "$(grep '^rc=' "$LOG" | tail -1)" = "rc=0" ]; exit $?;;
   --bg)
     rm -f "$LOG"
     BUILD_MODE=$BUILD_MODE CLEAN=$CLEAN TEST=$TEST setsid nohup sh "$0" --run-only >/dev/null 2>&1 < /dev/null &
@@ -121,3 +122,4 @@ run() {
 }
 run
 summary
+[ "$(grep '^rc=' "$LOG" | tail -1)" = "rc=0" ]
