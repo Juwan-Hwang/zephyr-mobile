@@ -14,7 +14,7 @@ import { ImportPayloadError, ImportPayloads } from '../mock/ImportPayloads';
 import { MockCatalog } from '../mock/MockCatalog';
 import { MockCommands } from '../mock/MockFixtures';
 import { statfs } from '@kit.CoreFileKit';
-import { CoreBindings } from './CoreBindings';
+import { CoreBindings, coreDirOf } from './CoreBindings';
 import { FetchedBody, SubscriptionFetch } from './SubscriptionFetch';
 import type {
   ExitChange as CoreExitChange, FetchedSubscription, LayerKind as CoreLayerKind, MihomoClient, MobileCore,
@@ -87,7 +87,7 @@ export class NativeEngine implements ZephyrEngine {
 
   /** UI 与 VPN 扩展进程共用的核心目录。 */
   static coreDirOf(filesDir: string): string {
-    return filesDir + '/core';
+    return coreDirOf(filesDir);
   }
 
   /** filesDir：应用沙箱 filesDir。.so 缺失或 MobileCore 构造失败时仍返回实例（下沉调用再报错）。 */
