@@ -91,6 +91,34 @@ final class CoreEngineTests: XCTestCase {
         XCTAssertTrue(yaml.contains("hk1.example"))
     }
 
+    /// 契约 v0.11 §23.c：日志行格式；空列表不记。
+    func testRuntimeConfigNotesLine() {
+        XCTAssertNil(CoreEngine.runtimeConfigNotesLine([]))
+        XCTAssertEqual(CoreEngine.runtimeConfigNotesLine(["hosts", "sniffer(enable=true)"]),
+                       "runtime config keeps subscription keys: hosts, sniffer(enable=true)")
+    }
+
+    /// 契约 v0.11 §23.c：写隧道配置（start / reload 共用）时，订阅保留的 DNS / hosts / sniffer 键名进 App 日志，不含取值。
+    func testWriteTunnelConfigLogsRetainedSubscriptionKeys() async throws {
+        let body = CoreEngineTests.yaml + """
+
+        hosts:
+          example.internal: 10.0.0.1
+        sniffer:
+          enable: false
+        """
+        let e = CoreEngine(dataDir: dir, mockData: false, fetcher: { _ in CoreEngine.FetchedBody(body: body, fileName: "Demo.yaml") })
+        _ = try await e.importSubscription(source: .url, payload: "https://sub.example.com/a")
+        try await e.writeTunnelConfig(to: dir.appendingPathComponent("tunnel/config.yaml"), controllerSocket: "/tmp/zm.sock")
+        let line = await withDeadline(5) { () -> LogLine? in
+            for await l in e.appLogs(minLevel: .info) where l.message.hasPrefix("runtime config keeps subscription keys:") { return l }
+            return nil
+        }
+        XCTAssertEqual(line?.level, .info)
+        XCTAssertEqual(line?.message, "runtime config keeps subscription keys: hosts, sniffer(enable=false)")
+        XCTAssertFalse(line?.message.contains("10.0.0.1") ?? true, "只有键名，不含取值")
+    }
+
     func testTunnelConfigNeedsSubscription() async {
         let e = engine()
         do {

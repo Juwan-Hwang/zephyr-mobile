@@ -1046,8 +1046,17 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
         let yaml = try await run(.subscriptionInvalid) { try c.runtimeConfig(subscriptionId: id, options: options) }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(yaml.utf8).write(to: url, options: .atomic)
+        // 契约 v0.11 §23.c：隧道 start / reload 都经这里重写配置；订阅里被原样保留的 DNS / hosts / sniffer 键（只有键名）记一行 info，
+        // 用户导出日志即可看到。扩展不链接 Rust 核心，所以在 App 侧生成配置时记。查询失败忽略（与 Android CoreEngine.kt 一致）。
+        let notes = await runQuiet { (try? c.runtimeConfigNotes(subscriptionId: id)) ?? [] }
+        if let line = CoreEngine.runtimeConfigNotesLine(notes) { appLog(.info, line) }
         // 配置旁边就是 zm_start 的 home（App Group/core）：每次写配置（连接前、订阅 / 设置变更后）顺手补地理数据（契约 §20）。
         await seedKernelGeodata(kernelHome: url.deletingLastPathComponent())
+    }
+
+    /// §23.c 日志行；没有保留键时为 nil（不记）。
+    static func runtimeConfigNotesLine(_ keys: [String]) -> String? {
+        keys.isEmpty ? nil : "runtime config keeps subscription keys: \(keys.joined(separator: ", "))"
     }
 
     /// 把核心已下载的 geosite.dat / geoip.dat 拷进内核目录里还没有的位置（`MobileCore.seedKernelGeodata`，只拷缺的、临时名 + 改名）。
