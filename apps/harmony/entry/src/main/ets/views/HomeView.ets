@@ -44,8 +44,9 @@ import { SceneSheet } from './SceneSheet';
 import { HapticKind, Haptics } from '../app/Haptics';
 import {
   ConnectionState, ConnectionStatus, ErrorCode, ExitChange, NodeDetail, NodeFunnel, NodeId, NodeSummary, ProxyMode, ScanProgress, Scene,
-  SceneFailoverNotice, ServiceHealth, Subscription, TrafficSample, UsageSummary
+  SceneFailoverNotice, ServiceHealth, Subscription, TrafficSample, UsageSummary, ZephyrErrorInfo
 } from '../engine/Model';
+import { Diagnostics } from '../engine/Diagnostics';
 import { Subscription as StreamSub } from '../engine/Stream';
 import { VpnState } from '../vpn/VpnController';
 import { ZTerm } from '../generated/ZTerms';
@@ -61,6 +62,8 @@ export const HOME_GLOBAL_CONFIRM_ID: string = 'zephyr.home.global.confirm';
 export const HOME_SUBS_ID: string = 'zephyr.home.subs';
 
 const MODES: ProxyMode[] = [ProxyMode.RULE, ProxyMode.GLOBAL, ProxyMode.DIRECT];
+/** 「错误详情」展开后的行数上限；核心已截到 240 字（§22.b）。 */
+const FAILURE_DETAIL_LINES: number = 6;
 
 @ComponentV2
 export struct HomeView {
@@ -91,6 +94,10 @@ export struct HomeView {
   @Local since: number = 0;
   @Local now: number = Date.now();
   @Local errorCode: ErrorCode | undefined = undefined;
+  /** §22.b：失败时折叠的「错误详情」（engine.redactDiagnostic 之后的原文）；没有 → ''。 */
+  @Local errorDetail: string = '';
+  @Local errorDetailOpen: boolean = false;
+  private errorInfo: ZephyrErrorInfo | undefined = undefined;
   @Local upBps: number = 0;
   @Local downBps: number = 0;
   @Local todayBytes: number = -1;
@@ -335,6 +342,14 @@ export struct HomeView {
     this.mode = c.mode;
     this.since = c.since ?? 0;
     this.errorCode = c.status === ConnectionStatus.FAILED && c.error !== undefined ? c.error.code : undefined;
+    this.errorInfo = c.status === ConnectionStatus.FAILED ? c.error : undefined;
+    const engine = this.services.engine;
+    const detail = this.errorInfo !== undefined ?
+      Diagnostics.failureDetail(this.errorInfo, (t: string) => engine.redactDiagnostic(t)) : undefined;
+    if ((detail ?? '') !== this.errorDetail) {
+      this.errorDetail = detail ?? '';
+      this.errorDetailOpen = false;
+    }
     if (c.status === ConnectionStatus.CONNECTED) {
       this.startTicker();
       this.startFailovers();
@@ -562,8 +577,8 @@ export struct HomeView {
 
   /** 状态行下的说明（同 Android HomeStatus）：失败 → 下一步提示；已连接 → 时长；否则场景数。 */
   private subLine(): ResourceStr {
-    if (this.status === ConnectionStatus.FAILED && this.errorCode !== undefined) {
-      return Labels.connectError(this.errorCode);
+    if (this.status === ConnectionStatus.FAILED && this.errorInfo !== undefined) {
+      return Labels.connectFailure(this.errorInfo);
     }
     if (this.isConnected() && this.since > 0) {
       return Format.duration(this.now - this.since);
@@ -634,6 +649,10 @@ export struct HomeView {
       .width('100%')
       .margin({ top: 10 })
 
+      if (this.status === ConnectionStatus.FAILED && this.errorDetail.length > 0) {
+        this.failureDetail()
+      }
+
       if (this.simulated && this.isConnected()) {
         Text($r('app.string.hm_home_simulated'))
           .fontSize(12)
@@ -644,6 +663,36 @@ export struct HomeView {
     .width('100%')
     .alignItems(HorizontalAlign.Start)
     .padding({ left: 6, right: 6 })
+  }
+
+  /** §22.b（U27 修订，同 Android FailureDetail）：失败提示下可展开的一行原文，默认折叠，展开最多 6 行。 */
+  @Builder
+  failureDetail() {
+    Row({ space: 4 }) {
+      Text(this.errorDetail)
+        .fontSize(12)
+        .fontColor($r('app.color.screen_t3'))
+        .maxLines(this.errorDetailOpen ? FAILURE_DETAIL_LINES : 1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .flexShrink(1)
+      SymbolGlyph($r('sys.symbol.chevron_down'))
+        .fontSize(12)
+        .fontColor([$r('app.color.screen_t3')])
+        .margin({ top: 2 })
+        .rotate({ angle: this.errorDetailOpen ? 180 : 0 })
+        .animation(ZAnim.standard())
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Top)
+    .margin({ top: 6 })
+    .padding({ top: 4, bottom: 4 })
+    .accessibilityGroup(true)
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityText($r('app.string.home_failure_details_a11y'))
+    .accessibilityDescription(this.errorDetail)
+    .onClick(() => {
+      this.errorDetailOpen = !this.errorDetailOpen;
+    })
   }
 
   /** 模式下拉（Android ModePicker）：模式名 + 说明，当前项打勾。 */

@@ -2,7 +2,8 @@
  * 引擎枚举 / 格式化结构 → 字符串、颜色资源（对照 Android ui/common/Labels.kt）。返回 Resource，由 Text 在绘制时解析，
  * 应用语言切换后自动跟随。$r 的键必须是字面量（编译期解析），所以这里全是 switch，不拼接键名。
  */
-import { ConnectionStatus, ErrorCode, LayerKind, LogLevel, ProxyMode, Scene, SceneKind } from '../engine/Model';
+import { ConnectionStatus, ErrorCode, LayerKind, LogLevel, ProxyMode, Scene, SceneKind, ZephyrErrorInfo } from '../engine/Model';
+import { Diagnostics } from '../engine/Diagnostics';
 import { AgoParts, AgoUnit, ExpiryKind, ExpiryParts, LatencyClass } from './Format';
 import { ZTerm } from '../generated/ZTerms';
 
@@ -44,7 +45,12 @@ export class Labels {
     }
   }
 
-  /** 连接失败原因（首页）。未单独列出的码统一“出错了”，原始 message 只进日志（§0.5）。 */
+  /** 首页“连接失败”下的一行（同 Android failureText(error)）：`geodata missing:` 单独提示，其余按码。 */
+  static connectFailure(e: ZephyrErrorInfo): Resource {
+    return Diagnostics.isGeodataMissing(e) ? $r('app.string.home_failure_geodata') : Labels.connectError(e.code);
+  }
+
+  /** 连接失败原因（首页）。未单独列出的码统一“出错了”；原文只在折叠的「错误详情」里、且先经 redactDiagnostic（§22.b）。 */
   static connectError(code: ErrorCode): Resource {
     switch (code) {
       case ErrorCode.VPN_PERMISSION_DENIED:
