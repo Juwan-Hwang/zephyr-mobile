@@ -59,7 +59,7 @@ open class RustBuffer : Structure() {
     companion object {
         internal fun alloc(size: ULong = 0UL) = uniffiRustCall() { status ->
             // Note: need to convert the size to a `Long` value to make this work with JVM.
-            UniffiLib.INSTANCE.ffi_zephyr_core_rustbuffer_alloc(size.toLong(), status)
+            UniffiLib.ffi_zephyr_core_rustbuffer_alloc(size.toLong(), status)
         }.also {
             if(it.data == null) {
                throw RuntimeException("RustBuffer.alloc() returned null data pointer (size=${size})")
@@ -75,49 +75,15 @@ open class RustBuffer : Structure() {
         }
 
         internal fun free(buf: RustBuffer.ByValue) = uniffiRustCall() { status ->
-            UniffiLib.INSTANCE.ffi_zephyr_core_rustbuffer_free(buf, status)
+            UniffiLib.ffi_zephyr_core_rustbuffer_free(buf, status)
         }
     }
 
     @Suppress("TooGenericExceptionThrown")
     fun asByteBuffer() =
-        this.data?.getByteBuffer(0, this.len.toLong())?.also {
+        this.data?.getByteBuffer(0, this.len)?.also {
             it.order(ByteOrder.BIG_ENDIAN)
         }
-}
-
-/**
- * The equivalent of the `*mut RustBuffer` type.
- * Required for callbacks taking in an out pointer.
- *
- * Size is the sum of all values in the struct.
- *
- * @suppress
- */
-class RustBufferByReference : ByReference(16) {
-    /**
-     * Set the pointed-to `RustBuffer` to the given value.
-     */
-    fun setValue(value: RustBuffer.ByValue) {
-        // NOTE: The offsets are as they are in the C-like struct.
-        val pointer = getPointer()
-        pointer.setLong(0, value.capacity)
-        pointer.setLong(8, value.len)
-        pointer.setPointer(16, value.data)
-    }
-
-    /**
-     * Get a `RustBuffer.ByValue` from this reference.
-     */
-    fun getValue(): RustBuffer.ByValue {
-        val pointer = getPointer()
-        val value = RustBuffer.ByValue()
-        value.writeField("capacity", pointer.getLong(0))
-        value.writeField("len", pointer.getLong(8))
-        value.writeField("data", pointer.getLong(16))
-
-        return value
-    }
 }
 
 // This is a helper for safely passing byte references into the rust code.
@@ -132,6 +98,53 @@ internal open class ForeignBytes : Structure() {
     @JvmField var data: Pointer? = null
 
     class ByValue : ForeignBytes(), Structure.ByValue
+}
+
+// Converter for `&[u8]` / `[ByRef] bytes` AND `&mut [u8]` / `[ByMutRef] bytes`
+// arguments.
+//
+// Both take the identical zero-copy path: a direct `ByteBuffer`'s native
+// address is handed to Rust as a borrow for the duration of the (synchronous)
+// call. For `&mut [u8]` arguments Rust may WRITE through this pointer, and the
+// writes land directly in the caller's `ByteBuffer` — there is no read-only
+// direct-buffer distinction at the JNA layer, so callers that pass a buffer
+// they expect to stay unmodified must not use a `&mut [u8]` function.
+//
+// Only `lower` is valid — zero-copy byte buffers only flow foreign -> Rust,
+// and only in argument position. `lift`, `read`, `write`, and
+// `allocationSize` have no sound implementation here and all panic at
+// runtime. The `FfiConverter` interface is implemented so that the
+// compiler enforces the full method set (rather than relying on eyeball).
+//
+// The provided `ByteBuffer` MUST be direct — only direct buffers have a
+// stable native address that JNA can expose via `getDirectBufferPointer`.
+// Rust borrows [position, limit); position and limit are not changed.
+// The returned `ForeignBytes.ByValue` is only valid for the duration of
+// the FFI call; the Rust side treats it as a borrow.
+internal object FfiConverterByRefBytes : FfiConverter<java.nio.ByteBuffer, ForeignBytes.ByValue> {
+    override fun lower(value: java.nio.ByteBuffer): ForeignBytes.ByValue {
+        require(value.isDirect) { "UniFFI zero-copy &[u8] requires a direct ByteBuffer. Use ByteBuffer.allocateDirect()." }
+        val remaining = value.remaining()
+        val fb = ForeignBytes.ByValue()
+        fb.len = remaining
+        // Zero-length direct buffers: skip getDirectBufferPointer (platform-variable behavior)
+        // and pass null. The Rust side treats (null, 0) as &[].
+        // getDirectBufferPointer ignores position(), so offset the pointer by it.
+        fb.data = if (remaining == 0) null else com.sun.jna.Native.getDirectBufferPointer(value)?.share(value.position().toLong())
+        return fb
+    }
+
+    override fun lift(value: ForeignBytes.ByValue): java.nio.ByteBuffer =
+        error("ByRef bytes cannot be lifted: zero-copy &[u8] only flows foreign->Rust")
+
+    override fun read(buf: java.nio.ByteBuffer): java.nio.ByteBuffer =
+        error("ByRef bytes cannot be read from a buffer: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
+
+    override fun write(value: java.nio.ByteBuffer, buf: java.nio.ByteBuffer): Unit =
+        error("ByRef bytes cannot be written to a buffer: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
+
+    override fun allocationSize(value: java.nio.ByteBuffer): ULong =
+        error("ByRef bytes have no RustBuffer allocation size: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
 }
 /**
  * The FfiConverter interface handles converter types to and from the FFI
@@ -259,23 +272,71 @@ interface UniffiRustCallStatusErrorHandler<E> {
     fun lift(error_buf: RustBuffer.ByValue): E;
 }
 
+/**
+ * Reusable native memory for the `RustCallStatus` out-parameter of Kotlin -> Rust calls.
+ *
+ * Every FFI function that can fail takes a pointer to a `RustCallStatus`, which Rust writes to
+ * only when the call fails. Passing a `UniffiRustCallStatus` JNA `Structure` for it means
+ * allocating the Structure (and its nested `RustBuffer` and native `Memory`) on every call, and
+ * JNA copying it to and from native memory by reflection before and after the call. That costs
+ * far more than the call itself. Instead, FFI functions take the status as a plain `Pointer` to
+ * this buffer, and a `Structure` is only built when Rust reports an error.
+ *
+ * Rust expects the caller to have set the status to success before the call, and leaves it alone
+ * when the call succeeds. One buffer per thread is enough, even when a call re-enters Rust from a
+ * callback interface on the same thread, as long as whoever reads a failure also resets the
+ * buffer (`takeFailure`). The buffer is then all zeros at every moment except between Rust
+ * writing a failure and the caller reading it, so an inner call's failure can't become the
+ * result of the call it's nested in, and a successful call reads the zeros Rust left untouched.
+ *
+ * Thread safety: each thread has its own buffer (a `ThreadLocal`), and Rust only writes to the
+ * status during the call, on the calling thread, so a buffer is never shared between threads.
+ *
+ * @suppress
+ */
+internal object UniffiRustCallStatusBuffer {
+    private val size: Int = UniffiRustCallStatus().size()
+
+    // Not `ThreadLocal.withInitial`, which needs Android API level 26.
+    private val buffer = object : ThreadLocal<com.sun.jna.Memory>() {
+        override fun initialValue() = com.sun.jna.Memory(size.toLong()).also { it.clear() }
+    }
+
+    // get() is nullable on some platforms (Android) and not on others (JDK).
+    // `!!` ensures it works in both environments.
+    // `get()` never returns a null value since we implement `initialValue()`.
+    fun get(): Pointer = buffer.get()!!
+
+    /** Copy a failed call's status out for the error handlers and reset the buffer to success. */
+    fun takeFailure(buffer: Pointer): UniffiRustCallStatus {
+        val status = UniffiRustCallStatus()
+        status.pointer.write(0, buffer.getByteArray(0, size), 0, size)
+        status.read()
+        buffer.setByte(0, UNIFFI_CALL_SUCCESS)
+        return status
+    }
+}
+
 // Helpers for calling Rust
 // In practice we usually need to be synchronized to call this safely, so it doesn't
 // synchronize itself
 
 // Call a rust function that returns a Result<>.  Pass in the Error class companion that corresponds to the Err
-private inline fun <U, E: kotlin.Exception> uniffiRustCallWithError(errorHandler: UniffiRustCallStatusErrorHandler<E>, callback: (UniffiRustCallStatus) -> U): U {
-    var status = UniffiRustCallStatus()
+//
+// `callback` receives a pointer to the `RustCallStatus` to pass to the FFI function.
+private inline fun <U, E: kotlin.Exception> uniffiRustCallWithError(errorHandler: UniffiRustCallStatusErrorHandler<E>, callback: (Pointer) -> U): U {
+    val status = UniffiRustCallStatusBuffer.get()
     val return_value = callback(status)
-    uniffiCheckCallStatus(errorHandler, status)
+    // `code` is the first field, a single byte.
+    if (status.getByte(0) != UNIFFI_CALL_SUCCESS) {
+        uniffiHandleCallError(errorHandler, UniffiRustCallStatusBuffer.takeFailure(status))
+    }
     return return_value
 }
 
-// Check UniffiRustCallStatus and throw an error if the call wasn't successful
-private fun<E: kotlin.Exception> uniffiCheckCallStatus(errorHandler: UniffiRustCallStatusErrorHandler<E>, status: UniffiRustCallStatus) {
-    if (status.isSuccess()) {
-        return
-    } else if (status.isError()) {
+// Throw the exception for a failed call's UniffiRustCallStatus
+private fun<E: kotlin.Exception> uniffiHandleCallError(errorHandler: UniffiRustCallStatusErrorHandler<E>, status: UniffiRustCallStatus): Nothing {
+    if (status.isError()) {
         throw errorHandler.lift(status.error_buf)
     } else if (status.isPanic()) {
         // when the rust code sees a panic, it tries to construct a rustbuffer
@@ -287,7 +348,7 @@ private fun<E: kotlin.Exception> uniffiCheckCallStatus(errorHandler: UniffiRustC
             throw InternalException("Rust panic")
         }
     } else {
-        throw InternalException("Unknown rust call status: $status.code")
+        throw InternalException("Unknown rust call status: ${status.code}")
     }
 }
 
@@ -304,7 +365,7 @@ object UniffiNullRustCallStatusErrorHandler: UniffiRustCallStatusErrorHandler<In
 }
 
 // Call a rust function that returns a plain value
-private inline fun <U> uniffiRustCall(callback: (UniffiRustCallStatus) -> U): U {
+private inline fun <U> uniffiRustCall(callback: (Pointer) -> U): U {
     return uniffiRustCallWithError(UniffiNullRustCallStatusErrorHandler, callback)
 }
 
@@ -315,9 +376,10 @@ internal inline fun<T> uniffiTraitInterfaceCall(
 ) {
     try {
         writeReturn(makeCall())
-    } catch(e: kotlin.Exception) {
+    } catch(e: kotlin.Throwable) {
+        val err = try { e.stackTraceToString() } catch(_: Throwable) { "" }
         callStatus.code = UNIFFI_CALL_UNEXPECTED_ERROR
-        callStatus.error_buf = FfiConverterString.lower(e.toString())
+        callStatus.error_buf = FfiConverterString.lower(err)
     }
 }
 
@@ -329,31 +391,44 @@ internal inline fun<T, reified E: Throwable> uniffiTraitInterfaceCallWithError(
 ) {
     try {
         writeReturn(makeCall())
-    } catch(e: kotlin.Exception) {
+    } catch(e: kotlin.Throwable) {
         if (e is E) {
             callStatus.code = UNIFFI_CALL_ERROR
             callStatus.error_buf = lowerError(e)
         } else {
+            val err = try { e.stackTraceToString() } catch(_: Throwable) { "" }
             callStatus.code = UNIFFI_CALL_UNEXPECTED_ERROR
-            callStatus.error_buf = FfiConverterString.lower(e.toString())
+            callStatus.error_buf = FfiConverterString.lower(err)
         }
     }
 }
+// Initial value and increment amount for handles. 
+// These ensure that Kotlin-generated handles always have the lowest bit set
+private const val UNIFFI_HANDLEMAP_INITIAL = 1.toLong()
+private const val UNIFFI_HANDLEMAP_DELTA = 2.toLong()
+
 // Map handles to objects
 //
 // This is used pass an opaque 64-bit handle representing a foreign object to the Rust code.
 internal class UniffiHandleMap<T: Any> {
     private val map = ConcurrentHashMap<Long, T>()
-    private val counter = java.util.concurrent.atomic.AtomicLong(0)
+    // Start 
+    private val counter = java.util.concurrent.atomic.AtomicLong(UNIFFI_HANDLEMAP_INITIAL)
 
     val size: Int
         get() = map.size
 
     // Insert a new object into the handle map and get a handle for it
     fun insert(obj: T): Long {
-        val handle = counter.getAndAdd(1)
+        val handle = counter.getAndAdd(UNIFFI_HANDLEMAP_DELTA)
         map.put(handle, obj)
         return handle
+    }
+
+    // Clone a handle, creating a new one
+    fun clone(handle: Long): Long {
+        val obj = map.get(handle) ?: throw InternalException("UniffiHandleMap.clone: Invalid handle")
+        return insert(obj)
     }
 
     // Get an object from the handle map
@@ -378,281 +453,260 @@ private fun findLibraryName(componentName: String): String {
     return "zephyr_mobile_core"
 }
 
-private inline fun <reified Lib : Library> loadIndirect(
-    componentName: String
-): Lib {
-    return Native.load<Lib>(findLibraryName(componentName), Lib::class.java)
-}
-
 // Define FFI callback types
 internal interface UniffiRustFutureContinuationCallback : com.sun.jna.Callback {
     fun callback(`data`: Long,`pollResult`: Byte,)
 }
-internal interface UniffiForeignFutureFree : com.sun.jna.Callback {
+internal interface UniffiForeignFutureDroppedCallback : com.sun.jna.Callback {
     fun callback(`handle`: Long,)
 }
 internal interface UniffiCallbackInterfaceFree : com.sun.jna.Callback {
     fun callback(`handle`: Long,)
 }
+internal interface UniffiCallbackInterfaceClone : com.sun.jna.Callback {
+    fun callback(`handle`: Long,)
+    : Long
+}
 @Structure.FieldOrder("handle", "free")
-internal open class UniffiForeignFuture(
+internal open class UniffiForeignFutureDroppedCallbackStruct(
     @JvmField internal var `handle`: Long = 0.toLong(),
-    @JvmField internal var `free`: UniffiForeignFutureFree? = null,
+    @JvmField internal var `free`: UniffiForeignFutureDroppedCallback? = null,
 ) : Structure() {
     class UniffiByValue(
         `handle`: Long = 0.toLong(),
-        `free`: UniffiForeignFutureFree? = null,
-    ): UniffiForeignFuture(`handle`,`free`,), Structure.ByValue
+        `free`: UniffiForeignFutureDroppedCallback? = null,
+    ): UniffiForeignFutureDroppedCallbackStruct(`handle`,`free`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFuture) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureDroppedCallbackStruct) {
         `handle` = other.`handle`
         `free` = other.`free`
     }
 
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructU8(
+internal open class UniffiForeignFutureResultU8(
     @JvmField internal var `returnValue`: Byte = 0.toByte(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Byte = 0.toByte(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructU8(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultU8(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructU8) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultU8) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteU8 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructU8.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultU8.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructI8(
+internal open class UniffiForeignFutureResultI8(
     @JvmField internal var `returnValue`: Byte = 0.toByte(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Byte = 0.toByte(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructI8(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultI8(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructI8) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultI8) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteI8 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructI8.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultI8.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructU16(
+internal open class UniffiForeignFutureResultU16(
     @JvmField internal var `returnValue`: Short = 0.toShort(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Short = 0.toShort(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructU16(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultU16(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructU16) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultU16) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteU16 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructU16.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultU16.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructI16(
+internal open class UniffiForeignFutureResultI16(
     @JvmField internal var `returnValue`: Short = 0.toShort(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Short = 0.toShort(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructI16(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultI16(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructI16) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultI16) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteI16 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructI16.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultI16.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructU32(
+internal open class UniffiForeignFutureResultU32(
     @JvmField internal var `returnValue`: Int = 0,
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Int = 0,
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructU32(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultU32(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructU32) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultU32) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteU32 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructU32.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultU32.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructI32(
+internal open class UniffiForeignFutureResultI32(
     @JvmField internal var `returnValue`: Int = 0,
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Int = 0,
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructI32(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultI32(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructI32) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultI32) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteI32 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructI32.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultI32.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructU64(
+internal open class UniffiForeignFutureResultU64(
     @JvmField internal var `returnValue`: Long = 0.toLong(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Long = 0.toLong(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructU64(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultU64(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructU64) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultU64) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteU64 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructU64.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultU64.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructI64(
+internal open class UniffiForeignFutureResultI64(
     @JvmField internal var `returnValue`: Long = 0.toLong(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Long = 0.toLong(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructI64(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultI64(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructI64) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultI64) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteI64 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructI64.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultI64.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructF32(
+internal open class UniffiForeignFutureResultF32(
     @JvmField internal var `returnValue`: Float = 0.0f,
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Float = 0.0f,
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructF32(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultF32(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructF32) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultF32) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteF32 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructF32.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultF32.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructF64(
+internal open class UniffiForeignFutureResultF64(
     @JvmField internal var `returnValue`: Double = 0.0,
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Double = 0.0,
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructF64(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultF64(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructF64) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultF64) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteF64 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructF64.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultF64.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructPointer(
-    @JvmField internal var `returnValue`: Pointer = Pointer.NULL,
-    @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-) : Structure() {
-    class UniffiByValue(
-        `returnValue`: Pointer = Pointer.NULL,
-        `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructPointer(`returnValue`,`callStatus`,), Structure.ByValue
-
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructPointer) {
-        `returnValue` = other.`returnValue`
-        `callStatus` = other.`callStatus`
-    }
-
-}
-internal interface UniffiForeignFutureCompletePointer : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructPointer.UniffiByValue,)
-}
-@Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructRustBuffer(
+internal open class UniffiForeignFutureResultRustBuffer(
     @JvmField internal var `returnValue`: RustBuffer.ByValue = RustBuffer.ByValue(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: RustBuffer.ByValue = RustBuffer.ByValue(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructRustBuffer(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultRustBuffer(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructRustBuffer) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultRustBuffer) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteRustBuffer : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructRustBuffer.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultRustBuffer.UniffiByValue,)
 }
 @Structure.FieldOrder("callStatus")
-internal open class UniffiForeignFutureStructVoid(
+internal open class UniffiForeignFutureResultVoid(
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructVoid(`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultVoid(`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructVoid) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultVoid) {
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructVoid.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultVoid.UniffiByValue,)
 }
 internal interface UniffiCallbackInterfaceCoreEventCallbackMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`event`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
@@ -672,852 +726,702 @@ internal interface UniffiCallbackInterfaceProcessManagerMethod3 : com.sun.jna.Ca
 internal interface UniffiCallbackInterfaceProcessManagerMethod4 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-@Structure.FieldOrder("onEvent", "uniffiFree")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "onEvent")
 internal open class UniffiVTableCallbackInterfaceCoreEventCallback(
-    @JvmField internal var `onEvent`: UniffiCallbackInterfaceCoreEventCallbackMethod0? = null,
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+    @JvmField internal var `onEvent`: UniffiCallbackInterfaceCoreEventCallbackMethod0? = null,
 ) : Structure() {
     class UniffiByValue(
-        `onEvent`: UniffiCallbackInterfaceCoreEventCallbackMethod0? = null,
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    ): UniffiVTableCallbackInterfaceCoreEventCallback(`onEvent`,`uniffiFree`,), Structure.ByValue
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+        `onEvent`: UniffiCallbackInterfaceCoreEventCallbackMethod0? = null,
+    ): UniffiVTableCallbackInterfaceCoreEventCallback(`uniffiFree`,`uniffiClone`,`onEvent`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceCoreEventCallback) {
-        `onEvent` = other.`onEvent`
         `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
+        `onEvent` = other.`onEvent`
     }
 
 }
-@Structure.FieldOrder("startCore", "stopCore", "isRunning", "getVersion", "killAll", "uniffiFree")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "startCore", "stopCore", "isRunning", "getVersion", "killAll")
 internal open class UniffiVTableCallbackInterfaceProcessManager(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
     @JvmField internal var `startCore`: UniffiCallbackInterfaceProcessManagerMethod0? = null,
     @JvmField internal var `stopCore`: UniffiCallbackInterfaceProcessManagerMethod1? = null,
     @JvmField internal var `isRunning`: UniffiCallbackInterfaceProcessManagerMethod2? = null,
     @JvmField internal var `getVersion`: UniffiCallbackInterfaceProcessManagerMethod3? = null,
     @JvmField internal var `killAll`: UniffiCallbackInterfaceProcessManagerMethod4? = null,
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
 ) : Structure() {
     class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
         `startCore`: UniffiCallbackInterfaceProcessManagerMethod0? = null,
         `stopCore`: UniffiCallbackInterfaceProcessManagerMethod1? = null,
         `isRunning`: UniffiCallbackInterfaceProcessManagerMethod2? = null,
         `getVersion`: UniffiCallbackInterfaceProcessManagerMethod3? = null,
         `killAll`: UniffiCallbackInterfaceProcessManagerMethod4? = null,
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    ): UniffiVTableCallbackInterfaceProcessManager(`startCore`,`stopCore`,`isRunning`,`getVersion`,`killAll`,`uniffiFree`,), Structure.ByValue
+    ): UniffiVTableCallbackInterfaceProcessManager(`uniffiFree`,`uniffiClone`,`startCore`,`stopCore`,`isRunning`,`getVersion`,`killAll`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceProcessManager) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
         `startCore` = other.`startCore`
         `stopCore` = other.`stopCore`
         `isRunning` = other.`isRunning`
         `getVersion` = other.`getVersion`
         `killAll` = other.`killAll`
-        `uniffiFree` = other.`uniffiFree`
     }
 
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
-internal interface UniffiLib : Library {
-    companion object {
-        internal val INSTANCE: UniffiLib by lazy {
-            loadIndirect<UniffiLib>(componentName = "zephyr_core")
-            .also { lib: UniffiLib ->
-                uniffiCheckContractApiVersion(lib)
-                uniffiCheckApiChecksums(lib)
-                uniffiCallbackInterfaceCoreEventCallback.register(lib)
-                uniffiCallbackInterfaceProcessManager.register(lib)
-                }
-        }
-        
-        // The Cleaner for the whole library
-        internal val CLEANER: UniffiCleaner by lazy {
-            UniffiCleaner.create()
-        }
+// For large crates we prevent `MethodTooLargeException` (see #2340)
+// N.B. the name of the extension is very misleading, since it is
+// rather `InterfaceTooLargeException`, caused by too many methods
+// in the interface for large crates.
+//
+// By splitting the otherwise huge interface into two parts
+// * UniffiLib (this)
+// * IntegrityCheckingUniffiLib
+// And all checksum methods are put into `IntegrityCheckingUniffiLib`
+// we allow for ~2x as many methods in the UniffiLib interface.
+//
+// Note: above all written when we used JNA's `loadIndirect` etc.
+// We now use JNA's "direct mapping" - unclear if same considerations apply exactly.
+internal object IntegrityCheckingUniffiLib {
+    init {
+        Native.register(IntegrityCheckingUniffiLib::class.java, findLibraryName(componentName = "zephyr_core"))
+        uniffiCheckContractApiVersion(this)
+        uniffiCheckApiChecksums(this)
     }
 
-    fun uniffi_zephyr_core_fn_clone_appstore(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun uniffi_zephyr_core_fn_free_appstore(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_core_fn_constructor_appstore_new(uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun uniffi_zephyr_core_fn_method_appstore_get_active_profile(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_method_appstore_is_core_running(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun uniffi_zephyr_core_fn_method_appstore_set_active_profile(`ptr`: Pointer,`profile`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_core_fn_method_appstore_set_core_running(`ptr`: Pointer,`running`: Byte,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_core_fn_clone_ratelimiter(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun uniffi_zephyr_core_fn_free_ratelimiter(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_core_fn_constructor_ratelimiter_new(uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun uniffi_zephyr_core_fn_method_ratelimiter_check(`ptr`: Pointer,`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun uniffi_zephyr_core_fn_method_ratelimiter_register(`ptr`: Pointer,`key`: RustBuffer.ByValue,`maxCalls`: Int,`windowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_core_fn_init_callback_vtable_coreeventcallback(`vtable`: UniffiVTableCallbackInterfaceCoreEventCallback,
-    ): Unit
-    fun uniffi_zephyr_core_fn_init_callback_vtable_processmanager(`vtable`: UniffiVTableCallbackInterfaceProcessManager,
-    ): Unit
-    fun uniffi_zephyr_core_fn_func_build_asset_download_url(`version`: RustBuffer.ByValue,`assetName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_build_minimal_runtime_config(`secret`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_check_input_size(`input`: RustBuffer.ByValue,`label`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_core_fn_func_classify_sub_error(`e`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Short
-    fun uniffi_zephyr_core_fn_func_compute_next_interval(`networkQuality`: Double,`minIntervalSecs`: Long,`maxIntervalSecs`: Long,`baseIntervalSecs`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    fun uniffi_zephyr_core_fn_func_compute_smart_rank(`weights`: RustBuffer.ByValue,`decay`: RustBuffer.ByValue,`nodeNames`: RustBuffer.ByValue,`nodeLatencyRecords`: RustBuffer.ByValue,`nodeSuccessRecords`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_compute_smart_score(`weights`: RustBuffer.ByValue,`decay`: RustBuffer.ByValue,`latencyRecords`: RustBuffer.ByValue,`successRecords`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Double
-    fun uniffi_zephyr_core_fn_func_core_binary_name(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_count_rules(`content`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    fun uniffi_zephyr_core_fn_func_current_platform_tags(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_decrypt_with_key(`key`: RustBuffer.ByValue,`ciphertext`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_default_api_port(uniffi_out_err: UniffiRustCallStatus, 
-    ): Short
-    fun uniffi_zephyr_core_fn_func_default_mixed_port(uniffi_out_err: UniffiRustCallStatus, 
-    ): Short
-    fun uniffi_zephyr_core_fn_func_detect_cache_lock_issue(`log`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun uniffi_zephyr_core_fn_func_detect_source(`content`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_encrypt_with_key(`key`: RustBuffer.ByValue,`plaintext`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_ensure_prism_ext(`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_extract_mixed_port_from_yaml(`yamlStr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Short
-    fun uniffi_zephyr_core_fn_func_extract_secret_from_yaml(`content`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_extract_tun_enabled_from_yaml(`content`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun uniffi_zephyr_core_fn_func_find_available_port(`startPort`: Short,uniffi_out_err: UniffiRustCallStatus, 
-    ): Short
-    fun uniffi_zephyr_core_fn_func_format_host_port(`host`: RustBuffer.ByValue,`port`: Short,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_generate_secret(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_greet(`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_init_redact_paths(`coreDir`: RustBuffer.ByValue,`profilesDir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_core_fn_func_inject_tun_fd(`content`: RustBuffer.ByValue,`fd`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_is_trusted_update_url(`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun uniffi_zephyr_core_fn_func_mask_url(`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_normalize_to_prism_yaml(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_parse_external_controller_port(`yamlStr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Short
-    fun uniffi_zephyr_core_fn_func_parse_github_release_info(`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_parse_host_port(`server`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_parse_version_output(`stdout`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_pipeline_result_to_json(`result`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_platform_asset_extensions(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_prepare_runtime_config(`content`: RustBuffer.ByValue,`secret`: RustBuffer.ByValue,`prefs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_redact_url_in_string(`s`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_remove_dangerous_keys(`valueJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_sanitize_base_filename(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_sanitize_config_file_name(`configPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_sanitize_filename(`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_set_event_callback(`callback`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_core_fn_func_strip_version_prefix(`tag`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_update_tun_in_yaml(`content`: RustBuffer.ByValue,`enable`: Byte,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_validate_custom_args(`customArgs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_validate_failover_policy(`config`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_validate_plugin_id(`pluginId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_core_fn_func_validate_proxy_server(`server`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_core_fn_func_validate_public_host_addrs_str(`host`: RustBuffer.ByValue,`addrs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_validate_smart_config(`weights`: RustBuffer.ByValue,`decay`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_validate_url_basic(`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_core_fn_func_validate_version_format(`version`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun ffi_zephyr_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun ffi_zephyr_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun ffi_zephyr_core_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun ffi_zephyr_core_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun ffi_zephyr_core_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_cancel_u8(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_free_u8(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_complete_u8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun ffi_zephyr_core_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_cancel_i8(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_free_i8(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_complete_i8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun ffi_zephyr_core_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_cancel_u16(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_free_u16(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_complete_u16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Short
-    fun ffi_zephyr_core_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_cancel_i16(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_free_i16(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_complete_i16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Short
-    fun ffi_zephyr_core_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_cancel_u32(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_free_u32(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_complete_u32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    internal fun ensureInitialized() = Unit
+    external fun uniffi_zephyr_core_checksum_func_greet(
     ): Int
-    fun ffi_zephyr_core_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_cancel_i32(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_free_i32(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_complete_i32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_zephyr_core_checksum_func_format_host_port(
     ): Int
-    fun ffi_zephyr_core_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_cancel_u64(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_free_u64(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_complete_u64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    fun ffi_zephyr_core_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_cancel_i64(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_free_i64(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_complete_i64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    fun ffi_zephyr_core_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_cancel_f32(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_free_f32(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_complete_f32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Float
-    fun ffi_zephyr_core_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_cancel_f64(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_free_f64(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_complete_f64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Double
-    fun ffi_zephyr_core_rust_future_poll_pointer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_cancel_pointer(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_free_pointer(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_complete_pointer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun ffi_zephyr_core_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_cancel_rust_buffer(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_free_rust_buffer(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun ffi_zephyr_core_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_cancel_void(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_free_void(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_core_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_core_checksum_func_build_asset_download_url(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_build_minimal_runtime_config(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_check_input_size(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_classify_sub_error(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_compute_next_interval(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_compute_smart_rank(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_compute_smart_score(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_core_binary_name(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_count_rules(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_current_platform_tags(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_decrypt_with_key(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_default_api_port(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_default_mixed_port(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_detect_cache_lock_issue(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_detect_source(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_encrypt_with_key(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_ensure_prism_ext(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_extract_mixed_port_from_yaml(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_extract_secret_from_yaml(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_extract_tun_enabled_from_yaml(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_find_available_port(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_format_host_port(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_generate_secret(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_greet(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_init_redact_paths(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_inject_tun_fd(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_is_trusted_update_url(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_mask_url(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_normalize_to_prism_yaml(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_parse_external_controller_port(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_parse_github_release_info(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_parse_host_port(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_parse_version_output(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_pipeline_result_to_json(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_platform_asset_extensions(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_prepare_runtime_config(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_redact_url_in_string(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_remove_dangerous_keys(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_sanitize_base_filename(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_sanitize_config_file_name(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_sanitize_filename(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_set_event_callback(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_strip_version_prefix(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_update_tun_in_yaml(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_validate_custom_args(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_validate_failover_policy(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_validate_plugin_id(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_validate_proxy_server(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_validate_public_host_addrs_str(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_validate_smart_config(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_validate_url_basic(
-    ): Short
-    fun uniffi_zephyr_core_checksum_func_validate_version_format(
-    ): Short
-    fun uniffi_zephyr_core_checksum_method_appstore_get_active_profile(
-    ): Short
-    fun uniffi_zephyr_core_checksum_method_appstore_is_core_running(
-    ): Short
-    fun uniffi_zephyr_core_checksum_method_appstore_set_active_profile(
-    ): Short
-    fun uniffi_zephyr_core_checksum_method_appstore_set_core_running(
-    ): Short
-    fun uniffi_zephyr_core_checksum_method_ratelimiter_check(
-    ): Short
-    fun uniffi_zephyr_core_checksum_method_ratelimiter_register(
-    ): Short
-    fun uniffi_zephyr_core_checksum_constructor_appstore_new(
-    ): Short
-    fun uniffi_zephyr_core_checksum_constructor_ratelimiter_new(
-    ): Short
-    fun uniffi_zephyr_core_checksum_method_coreeventcallback_on_event(
-    ): Short
-    fun uniffi_zephyr_core_checksum_method_processmanager_start_core(
-    ): Short
-    fun uniffi_zephyr_core_checksum_method_processmanager_stop_core(
-    ): Short
-    fun uniffi_zephyr_core_checksum_method_processmanager_is_running(
-    ): Short
-    fun uniffi_zephyr_core_checksum_method_processmanager_get_version(
-    ): Short
-    fun uniffi_zephyr_core_checksum_method_processmanager_kill_all(
-    ): Short
-    fun ffi_zephyr_core_uniffi_contract_version(
+    external fun uniffi_zephyr_core_checksum_func_validate_public_host_addrs_str(
     ): Int
-    
+    external fun uniffi_zephyr_core_checksum_func_validate_url_basic(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_mask_url(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_pipeline_result_to_json(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_check_input_size(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_count_rules(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_detect_source(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_ensure_prism_ext(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_normalize_to_prism_yaml(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_sanitize_filename(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_validate_plugin_id(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_parse_host_port(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_validate_proxy_server(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_remove_dangerous_keys(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_sanitize_base_filename(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_sanitize_config_file_name(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_classify_sub_error(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_redact_url_in_string(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_validate_user_agent(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_extract_secret_from_yaml(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_extract_tun_enabled_from_yaml(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_inject_tun_fd(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_update_tun_in_yaml(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_decrypt_with_key(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_encrypt_with_key(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_init_redact_paths(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_set_event_callback(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_validate_failover_policy(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_build_minimal_runtime_config(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_core_binary_name(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_default_api_port(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_default_mixed_port(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_detect_cache_lock_issue(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_extract_mixed_port_from_yaml(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_find_available_port(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_generate_secret(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_parse_external_controller_port(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_parse_version_output(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_prepare_runtime_config(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_validate_custom_args(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_compute_next_interval(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_compute_smart_rank(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_compute_smart_score(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_validate_smart_config(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_build_asset_download_url(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_current_platform_tags(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_is_trusted_update_url(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_parse_github_release_info(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_platform_asset_extensions(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_strip_version_prefix(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_func_validate_version_format(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_method_ratelimiter_check(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_method_ratelimiter_register(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_method_appstore_get_active_profile(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_method_appstore_is_core_running(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_method_appstore_set_active_profile(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_method_appstore_set_core_running(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_constructor_ratelimiter_new(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_constructor_appstore_new(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_method_coreeventcallback_on_event(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_method_processmanager_start_core(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_method_processmanager_stop_core(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_method_processmanager_is_running(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_method_processmanager_get_version(
+    ): Int
+    external fun uniffi_zephyr_core_checksum_method_processmanager_kill_all(
+    ): Int
+    external fun ffi_zephyr_core_uniffi_contract_version(
+    ): Int
+
+        
 }
 
-private fun uniffiCheckContractApiVersion(lib: UniffiLib) {
+internal object UniffiLib {
+    
+    // The Cleaner for the whole library
+    internal val CLEANER: UniffiCleaner by lazy {
+        UniffiCleaner.create()
+    }
+    
+
+    init {
+        Native.register(UniffiLib::class.java, findLibraryName(componentName = "zephyr_core"))
+        uniffiEnsureInitialized()
+        uniffiCallbackInterfaceCoreEventCallback.register(this)
+        uniffiCallbackInterfaceProcessManager.register(this)
+        
+    }
+
+    internal fun ensureInitialized() = Unit
+    external fun uniffi_zephyr_core_fn_clone_ratelimiter(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_zephyr_core_fn_free_ratelimiter(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_core_fn_constructor_ratelimiter_new(uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_zephyr_core_fn_method_ratelimiter_check(`ptr`: Long,`key`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_zephyr_core_fn_method_ratelimiter_register(`ptr`: Long,`key`: RustBuffer.ByValue,`maxCalls`: Int,`windowMs`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_core_fn_clone_appstore(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_zephyr_core_fn_free_appstore(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_core_fn_constructor_appstore_new(uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_zephyr_core_fn_method_appstore_get_active_profile(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_method_appstore_is_core_running(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_zephyr_core_fn_method_appstore_set_active_profile(`ptr`: Long,`profile`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_core_fn_method_appstore_set_core_running(`ptr`: Long,`running`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_core_fn_init_callback_vtable_coreeventcallback(`vtable`: UniffiVTableCallbackInterfaceCoreEventCallback,
+    ): Unit
+    external fun uniffi_zephyr_core_fn_init_callback_vtable_processmanager(`vtable`: UniffiVTableCallbackInterfaceProcessManager,
+    ): Unit
+    external fun uniffi_zephyr_core_fn_func_greet(`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_format_host_port(`host`: RustBuffer.ByValue,`port`: Short,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_validate_public_host_addrs_str(`host`: RustBuffer.ByValue,`addrs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_validate_url_basic(`url`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_mask_url(`url`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_pipeline_result_to_json(`result`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_check_input_size(`input`: RustBuffer.ByValue,`label`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_core_fn_func_count_rules(`content`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_zephyr_core_fn_func_detect_source(`content`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_ensure_prism_ext(`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_normalize_to_prism_yaml(`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_sanitize_filename(`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_validate_plugin_id(`pluginId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_core_fn_func_parse_host_port(`server`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_validate_proxy_server(`server`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_core_fn_func_remove_dangerous_keys(`valueJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_sanitize_base_filename(`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_sanitize_config_file_name(`configPath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_classify_sub_error(`e`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_zephyr_core_fn_func_redact_url_in_string(`s`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_validate_user_agent(`ua`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_core_fn_func_extract_secret_from_yaml(`content`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_extract_tun_enabled_from_yaml(`content`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_zephyr_core_fn_func_inject_tun_fd(`content`: RustBuffer.ByValue,`fd`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_update_tun_in_yaml(`content`: RustBuffer.ByValue,`enable`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_decrypt_with_key(`key`: RustBuffer.ByValue,`ciphertext`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_encrypt_with_key(`key`: RustBuffer.ByValue,`plaintext`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_init_redact_paths(`coreDir`: RustBuffer.ByValue,`profilesDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_core_fn_func_set_event_callback(`callback`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_core_fn_func_validate_failover_policy(`config`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_build_minimal_runtime_config(`secret`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_core_binary_name(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_default_api_port(uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_zephyr_core_fn_func_default_mixed_port(uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_zephyr_core_fn_func_detect_cache_lock_issue(`log`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_zephyr_core_fn_func_extract_mixed_port_from_yaml(`yamlStr`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_zephyr_core_fn_func_find_available_port(`startPort`: Short,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_zephyr_core_fn_func_generate_secret(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_parse_external_controller_port(`yamlStr`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_zephyr_core_fn_func_parse_version_output(`stdout`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_prepare_runtime_config(`content`: RustBuffer.ByValue,`secret`: RustBuffer.ByValue,`prefs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_validate_custom_args(`customArgs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_compute_next_interval(`networkQuality`: Double,`minIntervalSecs`: Long,`maxIntervalSecs`: Long,`baseIntervalSecs`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_zephyr_core_fn_func_compute_smart_rank(`weights`: RustBuffer.ByValue,`decay`: RustBuffer.ByValue,`nodeNames`: RustBuffer.ByValue,`nodeLatencyRecords`: RustBuffer.ByValue,`nodeSuccessRecords`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_compute_smart_score(`weights`: RustBuffer.ByValue,`decay`: RustBuffer.ByValue,`latencyRecords`: RustBuffer.ByValue,`successRecords`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Double
+    external fun uniffi_zephyr_core_fn_func_validate_smart_config(`weights`: RustBuffer.ByValue,`decay`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_build_asset_download_url(`version`: RustBuffer.ByValue,`assetName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_current_platform_tags(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_is_trusted_update_url(`url`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_zephyr_core_fn_func_parse_github_release_info(`url`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_platform_asset_extensions(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_strip_version_prefix(`tag`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_core_fn_func_validate_version_format(`version`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun ffi_zephyr_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun ffi_zephyr_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun ffi_zephyr_core_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun ffi_zephyr_core_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun ffi_zephyr_core_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_cancel_u8(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_free_u8(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_complete_u8(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun ffi_zephyr_core_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_cancel_i8(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_free_i8(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_complete_i8(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun ffi_zephyr_core_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_cancel_u16(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_free_u16(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_complete_u16(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun ffi_zephyr_core_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_cancel_i16(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_free_i16(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_complete_i16(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Short
+    external fun ffi_zephyr_core_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_cancel_u32(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_free_u32(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_complete_u32(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun ffi_zephyr_core_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_cancel_i32(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_free_i32(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_complete_i32(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun ffi_zephyr_core_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_cancel_u64(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_free_u64(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_complete_u64(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun ffi_zephyr_core_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_cancel_i64(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_free_i64(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_complete_i64(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun ffi_zephyr_core_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_cancel_f32(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_free_f32(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_complete_f32(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Float
+    external fun ffi_zephyr_core_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_cancel_f64(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_free_f64(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_complete_f64(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Double
+    external fun ffi_zephyr_core_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_cancel_rust_buffer(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_free_rust_buffer(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun ffi_zephyr_core_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_cancel_void(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_free_void(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_core_rust_future_complete_void(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+
+        
+}
+
+private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
     // Get the bindings contract version from our ComponentInterface
-    val bindings_contract_version = 26
+    val bindings_contract_version = 33
     // Get the scaffolding contract version by calling the into the dylib
     val scaffolding_contract_version = lib.ffi_zephyr_core_uniffi_contract_version()
     if (bindings_contract_version != scaffolding_contract_version) {
         throw RuntimeException("UniFFI contract version mismatch: try cleaning and rebuilding your project")
     }
 }
-
 @Suppress("UNUSED_PARAMETER")
-private fun uniffiCheckApiChecksums(lib: UniffiLib) {
-    if (lib.uniffi_zephyr_core_checksum_func_build_asset_download_url() != 64746.toShort()) {
+private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_zephyr_core_checksum_func_greet() and 0xFFFF) != 30580) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_build_minimal_runtime_config() != 25791.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_format_host_port() and 0xFFFF) != 47021) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_check_input_size() != 38796.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_validate_public_host_addrs_str() and 0xFFFF) != 23401) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_classify_sub_error() != 34676.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_validate_url_basic() and 0xFFFF) != 11694) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_compute_next_interval() != 42065.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_mask_url() and 0xFFFF) != 43759) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_compute_smart_rank() != 24136.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_pipeline_result_to_json() and 0xFFFF) != 28005) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_compute_smart_score() != 33161.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_check_input_size() and 0xFFFF) != 56116) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_core_binary_name() != 6240.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_count_rules() and 0xFFFF) != 12522) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_count_rules() != 12442.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_detect_source() and 0xFFFF) != 61527) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_current_platform_tags() != 38061.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_ensure_prism_ext() and 0xFFFF) != 12562) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_decrypt_with_key() != 51317.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_normalize_to_prism_yaml() and 0xFFFF) != 65089) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_default_api_port() != 17908.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_sanitize_filename() and 0xFFFF) != 43337) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_default_mixed_port() != 46209.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_validate_plugin_id() and 0xFFFF) != 43861) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_detect_cache_lock_issue() != 16294.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_parse_host_port() and 0xFFFF) != 20982) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_detect_source() != 10267.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_validate_proxy_server() and 0xFFFF) != 18571) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_encrypt_with_key() != 37198.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_remove_dangerous_keys() and 0xFFFF) != 22535) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_ensure_prism_ext() != 58876.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_sanitize_base_filename() and 0xFFFF) != 21629) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_extract_mixed_port_from_yaml() != 40737.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_sanitize_config_file_name() and 0xFFFF) != 46003) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_extract_secret_from_yaml() != 48496.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_classify_sub_error() and 0xFFFF) != 36338) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_extract_tun_enabled_from_yaml() != 53747.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_redact_url_in_string() and 0xFFFF) != 22820) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_find_available_port() != 32974.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_validate_user_agent() and 0xFFFF) != 6279) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_format_host_port() != 7204.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_extract_secret_from_yaml() and 0xFFFF) != 36122) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_generate_secret() != 55996.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_extract_tun_enabled_from_yaml() and 0xFFFF) != 335) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_greet() != 26682.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_inject_tun_fd() and 0xFFFF) != 45751) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_init_redact_paths() != 6378.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_update_tun_in_yaml() and 0xFFFF) != 5355) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_inject_tun_fd() != 38707.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_decrypt_with_key() and 0xFFFF) != 27548) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_is_trusted_update_url() != 34093.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_encrypt_with_key() and 0xFFFF) != 62119) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_mask_url() != 15827.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_init_redact_paths() and 0xFFFF) != 48441) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_normalize_to_prism_yaml() != 55503.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_set_event_callback() and 0xFFFF) != 23967) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_parse_external_controller_port() != 39625.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_validate_failover_policy() and 0xFFFF) != 5696) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_parse_github_release_info() != 26015.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_build_minimal_runtime_config() and 0xFFFF) != 35592) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_parse_host_port() != 64470.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_core_binary_name() and 0xFFFF) != 45836) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_parse_version_output() != 35362.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_default_api_port() and 0xFFFF) != 48780) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_pipeline_result_to_json() != 5016.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_default_mixed_port() and 0xFFFF) != 46390) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_platform_asset_extensions() != 11858.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_detect_cache_lock_issue() and 0xFFFF) != 21804) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_prepare_runtime_config() != 14909.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_extract_mixed_port_from_yaml() and 0xFFFF) != 4640) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_redact_url_in_string() != 6207.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_find_available_port() and 0xFFFF) != 16808) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_remove_dangerous_keys() != 47197.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_generate_secret() and 0xFFFF) != 9373) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_sanitize_base_filename() != 10605.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_parse_external_controller_port() and 0xFFFF) != 58742) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_sanitize_config_file_name() != 54553.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_parse_version_output() and 0xFFFF) != 46456) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_sanitize_filename() != 12417.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_prepare_runtime_config() and 0xFFFF) != 1233) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_set_event_callback() != 46303.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_validate_custom_args() and 0xFFFF) != 52840) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_strip_version_prefix() != 6059.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_compute_next_interval() and 0xFFFF) != 29963) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_update_tun_in_yaml() != 64097.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_compute_smart_rank() and 0xFFFF) != 58755) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_validate_custom_args() != 57617.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_compute_smart_score() and 0xFFFF) != 23725) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_validate_failover_policy() != 45576.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_validate_smart_config() and 0xFFFF) != 61084) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_validate_plugin_id() != 35476.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_build_asset_download_url() and 0xFFFF) != 46572) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_validate_proxy_server() != 8820.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_current_platform_tags() and 0xFFFF) != 41611) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_validate_public_host_addrs_str() != 6663.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_is_trusted_update_url() and 0xFFFF) != 48951) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_validate_smart_config() != 37047.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_parse_github_release_info() and 0xFFFF) != 32469) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_validate_url_basic() != 9153.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_platform_asset_extensions() and 0xFFFF) != 35335) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_func_validate_version_format() != 30972.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_strip_version_prefix() and 0xFFFF) != 38175) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_method_appstore_get_active_profile() != 5640.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_func_validate_version_format() and 0xFFFF) != 58827) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_method_appstore_is_core_running() != 58714.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_method_ratelimiter_check() and 0xFFFF) != 44651) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_method_appstore_set_active_profile() != 65069.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_method_ratelimiter_register() and 0xFFFF) != 58277) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_method_appstore_set_core_running() != 37409.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_method_appstore_get_active_profile() and 0xFFFF) != 55180) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_method_ratelimiter_check() != 21979.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_method_appstore_is_core_running() and 0xFFFF) != 61169) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_method_ratelimiter_register() != 6733.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_method_appstore_set_active_profile() and 0xFFFF) != 48739) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_constructor_appstore_new() != 54396.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_method_appstore_set_core_running() and 0xFFFF) != 6147) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_constructor_ratelimiter_new() != 56782.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_constructor_ratelimiter_new() and 0xFFFF) != 32781) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_method_coreeventcallback_on_event() != 25565.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_constructor_appstore_new() and 0xFFFF) != 15214) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_method_processmanager_start_core() != 48926.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_method_coreeventcallback_on_event() and 0xFFFF) != 60012) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_method_processmanager_stop_core() != 13687.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_method_processmanager_start_core() and 0xFFFF) != 33631) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_method_processmanager_is_running() != 19227.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_method_processmanager_stop_core() and 0xFFFF) != 49408) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_method_processmanager_get_version() != 37499.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_method_processmanager_is_running() and 0xFFFF) != 4006) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_core_checksum_method_processmanager_kill_all() != 1075.toShort()) {
+    if ((lib.uniffi_zephyr_core_checksum_method_processmanager_get_version() and 0xFFFF) != 41647) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_zephyr_core_checksum_method_processmanager_kill_all() and 0xFFFF) != 22605) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+}
+
+/**
+ * @suppress
+ */
+public fun uniffiEnsureInitialized() {
+    // Call arbitrary methods on IntegrityCheckingUniffiLib and UniffiLib to ensure that
+    // their init blocks run. This ensures initialization across crates works as expected.
+    IntegrityCheckingUniffiLib.ensureInitialized()
+    UniffiLib.ensureInitialized()
 }
 
 // Async support
@@ -1537,8 +1441,33 @@ interface Disposable {
     fun destroy()
     companion object {
         fun destroy(vararg args: Any?) {
-            args.filterIsInstance<Disposable>()
-                .forEach(Disposable::destroy)
+            for (arg in args) {
+                when (arg) {
+                    is Disposable -> arg.destroy()
+                    is ArrayList<*> -> {
+                        for (idx in arg.indices) {
+                            val element = arg[idx]
+                            if (element is Disposable) {
+                                element.destroy()
+                            }
+                        }
+                    }
+                    is Map<*, *> -> {
+                        for (element in arg.values) {
+                            if (element is Disposable) {
+                                element.destroy()
+                            }
+                        }
+                    }
+                    is Iterable<*> -> {
+                        for (element in arg) {
+                            if (element is Disposable) {
+                                element.destroy()
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1559,17 +1488,127 @@ inline fun <T : Disposable?, R> T.use(block: (T) -> R) =
     }
 
 /** 
+ * Placeholder object used to signal that we're constructing an interface with a FFI handle.
+ *
+ * This is the first argument for interface constructors that input a raw handle. It exists is that
+ * so we can avoid signature conflicts when an interface has a regular constructor than inputs a
+ * Long.
+ *
+ * @suppress
+ * */
+object UniffiWithHandle
+
+/** 
  * Used to instantiate an interface without an actual pointer, for fakes in tests, mostly.
  *
  * @suppress
  * */
-object NoPointer
+object NoHandle// Magic number for the Rust proxy to call using the same mechanism as every other method,
+// to free the callback once it's dropped by Rust.
+internal const val IDX_CALLBACK_FREE = 0
+// Callback return codes
+internal const val UNIFFI_CALLBACK_SUCCESS = 0
+internal const val UNIFFI_CALLBACK_ERROR = 1
+internal const val UNIFFI_CALLBACK_UNEXPECTED_ERROR = 2
+
+/**
+ * @suppress
+ */
+public abstract class FfiConverterCallbackInterface<CallbackInterface: Any>: FfiConverter<CallbackInterface, Long> {
+    internal val handleMap = UniffiHandleMap<CallbackInterface>()
+
+    internal fun drop(handle: Long) {
+        handleMap.remove(handle)
+    }
+
+    override fun lift(value: Long): CallbackInterface {
+        return handleMap.get(value)
+    }
+
+    override fun read(buf: ByteBuffer) = lift(buf.getLong())
+
+    override fun lower(value: CallbackInterface) = handleMap.insert(value)
+
+    override fun allocationSize(value: CallbackInterface) = 8UL
+
+    override fun write(value: CallbackInterface, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+/**
+ * The cleaner interface for Object finalization code to run.
+ * This is the entry point to any implementation that we're using.
+ *
+ * The cleaner registers objects and returns cleanables, so now we are
+ * defining a `UniffiCleaner` with a `UniffiClenaer.Cleanable` to abstract the
+ * different implmentations available at compile time.
+ *
+ * @suppress
+ */
+interface UniffiCleaner {
+    interface Cleanable {
+        fun clean()
+    }
+
+    fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable
+
+    companion object
+}
+
+// The fallback Jna cleaner, which is available for both Android, and the JVM.
+private class UniffiJnaCleaner : UniffiCleaner {
+    private val cleaner = com.sun.jna.internal.Cleaner.getCleaner()
+
+    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
+        UniffiJnaCleanable(cleaner.register(value, cleanUpTask))
+}
+
+private class UniffiJnaCleanable(
+    private val cleanable: com.sun.jna.internal.Cleaner.Cleanable,
+) : UniffiCleaner.Cleanable {
+    override fun clean() = cleanable.clean()
+}
+
+
+// We decide at uniffi binding generation time whether we were
+// using Android or not.
+// There are further runtime checks to chose the correct implementation
+// of the cleaner.
+private fun UniffiCleaner.Companion.create(): UniffiCleaner =
+    try {
+        // For safety's sake: if the library hasn't been run in android_cleaner = true
+        // mode, but is being run on Android, then we still need to think about
+        // Android API versions.
+        // So we check if java.lang.ref.Cleaner is there, and use that…
+        java.lang.Class.forName("java.lang.ref.Cleaner")
+        JavaLangRefCleaner()
+    } catch (e: ClassNotFoundException) {
+        // … otherwise, fallback to the JNA cleaner.
+        UniffiJnaCleaner()
+    }
+
+private class JavaLangRefCleaner : UniffiCleaner {
+    val cleaner = java.lang.ref.Cleaner.create()
+
+    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
+        JavaLangRefCleanable(cleaner.register(value, cleanUpTask))
+}
+
+private class JavaLangRefCleanable(
+    val cleanable: java.lang.ref.Cleaner.Cleanable
+) : UniffiCleaner.Cleanable {
+    override fun clean() = cleanable.clean()
+}
 
 /**
  * @suppress
  */
 public object FfiConverterUByte: FfiConverter<UByte, Byte> {
     override fun lift(value: Byte): UByte {
+        return value.toUByte()
+    }
+
+    fun lift(value: Int): UByte {
         return value.toUByte()
     }
 
@@ -1593,6 +1632,10 @@ public object FfiConverterUByte: FfiConverter<UByte, Byte> {
  */
 public object FfiConverterUShort: FfiConverter<UShort, Short> {
     override fun lift(value: Short): UShort {
+        return value.toUShort()
+    }
+
+    fun lift(value: Int): UShort {
         return value.toUShort()
     }
 
@@ -1826,21 +1869,18 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 }
 
 
-// This template implements a class for working with a Rust struct via a Pointer/Arc<T>
+// This template implements a class for working with a Rust struct via a handle
 // to the live Rust struct on the other side of the FFI.
-//
-// Each instance implements core operations for working with the Rust `Arc<T>` and the
-// Kotlin Pointer to work with the live Rust struct on the other side of the FFI.
 //
 // There's some subtlety here, because we have to be careful not to operate on a Rust
 // struct after it has been dropped, and because we must expose a public API for freeing
 // theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
 //
-//   * Each instance holds an opaque pointer to the underlying Rust struct.
-//     Method calls need to read this pointer from the object's state and pass it in to
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
 //     the Rust FFI.
 //
-//   * When an instance is no longer needed, its pointer should be passed to a
+//   * When an instance is no longer needed, its handle should be passed to a
 //     special destructor function provided by the Rust FFI, which will drop the
 //     underlying Rust struct.
 //
@@ -1865,13 +1905,13 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 //      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
 //         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
 //
-// If we try to implement this with mutual exclusion on access to the pointer, there is the
+// If we try to implement this with mutual exclusion on access to the handle, there is the
 // possibility of a race between a method call and a concurrent call to `destroy`:
 //
-//    * Thread A starts a method call, reads the value of the pointer, but is interrupted
-//      before it can pass the pointer over the FFI to Rust.
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
 //    * Thread B calls `destroy` and frees the underlying Rust struct.
-//    * Thread A resumes, passing the already-read pointer value to Rust and triggering
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
 //      a use-after-free.
 //
 // One possible solution would be to use a `ReadWriteLock`, with each method call taking
@@ -1925,69 +1965,6 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 
 
 /**
- * The cleaner interface for Object finalization code to run.
- * This is the entry point to any implementation that we're using.
- *
- * The cleaner registers objects and returns cleanables, so now we are
- * defining a `UniffiCleaner` with a `UniffiClenaer.Cleanable` to abstract the
- * different implmentations available at compile time.
- *
- * @suppress
- */
-interface UniffiCleaner {
-    interface Cleanable {
-        fun clean()
-    }
-
-    fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable
-
-    companion object
-}
-
-// The fallback Jna cleaner, which is available for both Android, and the JVM.
-private class UniffiJnaCleaner : UniffiCleaner {
-    private val cleaner = com.sun.jna.internal.Cleaner.getCleaner()
-
-    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
-        UniffiJnaCleanable(cleaner.register(value, cleanUpTask))
-}
-
-private class UniffiJnaCleanable(
-    private val cleanable: com.sun.jna.internal.Cleaner.Cleanable,
-) : UniffiCleaner.Cleanable {
-    override fun clean() = cleanable.clean()
-}
-
-// We decide at uniffi binding generation time whether we were
-// using Android or not.
-// There are further runtime checks to chose the correct implementation
-// of the cleaner.
-private fun UniffiCleaner.Companion.create(): UniffiCleaner =
-    try {
-        // For safety's sake: if the library hasn't been run in android_cleaner = true
-        // mode, but is being run on Android, then we still need to think about
-        // Android API versions.
-        // So we check if java.lang.ref.Cleaner is there, and use that…
-        java.lang.Class.forName("java.lang.ref.Cleaner")
-        JavaLangRefCleaner()
-    } catch (e: ClassNotFoundException) {
-        // … otherwise, fallback to the JNA cleaner.
-        UniffiJnaCleaner()
-    }
-
-private class JavaLangRefCleaner : UniffiCleaner {
-    val cleaner = java.lang.ref.Cleaner.create()
-
-    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
-        JavaLangRefCleanable(cleaner.register(value, cleanUpTask))
-}
-
-private class JavaLangRefCleanable(
-    val cleanable: java.lang.ref.Cleaner.Cleanable
-) : UniffiCleaner.Cleanable {
-    override fun clean() = cleanable.clean()
-}
-/**
  * Core application state shared across all platforms.
  * Tauri desktop: injected via `tauri::State<Arc<AppStore>>`
  * Android: held by `ViewModel`
@@ -2012,36 +1989,49 @@ public interface AppStoreInterface {
  * Android: held by `ViewModel`
  * iOS: held by @`MainActor` `ObservableObject`
  */
-open class AppStore: Disposable, AutoCloseable, AppStoreInterface {
+open class AppStore: Disposable, AutoCloseable, AppStoreInterface
+{
 
-    constructor(pointer: Pointer) {
-        this.pointer = pointer
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
     }
 
     /**
+     * @suppress
+     *
      * This constructor can be used to instantiate a fake object. Only used for tests. Any
      * attempt to actually use an object constructed this way will fail as there is no
      * connected Rust object.
      */
     @Suppress("UNUSED_PARAMETER")
-    constructor(noPointer: NoPointer) {
-        this.pointer = null
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
     }
     constructor() :
-        this(
+        this(UniffiWithHandle, 
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_constructor_appstore_new(
+    UniffiLib.uniffi_zephyr_core_fn_constructor_appstore_new(
+    
         _status)
 }
     )
 
-    protected val pointer: Pointer?
-    protected val cleanable: UniffiCleaner.Cleanable
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
 
     private val wasDestroyed = AtomicBoolean(false)
     private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
 
     override fun destroy() {
         // Only allow a single call to this method.
@@ -2049,7 +2039,7 @@ open class AppStore: Disposable, AutoCloseable, AppStoreInterface {
         if (this.wasDestroyed.compareAndSet(false, true)) {
             // This decrement always matches the initial count of 1 given at creation time.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
@@ -2059,7 +2049,7 @@ open class AppStore: Disposable, AutoCloseable, AppStoreInterface {
         this.destroy()
     }
 
-    internal inline fun <R> callWithPointer(block: (ptr: Pointer) -> R): R {
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
         do {
@@ -2071,41 +2061,55 @@ open class AppStore: Disposable, AutoCloseable, AppStoreInterface {
                 throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
             }
         } while (! this.callCounter.compareAndSet(c, c + 1L))
-        // Now we can safely do the method call without the pointer being freed concurrently.
+        // Now we can safely do the method call without the handle being freed concurrently.
         try {
-            return block(this.uniffiClonePointer())
+            return block(this.uniffiCloneHandle())
         } finally {
             // This decrement always matches the increment we performed above.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
 
     // Use a static inner class instead of a closure so as not to accidentally
     // capture `this` as part of the cleanable's action.
-    private class UniffiCleanAction(private val pointer: Pointer?) : Runnable {
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
         override fun run() {
-            pointer?.let { ptr ->
-                uniffiRustCall { status ->
-                    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_free_appstore(ptr, status)
-                }
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_zephyr_core_fn_free_appstore(handle, status)
             }
         }
     }
 
-    fun uniffiClonePointer(): Pointer {
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
         return uniffiRustCall() { status ->
-            UniffiLib.INSTANCE.uniffi_zephyr_core_fn_clone_appstore(pointer!!, status)
+            UniffiLib.uniffi_zephyr_core_fn_clone_appstore(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
 
     override fun `getActiveProfile`(): kotlin.String? {
             return FfiConverterOptionalString.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_method_appstore_get_active_profile(
-        it, _status)
+    UniffiLib.uniffi_zephyr_core_fn_method_appstore_get_active_profile(
+        it,
+        _status)
 }
     }
     )
@@ -2114,10 +2118,11 @@ open class AppStore: Disposable, AutoCloseable, AppStoreInterface {
 
     override fun `isCoreRunning`(): kotlin.Boolean {
             return FfiConverterBoolean.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_method_appstore_is_core_running(
-        it, _status)
+    UniffiLib.uniffi_zephyr_core_fn_method_appstore_is_core_running(
+        it,
+        _status)
 }
     }
     )
@@ -2126,10 +2131,12 @@ open class AppStore: Disposable, AutoCloseable, AppStoreInterface {
 
     override fun `setActiveProfile`(`profile`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_method_appstore_set_active_profile(
-        it, FfiConverterString.lower(`profile`),_status)
+    UniffiLib.uniffi_zephyr_core_fn_method_appstore_set_active_profile(
+        it,
+        
+        FfiConverterString.lower(`profile`),_status)
 }
     }
     
@@ -2137,10 +2144,12 @@ open class AppStore: Disposable, AutoCloseable, AppStoreInterface {
 
     override fun `setCoreRunning`(`running`: kotlin.Boolean)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_method_appstore_set_core_running(
-        it, FfiConverterBoolean.lower(`running`),_status)
+    UniffiLib.uniffi_zephyr_core_fn_method_appstore_set_core_running(
+        it,
+        
+        FfiConverterBoolean.lower(`running`),_status)
 }
     }
     
@@ -2149,55 +2158,54 @@ open class AppStore: Disposable, AutoCloseable, AppStoreInterface {
     
 
     
+
+
     
+    
+    /**
+     * @suppress
+     */
     companion object
     
 }
 
+
 /**
  * @suppress
  */
-public object FfiConverterTypeAppStore: FfiConverter<AppStore, Pointer> {
-
-    override fun lower(value: AppStore): Pointer {
-        return value.uniffiClonePointer()
+public object FfiConverterTypeAppStore: FfiConverter<AppStore, Long> {
+    override fun lower(value: AppStore): Long {
+        return value.uniffiCloneHandle()
     }
 
-    override fun lift(value: Pointer): AppStore {
-        return AppStore(value)
+    override fun lift(value: Long): AppStore {
+        return AppStore(UniffiWithHandle, value)
     }
 
     override fun read(buf: ByteBuffer): AppStore {
-        // The Rust code always writes pointers as 8 bytes, and will
-        // fail to compile if they don't fit.
-        return lift(Pointer(buf.getLong()))
+        return lift(buf.getLong())
     }
 
     override fun allocationSize(value: AppStore) = 8UL
 
     override fun write(value: AppStore, buf: ByteBuffer) {
-        // The Rust code always expects pointers written as 8 bytes,
-        // and will fail to compile if they don't fit.
-        buf.putLong(Pointer.nativeValue(lower(value)))
+        buf.putLong(lower(value))
     }
 }
 
 
-// This template implements a class for working with a Rust struct via a Pointer/Arc<T>
+// This template implements a class for working with a Rust struct via a handle
 // to the live Rust struct on the other side of the FFI.
-//
-// Each instance implements core operations for working with the Rust `Arc<T>` and the
-// Kotlin Pointer to work with the live Rust struct on the other side of the FFI.
 //
 // There's some subtlety here, because we have to be careful not to operate on a Rust
 // struct after it has been dropped, and because we must expose a public API for freeing
 // theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
 //
-//   * Each instance holds an opaque pointer to the underlying Rust struct.
-//     Method calls need to read this pointer from the object's state and pass it in to
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
 //     the Rust FFI.
 //
-//   * When an instance is no longer needed, its pointer should be passed to a
+//   * When an instance is no longer needed, its handle should be passed to a
 //     special destructor function provided by the Rust FFI, which will drop the
 //     underlying Rust struct.
 //
@@ -2222,13 +2230,13 @@ public object FfiConverterTypeAppStore: FfiConverter<AppStore, Pointer> {
 //      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
 //         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
 //
-// If we try to implement this with mutual exclusion on access to the pointer, there is the
+// If we try to implement this with mutual exclusion on access to the handle, there is the
 // possibility of a race between a method call and a concurrent call to `destroy`:
 //
-//    * Thread A starts a method call, reads the value of the pointer, but is interrupted
-//      before it can pass the pointer over the FFI to Rust.
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
 //    * Thread B calls `destroy` and frees the underlying Rust struct.
-//    * Thread A resumes, passing the already-read pointer value to Rust and triggering
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
 //      a use-after-free.
 //
 // One possible solution would be to use a `ReadWriteLock`, with each method call taking
@@ -2313,39 +2321,52 @@ public interface RateLimiterInterface {
  * only the individual bucket. Concurrent calls to different keys never
  * contend, even when they hash to the same shard.
  */
-open class RateLimiter: Disposable, AutoCloseable, RateLimiterInterface {
+open class RateLimiter: Disposable, AutoCloseable, RateLimiterInterface
+{
 
-    constructor(pointer: Pointer) {
-        this.pointer = pointer
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
     }
 
     /**
+     * @suppress
+     *
      * This constructor can be used to instantiate a fake object. Only used for tests. Any
      * attempt to actually use an object constructed this way will fail as there is no
      * connected Rust object.
      */
     @Suppress("UNUSED_PARAMETER")
-    constructor(noPointer: NoPointer) {
-        this.pointer = null
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
     }
     /**
      * Create a new rate limiter with no rules configured.
      */
     constructor() :
-        this(
+        this(UniffiWithHandle, 
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_constructor_ratelimiter_new(
+    UniffiLib.uniffi_zephyr_core_fn_constructor_ratelimiter_new(
+    
         _status)
 }
     )
 
-    protected val pointer: Pointer?
-    protected val cleanable: UniffiCleaner.Cleanable
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
 
     private val wasDestroyed = AtomicBoolean(false)
     private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
 
     override fun destroy() {
         // Only allow a single call to this method.
@@ -2353,7 +2374,7 @@ open class RateLimiter: Disposable, AutoCloseable, RateLimiterInterface {
         if (this.wasDestroyed.compareAndSet(false, true)) {
             // This decrement always matches the initial count of 1 given at creation time.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
@@ -2363,7 +2384,7 @@ open class RateLimiter: Disposable, AutoCloseable, RateLimiterInterface {
         this.destroy()
     }
 
-    internal inline fun <R> callWithPointer(block: (ptr: Pointer) -> R): R {
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
         do {
@@ -2375,32 +2396,45 @@ open class RateLimiter: Disposable, AutoCloseable, RateLimiterInterface {
                 throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
             }
         } while (! this.callCounter.compareAndSet(c, c + 1L))
-        // Now we can safely do the method call without the pointer being freed concurrently.
+        // Now we can safely do the method call without the handle being freed concurrently.
         try {
-            return block(this.uniffiClonePointer())
+            return block(this.uniffiCloneHandle())
         } finally {
             // This decrement always matches the increment we performed above.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
 
     // Use a static inner class instead of a closure so as not to accidentally
     // capture `this` as part of the cleanable's action.
-    private class UniffiCleanAction(private val pointer: Pointer?) : Runnable {
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
         override fun run() {
-            pointer?.let { ptr ->
-                uniffiRustCall { status ->
-                    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_free_ratelimiter(ptr, status)
-                }
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_zephyr_core_fn_free_ratelimiter(handle, status)
             }
         }
     }
 
-    fun uniffiClonePointer(): Pointer {
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
         return uniffiRustCall() { status ->
-            UniffiLib.INSTANCE.uniffi_zephyr_core_fn_clone_ratelimiter(pointer!!, status)
+            UniffiLib.uniffi_zephyr_core_fn_clone_ratelimiter(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
 
@@ -2410,10 +2444,12 @@ open class RateLimiter: Disposable, AutoCloseable, RateLimiterInterface {
      * If no rule is registered for `key`, always allows.
      */override fun `check`(`key`: kotlin.String): kotlin.Boolean {
             return FfiConverterBoolean.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_method_ratelimiter_check(
-        it, FfiConverterString.lower(`key`),_status)
+    UniffiLib.uniffi_zephyr_core_fn_method_ratelimiter_check(
+        it,
+        
+        FfiConverterString.lower(`key`),_status)
 }
     }
     )
@@ -2425,10 +2461,14 @@ open class RateLimiter: Disposable, AutoCloseable, RateLimiterInterface {
      * Register a rate limit rule for a command key.
      */override fun `register`(`key`: kotlin.String, `maxCalls`: kotlin.UInt, `windowMs`: kotlin.ULong)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_method_ratelimiter_register(
-        it, FfiConverterString.lower(`key`),FfiConverterUInt.lower(`maxCalls`),FfiConverterULong.lower(`windowMs`),_status)
+    UniffiLib.uniffi_zephyr_core_fn_method_ratelimiter_register(
+        it,
+        
+        FfiConverterString.lower(`key`),
+        FfiConverterUInt.lower(`maxCalls`),
+        FfiConverterULong.lower(`windowMs`),_status)
 }
     }
     
@@ -2437,36 +2477,38 @@ open class RateLimiter: Disposable, AutoCloseable, RateLimiterInterface {
     
 
     
+
+
     
+    
+    /**
+     * @suppress
+     */
     companion object
     
 }
 
+
 /**
  * @suppress
  */
-public object FfiConverterTypeRateLimiter: FfiConverter<RateLimiter, Pointer> {
-
-    override fun lower(value: RateLimiter): Pointer {
-        return value.uniffiClonePointer()
+public object FfiConverterTypeRateLimiter: FfiConverter<RateLimiter, Long> {
+    override fun lower(value: RateLimiter): Long {
+        return value.uniffiCloneHandle()
     }
 
-    override fun lift(value: Pointer): RateLimiter {
-        return RateLimiter(value)
+    override fun lift(value: Long): RateLimiter {
+        return RateLimiter(UniffiWithHandle, value)
     }
 
     override fun read(buf: ByteBuffer): RateLimiter {
-        // The Rust code always writes pointers as 8 bytes, and will
-        // fail to compile if they don't fit.
-        return lift(Pointer(buf.getLong()))
+        return lift(buf.getLong())
     }
 
     override fun allocationSize(value: RateLimiter) = 8UL
 
     override fun write(value: RateLimiter, buf: ByteBuffer) {
-        // The Rust code always expects pointers written as 8 bytes,
-        // and will fail to compile if they don't fit.
-        buf.putLong(Pointer.nativeValue(lower(value)))
+        buf.putLong(lower(value))
     }
 }
 
@@ -2477,10 +2519,17 @@ public object FfiConverterTypeRateLimiter: FfiConverter<RateLimiter, Pointer> {
  * `PathBuf` is represented as String for `UniFFI` compatibility.
  */
 data class AppPaths (
-    var `appDataDir`: kotlin.String, 
-    var `coreDir`: kotlin.String, 
+    var `appDataDir`: kotlin.String
+    , 
+    var `coreDir`: kotlin.String
+    , 
     var `profilesDir`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -2520,9 +2569,15 @@ data class BatchUpdateItem (
     /**
      * If None, the URL is resolved internally from metadata.
      */
-    var `url`: kotlin.String?, 
+    var `url`: kotlin.String?
+    , 
     var `name`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -2556,10 +2611,17 @@ public object FfiConverterTypeBatchUpdateItem: FfiConverterRustBuffer<BatchUpdat
  * Migrated from `src-tauri/src/core/subscription.rs`.
  */
 data class BatchUpdateResult (
-    var `name`: kotlin.String, 
-    var `success`: kotlin.Boolean, 
+    var `name`: kotlin.String
+    , 
+    var `success`: kotlin.Boolean
+    , 
     var `error`: kotlin.String?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -2595,13 +2657,23 @@ public object FfiConverterTypeBatchUpdateResult: FfiConverterRustBuffer<BatchUpd
  * Result of selecting the best node.
  */
 data class BestNodeResult (
-    var `name`: kotlin.String, 
-    var `score`: kotlin.Double, 
-    var `successRate`: kotlin.Double, 
-    var `p90Latency`: kotlin.Double, 
-    var `stddev`: kotlin.Double, 
+    var `name`: kotlin.String
+    , 
+    var `score`: kotlin.Double
+    , 
+    var `successRate`: kotlin.Double
+    , 
+    var `p90Latency`: kotlin.Double
+    , 
+    var `stddev`: kotlin.Double
+    , 
     var `recordCount`: kotlin.ULong
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -2643,11 +2715,19 @@ public object FfiConverterTypeBestNodeResult: FfiConverterRustBuffer<BestNodeRes
 
 
 data class ClientUpdateInfo (
-    var `version`: kotlin.String, 
-    var `downloadUrl`: kotlin.String, 
-    var `releaseNotes`: kotlin.String, 
+    var `version`: kotlin.String
+    , 
+    var `downloadUrl`: kotlin.String
+    , 
+    var `releaseNotes`: kotlin.String
+    , 
     var `downloadDigest`: kotlin.String?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -2683,10 +2763,17 @@ public object FfiConverterTypeClientUpdateInfo: FfiConverterRustBuffer<ClientUpd
 
 
 data class ClientVersions (
-    var `verge`: kotlin.String, 
-    var `mihomoParty`: kotlin.String, 
+    var `verge`: kotlin.String
+    , 
+    var `mihomoParty`: kotlin.String
+    , 
     var `flclash`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -2722,13 +2809,23 @@ public object FfiConverterTypeClientVersions: FfiConverterRustBuffer<ClientVersi
  * Summary info for a config profile shown in the UI.
  */
 data class ConfigInfo (
-    var `name`: kotlin.String, 
-    var `url`: kotlin.String?, 
-    var `urlDisplay`: kotlin.String?, 
-    var `subInfo`: kotlin.String?, 
-    var `lastUpdated`: kotlin.ULong?, 
+    var `name`: kotlin.String
+    , 
+    var `url`: kotlin.String?
+    , 
+    var `urlDisplay`: kotlin.String?
+    , 
+    var `subInfo`: kotlin.String?
+    , 
+    var `lastUpdated`: kotlin.ULong?
+    , 
     var `autoUpdateInterval`: kotlin.ULong?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -2773,16 +2870,25 @@ public object FfiConverterTypeConfigInfo: FfiConverterRustBuffer<ConfigInfo> {
  * Metadata for a single config profile (subscription URL, update info, etc.)
  */
 data class ConfigMetadata (
-    var `url`: kotlin.String?, 
-    var `subInfo`: kotlin.String?, 
-    var `lastUpdated`: kotlin.ULong?, 
-    var `autoUpdateInterval`: kotlin.ULong?, 
+    var `url`: kotlin.String?
+    , 
+    var `subInfo`: kotlin.String?
+    , 
+    var `lastUpdated`: kotlin.ULong?
+    , 
+    var `autoUpdateInterval`: kotlin.ULong?
+    , 
     /**
      * Per-subscription User-Agent override. When set, used instead of the global
      * `subscription_user_agent` for downloading/updating this subscription.
      */
     var `userAgent`: kotlin.String?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -2821,9 +2927,15 @@ public object FfiConverterTypeConfigMetadata: FfiConverterRustBuffer<ConfigMetad
 
 
 data class CoreDownloadStatus (
-    var `statusText`: kotlin.String, 
+    var `statusText`: kotlin.String
+    , 
     var `progress`: kotlin.UByte
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -2856,12 +2968,21 @@ public object FfiConverterTypeCoreDownloadStatus: FfiConverterRustBuffer<CoreDow
  * A structured event emitted by the core.
  */
 data class CoreEvent (
-    var `level`: EventLevel, 
-    var `module`: EventModule, 
-    var `code`: kotlin.UShort, 
-    var `message`: kotlin.String, 
+    var `level`: EventLevel
+    , 
+    var `module`: EventModule
+    , 
+    var `code`: kotlin.UShort
+    , 
+    var `message`: kotlin.String
+    , 
     var `timestamp`: kotlin.ULong
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -2906,20 +3027,28 @@ data class CoreStartResult (
     /**
      * The port the core API is listening on.
      */
-    var `apiPort`: kotlin.UShort, 
+    var `apiPort`: kotlin.UShort
+    , 
     /**
      * The mixed proxy port.
      */
-    var `mixedPort`: kotlin.UShort, 
+    var `mixedPort`: kotlin.UShort
+    , 
     /**
      * The generated API secret.
      */
-    var `secret`: kotlin.String, 
+    var `secret`: kotlin.String
+    , 
     /**
      * The path to the running config file.
      */
     var `configPath`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -2958,10 +3087,17 @@ public object FfiConverterTypeCoreStartResult: FfiConverterRustBuffer<CoreStartR
  * Result of a failover report — suggests a switch action.
  */
 data class FailoverAction (
-    var `failedNode`: kotlin.String, 
-    var `failureCount`: kotlin.UInt, 
+    var `failedNode`: kotlin.String
+    , 
+    var `failureCount`: kotlin.UInt
+    , 
     var `target`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -2999,11 +3135,19 @@ public object FfiConverterTypeFailoverAction: FfiConverterRustBuffer<FailoverAct
  * Migrated from `src-tauri/src/prism/failover_commands.rs`.
  */
 data class FailoverPolicyConfig (
-    var `enabled`: kotlin.Boolean, 
-    var `threshold`: kotlin.UInt, 
-    var `cooldownSecs`: kotlin.ULong, 
+    var `enabled`: kotlin.Boolean
+    , 
+    var `threshold`: kotlin.UInt
+    , 
+    var `cooldownSecs`: kotlin.ULong
+    , 
     var `fallbackGroup`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3048,15 +3192,27 @@ public object FfiConverterTypeFailoverPolicyConfig: FfiConverterRustBuffer<Failo
  * Migrated from `src-tauri/src/core/core_process.rs`.
  */
 data class GlobalPreferences (
-    var `mode`: kotlin.String?, 
-    var `tunEnabled`: kotlin.Boolean?, 
-    var `mixedPort`: kotlin.UShort?, 
-    var `socksPort`: kotlin.UShort?, 
-    var `httpPort`: kotlin.UShort?, 
-    var `ipv6`: kotlin.Boolean?, 
-    var `allowLan`: kotlin.Boolean?, 
+    var `mode`: kotlin.String?
+    , 
+    var `tunEnabled`: kotlin.Boolean?
+    , 
+    var `mixedPort`: kotlin.UShort?
+    , 
+    var `socksPort`: kotlin.UShort?
+    , 
+    var `httpPort`: kotlin.UShort?
+    , 
+    var `ipv6`: kotlin.Boolean?
+    , 
+    var `allowLan`: kotlin.Boolean?
+    , 
     var `unifiedDelay`: kotlin.Boolean?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3107,9 +3263,15 @@ public object FfiConverterTypeGlobalPreferences: FfiConverterRustBuffer<GlobalPr
  * Parsed host and port from a proxy server string.
  */
 data class HostPort (
-    var `host`: kotlin.String, 
+    var `host`: kotlin.String
+    , 
     var `port`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3146,16 +3308,25 @@ public object FfiConverterTypeHostPort: FfiConverterRustBuffer<HostPort> {
  * `(String, SocketAddr)` tuple for `UniFFI` compatibility.
  */
 data class HttpClientConfig (
-    var `userAgent`: kotlin.String?, 
-    var `timeoutSecs`: kotlin.ULong, 
-    var `connectTimeoutSecs`: kotlin.ULong, 
-    var `proxyUrl`: kotlin.String?, 
+    var `userAgent`: kotlin.String?
+    , 
+    var `timeoutSecs`: kotlin.ULong
+    , 
+    var `connectTimeoutSecs`: kotlin.ULong
+    , 
+    var `proxyUrl`: kotlin.String?
+    , 
     /**
      * DNS pinning: host → IP:port string (e.g., "example.com" → "1.2.3.4:443").
      * The platform side parses this into a `SocketAddr` for the actual HTTP client.
      */
     var `resolvePin`: UrlResolvePin?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3194,9 +3365,15 @@ public object FfiConverterTypeHttpClientConfig: FfiConverterRustBuffer<HttpClien
 
 
 data class LogEntry (
-    var `level`: kotlin.String, 
+    var `level`: kotlin.String
+    , 
     var `message`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3229,9 +3406,15 @@ public object FfiConverterTypeLogEntry: FfiConverterRustBuffer<LogEntry> {
  * Network optimization status — migrated from `src-tauri/src/core/network_optim.rs`.
  */
 data class NetworkOptimStatus (
-    var `applied`: kotlin.Boolean, 
+    var `applied`: kotlin.Boolean
+    , 
     var `details`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3264,10 +3447,17 @@ public object FfiConverterTypeNetworkOptimStatus: FfiConverterRustBuffer<Network
  * Result of ranking all nodes.
  */
 data class NodeRankEntry (
-    var `name`: kotlin.String, 
-    var `score`: kotlin.Double, 
+    var `name`: kotlin.String
+    , 
+    var `score`: kotlin.Double
+    , 
     var `rank`: kotlin.UInt
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3303,9 +3493,15 @@ public object FfiConverterTypeNodeRankEntry: FfiConverterRustBuffer<NodeRankEntr
  * Result of scoring a single node.
  */
 data class NodeScoreResult (
-    var `nodeName`: kotlin.String, 
+    var `nodeName`: kotlin.String
+    , 
     var `score`: kotlin.Double
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3338,33 +3534,48 @@ public object FfiConverterTypeNodeScoreResult: FfiConverterRustBuffer<NodeScoreR
  * A single override item.
  */
 data class OverrideItem (
-    var `id`: kotlin.String, 
-    var `name`: kotlin.String, 
-    var `type`: OverrideType, 
-    var `ext`: OverrideExt, 
-    var `enabled`: kotlin.Boolean, 
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `type`: OverrideType
+    , 
+    var `ext`: OverrideExt
+    , 
+    var `enabled`: kotlin.Boolean
+    , 
     /**
      * If true, applies to all subscriptions. `profile_ids` is ignored.
      */
-    var `global`: kotlin.Boolean, 
+    var `global`: kotlin.Boolean
+    , 
     /**
      * Subscription IDs this override applies to. Empty means global-only.
      */
-    var `profileIds`: List<kotlin.String>, 
+    var `profileIds`: List<kotlin.String>
+    , 
     /**
      * Remote URL (only for type = Remote).
      */
-    var `url`: kotlin.String?, 
+    var `url`: kotlin.String?
+    , 
     /**
      * Sorting order (lower = earlier in pipeline).
      */
-    var `order`: kotlin.UInt, 
+    var `order`: kotlin.UInt
+    , 
     /**
      * Last fetch/update timestamp (Unix ms). For remote overrides.
      */
-    var `updatedAt`: kotlin.Long?, 
+    var `updatedAt`: kotlin.Long?
+    , 
     var `createdAt`: kotlin.Long
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3424,15 +3635,27 @@ public object FfiConverterTypeOverrideItem: FfiConverterRustBuffer<OverrideItem>
  * Execution log entry for a single override run.
  */
 data class OverrideLog (
-    var `scriptId`: kotlin.String, 
-    var `scriptName`: kotlin.String, 
-    var `executedAt`: kotlin.Long, 
-    var `durationUs`: kotlin.ULong, 
-    var `success`: kotlin.Boolean, 
-    var `configModified`: kotlin.Boolean, 
-    var `error`: kotlin.String?, 
+    var `scriptId`: kotlin.String
+    , 
+    var `scriptName`: kotlin.String
+    , 
+    var `executedAt`: kotlin.Long
+    , 
+    var `durationUs`: kotlin.ULong
+    , 
+    var `success`: kotlin.Boolean
+    , 
+    var `configModified`: kotlin.Boolean
+    , 
+    var `error`: kotlin.String?
+    , 
     var `logs`: List<LogEntry>
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3487,7 +3710,12 @@ data class OverrideMeta (
      * Override items sorted by `order`.
      */
     var `items`: List<OverrideItem>
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3519,9 +3747,15 @@ public object FfiConverterTypeOverrideMeta: FfiConverterRustBuffer<OverrideMeta>
  * Migrated from `src-tauri/src/prism/pipeline.rs`.
  */
 data class PatchInfo (
-    var `op`: kotlin.String, 
+    var `op`: kotlin.String
+    , 
     var `path`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3556,9 +3790,15 @@ public object FfiConverterTypePatchInfo: FfiConverterRustBuffer<PatchInfo> {
  * Migrated from `src-tauri/src/prism/pipeline.rs`.
  */
 data class PipelineLogEntry (
-    var `level`: kotlin.String, 
+    var `level`: kotlin.String
+    , 
     var `message`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3593,13 +3833,23 @@ public object FfiConverterTypePipelineLogEntry: FfiConverterRustBuffer<PipelineL
  * Migrated from `src-tauri/src/prism/pipeline.rs`.
  */
 data class PipelineResult (
-    var `success`: kotlin.Boolean, 
-    var `error`: kotlin.String?, 
-    var `durationUs`: kotlin.ULong, 
-    var `configModified`: kotlin.Boolean, 
-    var `logs`: List<PipelineLogEntry>, 
+    var `success`: kotlin.Boolean
+    , 
+    var `error`: kotlin.String?
+    , 
+    var `durationUs`: kotlin.ULong
+    , 
+    var `configModified`: kotlin.Boolean
+    , 
+    var `logs`: List<PipelineLogEntry>
+    , 
     var `patches`: List<PatchInfo>
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3644,9 +3894,15 @@ public object FfiConverterTypePipelineResult: FfiConverterRustBuffer<PipelineRes
  * Platform tags for asset selection.
  */
 data class PlatformTags (
-    var `osTag`: kotlin.String, 
+    var `osTag`: kotlin.String
+    , 
     var `archTag`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3677,7 +3933,12 @@ public object FfiConverterTypePlatformTags: FfiConverterRustBuffer<PlatformTags>
 
 data class PrismSettings (
     var `autoApply`: kotlin.Boolean
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3708,7 +3969,12 @@ public object FfiConverterTypePrismSettings: FfiConverterRustBuffer<PrismSetting
  */
 data class ProfilesMetadata (
     var `configs`: Map<kotlin.String, ConfigMetadata>
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3738,12 +4004,21 @@ public object FfiConverterTypeProfilesMetadata: FfiConverterRustBuffer<ProfilesM
  * Log read result — migrated from `src-tauri/src/core/mod.rs`.
  */
 data class ReadLogResult (
-    var `lines`: List<kotlin.String>, 
-    var `nextOffset`: kotlin.ULong, 
-    var `fileSize`: kotlin.ULong, 
-    var `hasMore`: kotlin.Boolean, 
+    var `lines`: List<kotlin.String>
+    , 
+    var `nextOffset`: kotlin.ULong
+    , 
+    var `fileSize`: kotlin.ULong
+    , 
+    var `hasMore`: kotlin.Boolean
+    , 
     var `rotated`: kotlin.Boolean
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3782,10 +4057,17 @@ public object FfiConverterTypeReadLogResult: FfiConverterRustBuffer<ReadLogResul
 
 
 data class RuleFileInfo (
-    var `filename`: kotlin.String, 
-    var `ruleCount`: kotlin.ULong, 
+    var `filename`: kotlin.String
+    , 
+    var `ruleCount`: kotlin.ULong
+    , 
     var `source`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3818,9 +4100,15 @@ public object FfiConverterTypeRuleFileInfo: FfiConverterRustBuffer<RuleFileInfo>
 
 
 data class RuleGroup (
-    var `name`: kotlin.String, 
+    var `name`: kotlin.String
+    , 
     var `files`: List<kotlin.String>
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3851,7 +4139,12 @@ public object FfiConverterTypeRuleGroup: FfiConverterRustBuffer<RuleGroup> {
 
 data class RuleGroups (
     var `groups`: List<RuleGroup>
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3881,9 +4174,15 @@ public object FfiConverterTypeRuleGroups: FfiConverterRustBuffer<RuleGroups> {
  * Result of `prepare_runtime_config`: the modified YAML string and the detected API port.
  */
 data class RuntimeConfigResult (
-    var `yamlContent`: kotlin.String, 
+    var `yamlContent`: kotlin.String
+    , 
     var `apiPort`: kotlin.UShort
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3916,10 +4215,17 @@ public object FfiConverterTypeRuntimeConfigResult: FfiConverterRustBuffer<Runtim
  * Security-critical settings that must be preserved across config updates.
  */
 data class SecuritySettings (
-    var `externalController`: kotlin.String?, 
-    var `secret`: kotlin.String?, 
+    var `externalController`: kotlin.String?
+    , 
+    var `secret`: kotlin.String?
+    , 
     var `tunEnabled`: kotlin.Boolean
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3956,7 +4262,12 @@ public object FfiConverterTypeSecuritySettings: FfiConverterRustBuffer<SecurityS
  */
 data class SmartDecayConfig (
     var `halfLifeHours`: kotlin.Double
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -3986,10 +4297,17 @@ public object FfiConverterTypeSmartDecayConfig: FfiConverterRustBuffer<SmartDeca
  * Score weights for the smart selector.
  */
 data class SmartScoreWeights (
-    var `latencyP90`: kotlin.Double, 
-    var `successRate`: kotlin.Double, 
+    var `latencyP90`: kotlin.Double
+    , 
+    var `successRate`: kotlin.Double
+    , 
     var `stability`: kotlin.Double
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4028,16 +4346,23 @@ data class SmartStateConfig (
     /**
      * Trigger threshold for main file flush.
      */
-    var `flushThreshold`: kotlin.ULong, 
+    var `flushThreshold`: kotlin.ULong
+    , 
     /**
      * WAL file path.
      */
-    var `walPath`: kotlin.String, 
+    var `walPath`: kotlin.String
+    , 
     /**
      * Main data file path.
      */
     var `dataPath`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4070,9 +4395,15 @@ public object FfiConverterTypeSmartStateConfig: FfiConverterRustBuffer<SmartStat
 
 
 data class UpdateInfo (
-    var `version`: kotlin.String, 
+    var `version`: kotlin.String
+    , 
     var `downloadUrl`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4105,9 +4436,15 @@ public object FfiConverterTypeUpdateInfo: FfiConverterRustBuffer<UpdateInfo> {
  * DNS resolution pin entry for HTTP client.
  */
 data class UrlResolvePin (
-    var `host`: kotlin.String, 
+    var `host`: kotlin.String
+    , 
     var `addr`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4140,10 +4477,17 @@ public object FfiConverterTypeUrlResolvePin: FfiConverterRustBuffer<UrlResolvePi
  * Result of basic URL validation.
  */
 data class UrlValidationResult (
-    var `host`: kotlin.String, 
-    var `port`: kotlin.UShort, 
+    var `host`: kotlin.String
+    , 
+    var `port`: kotlin.UShort
+    , 
     var `userEnteredPrivate`: kotlin.Boolean
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4237,6 +4581,9 @@ sealed class AppException: kotlin.Exception() {
             get() = "v1=${ v1 }"
     }
     
+
+    
+
 
     companion object ErrorHandler : UniffiRustCallStatusErrorHandler<AppException> {
         override fun lift(error_buf: RustBuffer.ByValue): AppException = FfiConverterTypeAppError.lift(error_buf)
@@ -4367,7 +4714,11 @@ sealed class ChangeRecord {
         val `nodeName`: kotlin.String, 
         val `latencyMs`: kotlin.Double, 
         val `success`: kotlin.Boolean, 
-        val `timestamp`: kotlin.Long) : ChangeRecord() {
+        val `timestamp`: kotlin.Long) : ChangeRecord()
+        
+    {
+        
+
         companion object
     }
     
@@ -4376,6 +4727,11 @@ sealed class ChangeRecord {
     
 
     
+
+    
+    
+
+
     companion object
 }
 
@@ -4396,7 +4752,7 @@ public object FfiConverterTypeChangeRecord : FfiConverterRustBuffer<ChangeRecord
         }
     }
 
-    override fun allocationSize(value: ChangeRecord) = when(value) {
+    override fun allocationSize(value: ChangeRecord): ULong = when(value) {
         is ChangeRecord.Update -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
@@ -4447,6 +4803,10 @@ enum class EventLevel {
     ERROR,
     WARN,
     INFO;
+
+    
+
+
     companion object
 }
 
@@ -4488,6 +4848,10 @@ enum class EventModule {
     OVERRIDE,
     RULE,
     SMART;
+
+    
+
+
     companion object
 }
 
@@ -4521,6 +4885,10 @@ enum class OverrideExt {
     
     JS,
     PRISM_YAML;
+
+    
+
+
     companion object
 }
 
@@ -4554,6 +4922,10 @@ enum class OverrideType {
     
     LOCAL,
     REMOTE;
+
+    
+
+
     companion object
 }
 
@@ -4596,38 +4968,7 @@ public interface CoreEventCallback {
     companion object
 }
 
-// Magic number for the Rust proxy to call using the same mechanism as every other method,
-// to free the callback once it's dropped by Rust.
-internal const val IDX_CALLBACK_FREE = 0
-// Callback return codes
-internal const val UNIFFI_CALLBACK_SUCCESS = 0
-internal const val UNIFFI_CALLBACK_ERROR = 1
-internal const val UNIFFI_CALLBACK_UNEXPECTED_ERROR = 2
 
-/**
- * @suppress
- */
-public abstract class FfiConverterCallbackInterface<CallbackInterface: Any>: FfiConverter<CallbackInterface, Long> {
-    internal val handleMap = UniffiHandleMap<CallbackInterface>()
-
-    internal fun drop(handle: Long) {
-        handleMap.remove(handle)
-    }
-
-    override fun lift(value: Long): CallbackInterface {
-        return handleMap.get(value)
-    }
-
-    override fun read(buf: ByteBuffer) = lift(buf.getLong())
-
-    override fun lower(value: CallbackInterface) = handleMap.insert(value)
-
-    override fun allocationSize(value: CallbackInterface) = 8UL
-
-    override fun write(value: CallbackInterface, buf: ByteBuffer) {
-        buf.putLong(lower(value))
-    }
-}
 
 // Put the implementation in an object so we don't pollute the top-level namespace
 internal object uniffiCallbackInterfaceCoreEventCallback {
@@ -4650,9 +4991,16 @@ internal object uniffiCallbackInterfaceCoreEventCallback {
         }
     }
 
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeCoreEventCallback.handleMap.clone(handle)
+        }
+    }
+
     internal var vtable = UniffiVTableCallbackInterfaceCoreEventCallback.UniffiByValue(
-        `onEvent`,
         uniffiFree,
+        uniffiClone,
+        `onEvent`,
     )
 
     // Registers the foreign callback with the Rust side.
@@ -4798,13 +5146,20 @@ internal object uniffiCallbackInterfaceProcessManager {
         }
     }
 
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeProcessManager.handleMap.clone(handle)
+        }
+    }
+
     internal var vtable = UniffiVTableCallbackInterfaceProcessManager.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
         `startCore`,
         `stopCore`,
         `isRunning`,
         `getVersion`,
         `killAll`,
-        uniffiFree,
     )
 
     // Registers the foreign callback with the Rust side.
@@ -5454,28 +5809,106 @@ public object FfiConverterMapStringTypeConfigMetadata: FfiConverterRustBuffer<Ma
             FfiConverterTypeConfigMetadata.write(v, buf)
         }
     }
-}
-        /**
-         * Build the download URL for a GitHub release asset.
-         */ fun `buildAssetDownloadUrl`(`version`: kotlin.String, `assetName`: kotlin.String): kotlin.String {
+} fun `greet`(`name`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_build_asset_download_url(
-        FfiConverterString.lower(`version`),FfiConverterString.lower(`assetName`),_status)
+    UniffiLib.uniffi_zephyr_core_fn_func_greet(
+    
+        
+        FfiConverterString.lower(`name`),_status)
 }
     )
     }
     
 
         /**
-         * Build a minimal runtime config string as fallback.
+         * Format a host:port string, handling IPv6 bracket notation.
          *
-         * Migrated from `src-tauri/src/core/core_process.rs`.
-         */ fun `buildMinimalRuntimeConfig`(`secret`: kotlin.String): RuntimeConfigResult {
-            return FfiConverterTypeRuntimeConfigResult.lift(
+         * Migrated from `src-tauri/src/core/fetch_util.rs`.
+         */ fun `formatHostPort`(`host`: kotlin.String, `port`: kotlin.UShort): kotlin.String {
+            return FfiConverterString.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_build_minimal_runtime_config(
-        FfiConverterString.lower(`secret`),_status)
+    UniffiLib.uniffi_zephyr_core_fn_func_format_host_port(
+    
+        
+        FfiConverterString.lower(`host`),
+        FfiConverterUShort.lower(`port`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Validate that resolved addresses for a public host are all public IPs.
+         *
+         * Returns the first valid address as a string "ip:port" for `UniFFI` compatibility.
+         *
+         * Uses the built-in default fake-IP ranges. Callers that can read the active
+         * core configuration should use [`validate_public_host_addrs_str_with_ranges`],
+         * otherwise a profile with a custom `dns.fake-ip-range` can have a synthetic
+         * address mistaken for a real one.
+         *
+         * Migrated from `src-tauri/src/core/fetch_util.rs`.
+         */
+    @Throws(AppException::class) fun `validatePublicHostAddrsStr`(`host`: kotlin.String, `addrs`: List<kotlin.String>): UrlResolvePin {
+            return FfiConverterTypeUrlResolvePin.lift(
+    uniffiRustCallWithError(AppException) { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_validate_public_host_addrs_str(
+    
+        
+        FfiConverterString.lower(`host`),
+        FfiConverterSequenceString.lower(`addrs`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Basic URL validation without DNS resolution.
+         *
+         * Returns host, port, and whether the user entered a private address.
+         * Uses `url::Url` instead of `reqwest::Url` for core crate compatibility.
+         *
+         * Migrated from `src-tauri/src/core/fetch_util.rs`.
+         */
+    @Throws(AppException::class) fun `validateUrlBasic`(`url`: kotlin.String): UrlValidationResult {
+            return FfiConverterTypeUrlValidationResult.lift(
+    uniffiRustCallWithError(AppException) { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_validate_url_basic(
+    
+        
+        FfiConverterString.lower(`url`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Mask URL for safe display in UI (hide sensitive host, path, and query parts)
+         */ fun `maskUrl`(`url`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_mask_url(
+    
+        
+        FfiConverterString.lower(`url`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Convert a `PipelineResult` to a JSON string.
+         *
+         * Migrated from `src-tauri/src/prism/pipeline.rs`.
+         */
+    @Throws(AppException::class) fun `pipelineResultToJson`(`result`: PipelineResult): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(AppException) { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_pipeline_result_to_json(
+    
+        
+        FfiConverterTypePipelineResult.lower(`result`),_status)
 }
     )
     }
@@ -5487,10 +5920,179 @@ public object FfiConverterMapStringTypeConfigMetadata: FfiConverterRustBuffer<Ma
     @Throws(AppException::class) fun `checkInputSize`(`input`: kotlin.String, `label`: kotlin.String)
         = 
     uniffiRustCallWithError(AppException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_check_input_size(
-        FfiConverterString.lower(`input`),FfiConverterString.lower(`label`),_status)
+    UniffiLib.uniffi_zephyr_core_fn_func_check_input_size(
+    
+        
+        FfiConverterString.lower(`input`),
+        FfiConverterString.lower(`label`),_status)
 }
     
+    
+
+        /**
+         * Count rule lines in a .prism.yaml content string.
+         */ fun `countRules`(`content`: kotlin.String): kotlin.ULong {
+            return FfiConverterULong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_count_rules(
+    
+        
+        FfiConverterString.lower(`content`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Detect the source format of rule text.
+         */ fun `detectSource`(`content`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_detect_source(
+    
+        
+        FfiConverterString.lower(`content`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Ensure the filename ends with `.prism.yaml`.
+         */ fun `ensurePrismExt`(`name`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_ensure_prism_ext(
+    
+        
+        FfiConverterString.lower(`name`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Convert raw rule text (Surge/S-R or Clash format) into .prism.yaml content.
+         */ fun `normalizeToPrismYaml`(`raw`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_normalize_to_prism_yaml(
+    
+        
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Sanitize a user-supplied filename to prevent path traversal and injection attacks.
+         */
+    @Throws(AppException::class) fun `sanitizeFilename`(`name`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(AppException) { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_sanitize_filename(
+    
+        
+        FfiConverterString.lower(`name`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Validate that a plugin ID is a simple name (no path traversal).
+         */
+    @Throws(AppException::class) fun `validatePluginId`(`pluginId`: kotlin.String)
+        = 
+    uniffiRustCallWithError(AppException) { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_validate_plugin_id(
+    
+        
+        FfiConverterString.lower(`pluginId`),_status)
+}
+    
+    
+
+        /**
+         * Parse host and port from a proxy server string.
+         * Handles formats: "host:port", "[ipv6]:port", "localhost:port"
+         */
+    @Throws(AppException::class) fun `parseHostPort`(`server`: kotlin.String): HostPort {
+            return FfiConverterTypeHostPort.lift(
+    uniffiRustCallWithError(AppException) { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_parse_host_port(
+    
+        
+        FfiConverterString.lower(`server`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Validates that the proxy server address is a valid local address.
+         * This prevents proxy hijacking by ensuring only loopback addresses are allowed.
+         */
+    @Throws(AppException::class) fun `validateProxyServer`(`server`: kotlin.String)
+        = 
+    uniffiRustCallWithError(AppException) { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_validate_proxy_server(
+    
+        
+        FfiConverterString.lower(`server`),_status)
+}
+    
+    
+
+        /**
+         * Recursively remove dangerous keys from YAML structure to prevent code execution.
+         * This function is security-critical and used by both production code and tests.
+         * Automatically limits recursion depth to prevent Billion Laughs attacks.
+         */
+    @Throws(AppException::class) fun `removeDangerousKeys`(`valueJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(AppException) { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_remove_dangerous_keys(
+    
+        
+        FfiConverterString.lower(`valueJson`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Common base filename sanitization shared by config and prism file handlers.
+         *
+         * Performs URL decoding, null byte removal, control character removal,
+         * path traversal rejection, directory separator rejection, and length check.
+         */
+    @Throws(AppException::class) fun `sanitizeBaseFilename`(`raw`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(AppException) { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_sanitize_base_filename(
+    
+        
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Sanitize configuration file name with comprehensive security checks
+         */
+    @Throws(AppException::class) fun `sanitizeConfigFileName`(`configPath`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(AppException) { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_sanitize_config_file_name(
+    
+        
+        FfiConverterString.lower(`configPath`),_status)
+}
+    )
+    }
     
 
         /**
@@ -5515,7 +6117,9 @@ public object FfiConverterMapStringTypeConfigMetadata: FfiConverterRustBuffer<Ma
          */ fun `classifySubError`(`e`: kotlin.String): kotlin.UShort {
             return FfiConverterUShort.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_classify_sub_error(
+    UniffiLib.uniffi_zephyr_core_fn_func_classify_sub_error(
+    
+        
         FfiConverterString.lower(`e`),_status)
 }
     )
@@ -5523,66 +6127,50 @@ public object FfiConverterMapStringTypeConfigMetadata: FfiConverterRustBuffer<Ma
     
 
         /**
-         * Calculate the next adaptive test interval based on network quality.
+         * Strip query parameters, username, and password from any http(s) URL in a string.
          *
-         * Migrated from `src-tauri/src/prism/smart_commands.rs::smart_next_interval()`.
-         */ fun `computeNextInterval`(`networkQuality`: kotlin.Double, `minIntervalSecs`: kotlin.ULong, `maxIntervalSecs`: kotlin.ULong, `baseIntervalSecs`: kotlin.ULong): kotlin.ULong {
-            return FfiConverterULong.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_compute_next_interval(
-        FfiConverterDouble.lower(`networkQuality`),FfiConverterULong.lower(`minIntervalSecs`),FfiConverterULong.lower(`maxIntervalSecs`),FfiConverterULong.lower(`baseIntervalSecs`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Rank multiple nodes by their smart score.
+         * This prevents leaking subscription tokens to logs and frontend.
+         * Migrated from `src-tauri/src/core/subscription.rs`.
          *
-         * Migrated from `src-tauri/src/prism/smart_commands.rs::smart_rank()`.
-         */ fun `computeSmartRank`(`weights`: SmartScoreWeights, `decay`: SmartDecayConfig, `nodeNames`: List<kotlin.String>, `nodeLatencyRecords`: List<List<kotlin.Double>>, `nodeSuccessRecords`: List<List<kotlin.Boolean>>): List<NodeRankEntry> {
-            return FfiConverterSequenceTypeNodeRankEntry.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_compute_smart_rank(
-        FfiConverterTypeSmartScoreWeights.lower(`weights`),FfiConverterTypeSmartDecayConfig.lower(`decay`),FfiConverterSequenceString.lower(`nodeNames`),FfiConverterSequenceSequenceDouble.lower(`nodeLatencyRecords`),FfiConverterSequenceSequenceBoolean.lower(`nodeSuccessRecords`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Score a node given its latency history data.
-         *
-         * This is the pure computation part of `smart_score` from src-tauri.
-         * The platform layer is responsible for persisting the result.
-         */ fun `computeSmartScore`(`weights`: SmartScoreWeights, `decay`: SmartDecayConfig, `latencyRecords`: List<kotlin.Double>, `successRecords`: List<kotlin.Boolean>): kotlin.Double {
-            return FfiConverterDouble.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_compute_smart_score(
-        FfiConverterTypeSmartScoreWeights.lower(`weights`),FfiConverterTypeSmartDecayConfig.lower(`decay`),FfiConverterSequenceDouble.lower(`latencyRecords`),FfiConverterSequenceBoolean.lower(`successRecords`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Return the platform-specific core binary name.
-         */ fun `coreBinaryName`(): kotlin.String {
+         * Optimization:
+         * - Streams masked output directly into pre-allocated `result` buffer via `format_masked_url_to`.
+         * - Avoids `to_owned()` intermediate heap allocations for URL strings and parts.
+         * - Parses the URL slice directly instead of allocating temporary `String`s.
+         */ fun `redactUrlInString`(`s`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_core_binary_name(
-        _status)
+    UniffiLib.uniffi_zephyr_core_fn_func_redact_url_in_string(
+    
+        
+        FfiConverterString.lower(`s`),_status)
 }
     )
     }
     
 
         /**
-         * Count rule lines in a .prism.yaml content string.
-         */ fun `countRules`(`content`: kotlin.String): kotlin.ULong {
-            return FfiConverterULong.lift(
+         * Validate User-Agent string length and characters to prevent HTTP header injection and settings bloat.
+         */
+    @Throws(AppException::class) fun `validateUserAgent`(`ua`: kotlin.String)
+        = 
+    uniffiRustCallWithError(AppException) { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_validate_user_agent(
+    
+        
+        FfiConverterString.lower(`ua`),_status)
+}
+    
+    
+
+        /**
+         * Extract secret from YAML config content using the YAML parser.
+         * This avoids issues with line-by-line parsing (multi-line strings, comments, etc.).
+         */ fun `extractSecretFromYaml`(`content`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_count_rules(
+    UniffiLib.uniffi_zephyr_core_fn_func_extract_secret_from_yaml(
+    
+        
         FfiConverterString.lower(`content`),_status)
 }
     )
@@ -5590,16 +6178,54 @@ public object FfiConverterMapStringTypeConfigMetadata: FfiConverterRustBuffer<Ma
     
 
         /**
-         * Get the current platform tags for asset selection.
+         * Extract TUN enable status from YAML config content using `serde_yaml`.
+         */ fun `extractTunEnabledFromYaml`(`content`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_extract_tun_enabled_from_yaml(
+    
+        
+        FfiConverterString.lower(`content`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Inject TUN file descriptor into YAML config content for Android VPN Service.
          *
-         * Supports desktop (windows/macos/linux) and mobile (android/ios) platforms.
-         * Mihomo releases use naming convention: `mihomo-{os_tag}-{arch_tag}`
+         * On Android, mihomo cannot create its own TUN device (netlink is banned).
+         * Instead, Android `VpnService` creates the TUN interface and passes the fd
+         * to mihomo via the `tun.fd` config field. This function reliably injects
+         * the fd using `serde_yaml` (not regex), and enables `auto-route` and
+         * `auto-detect-interface` since VPN Service requires mihomo to handle routing
+         * through the TUN interface.
          */
-    @Throws(AppException::class) fun `currentPlatformTags`(): PlatformTags {
-            return FfiConverterTypePlatformTags.lift(
+    @Throws(AppException::class) fun `injectTunFd`(`content`: kotlin.String, `fd`: kotlin.Int): kotlin.String {
+            return FfiConverterString.lift(
     uniffiRustCallWithError(AppException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_current_platform_tags(
-        _status)
+    UniffiLib.uniffi_zephyr_core_fn_func_inject_tun_fd(
+    
+        
+        FfiConverterString.lower(`content`),
+        FfiConverterInt.lower(`fd`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Update TUN enable setting in YAML config content using `serde_yaml`.
+         * Returns updated content with TUN block modified or appended.
+         */
+    @Throws(AppException::class) fun `updateTunInYaml`(`content`: kotlin.String, `enable`: kotlin.Boolean): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(AppException) { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_update_tun_in_yaml(
+    
+        
+        FfiConverterString.lower(`content`),
+        FfiConverterBoolean.lower(`enable`),_status)
 }
     )
     }
@@ -5612,56 +6238,11 @@ public object FfiConverterMapStringTypeConfigMetadata: FfiConverterRustBuffer<Ma
     @Throws(AppException::class) fun `decryptWithKey`(`key`: kotlin.ByteArray, `ciphertext`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(AppException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_decrypt_with_key(
-        FfiConverterByteArray.lower(`key`),FfiConverterString.lower(`ciphertext`),_status)
-}
-    )
-    }
+    UniffiLib.uniffi_zephyr_core_fn_func_decrypt_with_key(
     
-
-        /**
-         * Get the default API port (9090).
-         */ fun `defaultApiPort`(): kotlin.UShort {
-            return FfiConverterUShort.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_default_api_port(
-        _status)
-}
-    )
-    }
-    
-
-        /**
-         * Get the default mixed proxy port (7890).
-         */ fun `defaultMixedPort`(): kotlin.UShort {
-            return FfiConverterUShort.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_default_mixed_port(
-        _status)
-}
-    )
-    }
-    
-
-        /**
-         * Detect whether a core log indicates a cache/lock issue that warrants retry.
-         */ fun `detectCacheLockIssue`(`log`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_detect_cache_lock_issue(
-        FfiConverterString.lower(`log`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Detect the source format of rule text.
-         */ fun `detectSource`(`content`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_detect_source(
-        FfiConverterString.lower(`content`),_status)
+        
+        FfiConverterByteArray.lower(`key`),
+        FfiConverterString.lower(`ciphertext`),_status)
 }
     )
     }
@@ -5679,20 +6260,122 @@ public object FfiConverterMapStringTypeConfigMetadata: FfiConverterRustBuffer<Ma
     @Throws(AppException::class) fun `encryptWithKey`(`key`: kotlin.ByteArray, `plaintext`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(AppException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_encrypt_with_key(
-        FfiConverterByteArray.lower(`key`),FfiConverterString.lower(`plaintext`),_status)
+    UniffiLib.uniffi_zephyr_core_fn_func_encrypt_with_key(
+    
+        
+        FfiConverterByteArray.lower(`key`),
+        FfiConverterString.lower(`plaintext`),_status)
 }
     )
     }
     
 
         /**
-         * Ensure the filename ends with `.prism.yaml`.
-         */ fun `ensurePrismExt`(`name`: kotlin.String): kotlin.String {
+         * Initialize redaction paths. Call once after app storage is set up.
+         */ fun `initRedactPaths`(`coreDir`: kotlin.String, `profilesDir`: kotlin.String)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_init_redact_paths(
+    
+        
+        FfiConverterString.lower(`coreDir`),
+        FfiConverterString.lower(`profilesDir`),_status)
+}
+    
+    
+
+        /**
+         * UniFFI-accessible wrapper for initializing the event dispatcher.
+         * Mobile platforms call this to register their native callback.
+         */ fun `setEventCallback`(`callback`: CoreEventCallback)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_set_event_callback(
+    
+        
+        FfiConverterTypeCoreEventCallback.lower(`callback`),_status)
+}
+    
+    
+
+        /**
+         * Validate failover policy configuration.
+         */ fun `validateFailoverPolicy`(`config`: FailoverPolicyConfig): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_validate_failover_policy(
+    
+        
+        FfiConverterTypeFailoverPolicyConfig.lower(`config`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Build a minimal runtime config string as fallback.
+         *
+         * Migrated from `src-tauri/src/core/core_process.rs`.
+         */ fun `buildMinimalRuntimeConfig`(`secret`: kotlin.String): RuntimeConfigResult {
+            return FfiConverterTypeRuntimeConfigResult.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_build_minimal_runtime_config(
+    
+        
+        FfiConverterString.lower(`secret`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Return the platform-specific core binary name.
+         */ fun `coreBinaryName`(): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_ensure_prism_ext(
-        FfiConverterString.lower(`name`),_status)
+    UniffiLib.uniffi_zephyr_core_fn_func_core_binary_name(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Get the default API port (9090).
+         */ fun `defaultApiPort`(): kotlin.UShort {
+            return FfiConverterUShort.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_default_api_port(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Get the default mixed proxy port (7890).
+         */ fun `defaultMixedPort`(): kotlin.UShort {
+            return FfiConverterUShort.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_default_mixed_port(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Detect whether a core log indicates a cache/lock issue that warrants retry.
+         */ fun `detectCacheLockIssue`(`log`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_detect_cache_lock_issue(
+    
+        
+        FfiConverterString.lower(`log`),_status)
 }
     )
     }
@@ -5705,33 +6388,10 @@ public object FfiConverterMapStringTypeConfigMetadata: FfiConverterRustBuffer<Ma
          */ fun `extractMixedPortFromYaml`(`yamlStr`: kotlin.String): kotlin.UShort {
             return FfiConverterUShort.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_extract_mixed_port_from_yaml(
+    UniffiLib.uniffi_zephyr_core_fn_func_extract_mixed_port_from_yaml(
+    
+        
         FfiConverterString.lower(`yamlStr`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Extract secret from YAML config content using the YAML parser.
-         * This avoids issues with line-by-line parsing (multi-line strings, comments, etc.).
-         */ fun `extractSecretFromYaml`(`content`: kotlin.String): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_extract_secret_from_yaml(
-        FfiConverterString.lower(`content`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Extract TUN enable status from YAML config content using `serde_yaml`.
-         */ fun `extractTunEnabledFromYaml`(`content`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_extract_tun_enabled_from_yaml(
-        FfiConverterString.lower(`content`),_status)
 }
     )
     }
@@ -5743,22 +6403,10 @@ public object FfiConverterMapStringTypeConfigMetadata: FfiConverterRustBuffer<Ma
     @Throws(AppException::class) fun `findAvailablePort`(`startPort`: kotlin.UShort): kotlin.UShort {
             return FfiConverterUShort.lift(
     uniffiRustCallWithError(AppException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_find_available_port(
-        FfiConverterUShort.lower(`startPort`),_status)
-}
-    )
-    }
+    UniffiLib.uniffi_zephyr_core_fn_func_find_available_port(
     
-
-        /**
-         * Format a host:port string, handling IPv6 bracket notation.
-         *
-         * Migrated from `src-tauri/src/core/fetch_util.rs`.
-         */ fun `formatHostPort`(`host`: kotlin.String, `port`: kotlin.UShort): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_format_host_port(
-        FfiConverterString.lower(`host`),FfiConverterUShort.lower(`port`),_status)
+        
+        FfiConverterUShort.lower(`startPort`),_status)
 }
     )
     }
@@ -5770,84 +6418,9 @@ public object FfiConverterMapStringTypeConfigMetadata: FfiConverterRustBuffer<Ma
     @Throws(AppException::class) fun `generateSecret`(): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(AppException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_generate_secret(
+    UniffiLib.uniffi_zephyr_core_fn_func_generate_secret(
+    
         _status)
-}
-    )
-    }
-    
- fun `greet`(`name`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_greet(
-        FfiConverterString.lower(`name`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Initialize redaction paths. Call once after app storage is set up.
-         */ fun `initRedactPaths`(`coreDir`: kotlin.String, `profilesDir`: kotlin.String)
-        = 
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_init_redact_paths(
-        FfiConverterString.lower(`coreDir`),FfiConverterString.lower(`profilesDir`),_status)
-}
-    
-    
-
-        /**
-         * Inject TUN file descriptor into YAML config content for Android VPN Service.
-         *
-         * On Android, mihomo cannot create its own TUN device (netlink is banned).
-         * Instead, Android `VpnService` creates the TUN interface and passes the fd
-         * to mihomo via the `tun.fd` config field. This function reliably injects
-         * the fd using `serde_yaml` (not regex), and enables `auto-route` and
-         * `auto-detect-interface` since VPN Service requires mihomo to handle routing
-         * through the TUN interface.
-         */
-    @Throws(AppException::class) fun `injectTunFd`(`content`: kotlin.String, `fd`: kotlin.Int): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCallWithError(AppException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_inject_tun_fd(
-        FfiConverterString.lower(`content`),FfiConverterInt.lower(`fd`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Check if a URL points to a trusted update host over HTTPS.
-         */ fun `isTrustedUpdateUrl`(`url`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_is_trusted_update_url(
-        FfiConverterString.lower(`url`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Mask URL for safe display in UI (hide sensitive host, path, and query parts)
-         */ fun `maskUrl`(`url`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_mask_url(
-        FfiConverterString.lower(`url`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Convert raw rule text (Surge/S-R or Clash format) into .prism.yaml content.
-         */ fun `normalizeToPrismYaml`(`raw`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_normalize_to_prism_yaml(
-        FfiConverterString.lower(`raw`),_status)
 }
     )
     }
@@ -5860,35 +6433,10 @@ public object FfiConverterMapStringTypeConfigMetadata: FfiConverterRustBuffer<Ma
          */ fun `parseExternalControllerPort`(`yamlStr`: kotlin.String): kotlin.UShort {
             return FfiConverterUShort.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_parse_external_controller_port(
+    UniffiLib.uniffi_zephyr_core_fn_func_parse_external_controller_port(
+    
+        
         FfiConverterString.lower(`yamlStr`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Parse a GitHub release download URL to extract version and asset name.
-         * Only allows official MetaCubeX/mihomo GitHub releases over HTTPS.
-         */ fun `parseGithubReleaseInfo`(`url`: kotlin.String): List<kotlin.String>? {
-            return FfiConverterOptionalSequenceString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_parse_github_release_info(
-        FfiConverterString.lower(`url`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Parse host and port from a proxy server string.
-         * Handles formats: "host:port", "[ipv6]:port", "localhost:port"
-         */
-    @Throws(AppException::class) fun `parseHostPort`(`server`: kotlin.String): HostPort {
-            return FfiConverterTypeHostPort.lift(
-    uniffiRustCallWithError(AppException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_parse_host_port(
-        FfiConverterString.lower(`server`),_status)
 }
     )
     }
@@ -5899,35 +6447,10 @@ public object FfiConverterMapStringTypeConfigMetadata: FfiConverterRustBuffer<Ma
          */ fun `parseVersionOutput`(`stdout`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_parse_version_output(
+    UniffiLib.uniffi_zephyr_core_fn_func_parse_version_output(
+    
+        
         FfiConverterString.lower(`stdout`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Convert a `PipelineResult` to a JSON string.
-         *
-         * Migrated from `src-tauri/src/prism/pipeline.rs`.
-         */
-    @Throws(AppException::class) fun `pipelineResultToJson`(`result`: PipelineResult): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCallWithError(AppException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_pipeline_result_to_json(
-        FfiConverterTypePipelineResult.lower(`result`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Determine the expected asset extension for the current platform.
-         */ fun `platformAssetExtensions`(): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_platform_asset_extensions(
-        _status)
 }
     )
     }
@@ -5953,123 +6476,12 @@ public object FfiConverterMapStringTypeConfigMetadata: FfiConverterRustBuffer<Ma
          */ fun `prepareRuntimeConfig`(`content`: kotlin.String, `secret`: kotlin.String, `prefs`: GlobalPreferences?): RuntimeConfigResult? {
             return FfiConverterOptionalTypeRuntimeConfigResult.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_prepare_runtime_config(
-        FfiConverterString.lower(`content`),FfiConverterString.lower(`secret`),FfiConverterOptionalTypeGlobalPreferences.lower(`prefs`),_status)
-}
-    )
-    }
+    UniffiLib.uniffi_zephyr_core_fn_func_prepare_runtime_config(
     
-
-        /**
-         * Strip query parameters, username, and password from any http(s) URL in a string.
-         *
-         * This prevents leaking subscription tokens to logs and frontend.
-         * Migrated from `src-tauri/src/core/subscription.rs`.
-         *
-         * Optimization:
-         * - Streams masked output directly into pre-allocated `result` buffer via `format_masked_url_to`.
-         * - Avoids `to_owned()` intermediate heap allocations for URL strings and parts.
-         * - Parses the URL slice directly instead of allocating temporary `String`s.
-         */ fun `redactUrlInString`(`s`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_redact_url_in_string(
-        FfiConverterString.lower(`s`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Recursively remove dangerous keys from YAML structure to prevent code execution.
-         * This function is security-critical and used by both production code and tests.
-         * Automatically limits recursion depth to prevent Billion Laughs attacks.
-         */
-    @Throws(AppException::class) fun `removeDangerousKeys`(`valueJson`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCallWithError(AppException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_remove_dangerous_keys(
-        FfiConverterString.lower(`valueJson`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Common base filename sanitization shared by config and prism file handlers.
-         *
-         * Performs URL decoding, null byte removal, control character removal,
-         * path traversal rejection, directory separator rejection, and length check.
-         */
-    @Throws(AppException::class) fun `sanitizeBaseFilename`(`raw`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCallWithError(AppException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_sanitize_base_filename(
-        FfiConverterString.lower(`raw`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Sanitize configuration file name with comprehensive security checks
-         */
-    @Throws(AppException::class) fun `sanitizeConfigFileName`(`configPath`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCallWithError(AppException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_sanitize_config_file_name(
-        FfiConverterString.lower(`configPath`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Sanitize a user-supplied filename to prevent path traversal and injection attacks.
-         */
-    @Throws(AppException::class) fun `sanitizeFilename`(`name`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCallWithError(AppException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_sanitize_filename(
-        FfiConverterString.lower(`name`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * UniFFI-accessible wrapper for initializing the event dispatcher.
-         * Mobile platforms call this to register their native callback.
-         */ fun `setEventCallback`(`callback`: CoreEventCallback)
-        = 
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_set_event_callback(
-        FfiConverterTypeCoreEventCallback.lower(`callback`),_status)
-}
-    
-    
-
-        /**
-         * Strip a leading 'v' or 'V' prefix from a version tag.
-         */ fun `stripVersionPrefix`(`tag`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_strip_version_prefix(
-        FfiConverterString.lower(`tag`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Update TUN enable setting in YAML config content using `serde_yaml`.
-         * Returns updated content with TUN block modified or appended.
-         */
-    @Throws(AppException::class) fun `updateTunInYaml`(`content`: kotlin.String, `enable`: kotlin.Boolean): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCallWithError(AppException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_update_tun_in_yaml(
-        FfiConverterString.lower(`content`),FfiConverterBoolean.lower(`enable`),_status)
+        
+        FfiConverterString.lower(`content`),
+        FfiConverterString.lower(`secret`),
+        FfiConverterOptionalTypeGlobalPreferences.lower(`prefs`),_status)
 }
     )
     }
@@ -6086,7 +6498,9 @@ public object FfiConverterMapStringTypeConfigMetadata: FfiConverterRustBuffer<Ma
     @Throws(AppException::class) fun `validateCustomArgs`(`customArgs`: List<kotlin.String>): List<kotlin.String> {
             return FfiConverterSequenceString.lift(
     uniffiRustCallWithError(AppException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_validate_custom_args(
+    UniffiLib.uniffi_zephyr_core_fn_func_validate_custom_args(
+    
+        
         FfiConverterSequenceString.lower(`customArgs`),_status)
 }
     )
@@ -6094,59 +6508,59 @@ public object FfiConverterMapStringTypeConfigMetadata: FfiConverterRustBuffer<Ma
     
 
         /**
-         * Validate failover policy configuration.
-         */ fun `validateFailoverPolicy`(`config`: FailoverPolicyConfig): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
+         * Calculate the next adaptive test interval based on network quality.
+         *
+         * Migrated from `src-tauri/src/prism/smart_commands.rs::smart_next_interval()`.
+         */ fun `computeNextInterval`(`networkQuality`: kotlin.Double, `minIntervalSecs`: kotlin.ULong, `maxIntervalSecs`: kotlin.ULong, `baseIntervalSecs`: kotlin.ULong): kotlin.ULong {
+            return FfiConverterULong.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_validate_failover_policy(
-        FfiConverterTypeFailoverPolicyConfig.lower(`config`),_status)
+    UniffiLib.uniffi_zephyr_core_fn_func_compute_next_interval(
+    
+        
+        FfiConverterDouble.lower(`networkQuality`),
+        FfiConverterULong.lower(`minIntervalSecs`),
+        FfiConverterULong.lower(`maxIntervalSecs`),
+        FfiConverterULong.lower(`baseIntervalSecs`),_status)
 }
     )
     }
     
 
         /**
-         * Validate that a plugin ID is a simple name (no path traversal).
-         */
-    @Throws(AppException::class) fun `validatePluginId`(`pluginId`: kotlin.String)
-        = 
-    uniffiRustCallWithError(AppException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_validate_plugin_id(
-        FfiConverterString.lower(`pluginId`),_status)
-}
+         * Rank multiple nodes by their smart score.
+         *
+         * Migrated from `src-tauri/src/prism/smart_commands.rs::smart_rank()`.
+         */ fun `computeSmartRank`(`weights`: SmartScoreWeights, `decay`: SmartDecayConfig, `nodeNames`: List<kotlin.String>, `nodeLatencyRecords`: List<List<kotlin.Double>>, `nodeSuccessRecords`: List<List<kotlin.Boolean>>): List<NodeRankEntry> {
+            return FfiConverterSequenceTypeNodeRankEntry.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_compute_smart_rank(
     
+        
+        FfiConverterTypeSmartScoreWeights.lower(`weights`),
+        FfiConverterTypeSmartDecayConfig.lower(`decay`),
+        FfiConverterSequenceString.lower(`nodeNames`),
+        FfiConverterSequenceSequenceDouble.lower(`nodeLatencyRecords`),
+        FfiConverterSequenceSequenceBoolean.lower(`nodeSuccessRecords`),_status)
+}
+    )
+    }
     
 
         /**
-         * Validates that the proxy server address is a valid local address.
-         * This prevents proxy hijacking by ensuring only loopback addresses are allowed.
-         */
-    @Throws(AppException::class) fun `validateProxyServer`(`server`: kotlin.String)
-        = 
-    uniffiRustCallWithError(AppException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_validate_proxy_server(
-        FfiConverterString.lower(`server`),_status)
-}
+         * Score a node given its latency history data.
+         *
+         * This is the pure computation part of `smart_score` from src-tauri.
+         * The platform layer is responsible for persisting the result.
+         */ fun `computeSmartScore`(`weights`: SmartScoreWeights, `decay`: SmartDecayConfig, `latencyRecords`: List<kotlin.Double>, `successRecords`: List<kotlin.Boolean>): kotlin.Double {
+            return FfiConverterDouble.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_compute_smart_score(
     
-    
-
-        /**
-         * Validate that resolved addresses for a public host are all public IPs.
-         *
-         * Returns the first valid address as a string "ip:port" for `UniFFI` compatibility.
-         *
-         * Uses the built-in default fake-IP ranges. Callers that can read the active
-         * core configuration should use [`validate_public_host_addrs_str_with_ranges`],
-         * otherwise a profile with a custom `dns.fake-ip-range` can have a synthetic
-         * address mistaken for a real one.
-         *
-         * Migrated from `src-tauri/src/core/fetch_util.rs`.
-         */
-    @Throws(AppException::class) fun `validatePublicHostAddrsStr`(`host`: kotlin.String, `addrs`: List<kotlin.String>): UrlResolvePin {
-            return FfiConverterTypeUrlResolvePin.lift(
-    uniffiRustCallWithError(AppException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_validate_public_host_addrs_str(
-        FfiConverterString.lower(`host`),FfiConverterSequenceString.lower(`addrs`),_status)
+        
+        FfiConverterTypeSmartScoreWeights.lower(`weights`),
+        FfiConverterTypeSmartDecayConfig.lower(`decay`),
+        FfiConverterSequenceDouble.lower(`latencyRecords`),
+        FfiConverterSequenceBoolean.lower(`successRecords`),_status)
 }
     )
     }
@@ -6159,26 +6573,99 @@ public object FfiConverterMapStringTypeConfigMetadata: FfiConverterRustBuffer<Ma
          */ fun `validateSmartConfig`(`weights`: SmartScoreWeights, `decay`: SmartDecayConfig): List<kotlin.String> {
             return FfiConverterSequenceString.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_validate_smart_config(
-        FfiConverterTypeSmartScoreWeights.lower(`weights`),FfiConverterTypeSmartDecayConfig.lower(`decay`),_status)
+    UniffiLib.uniffi_zephyr_core_fn_func_validate_smart_config(
+    
+        
+        FfiConverterTypeSmartScoreWeights.lower(`weights`),
+        FfiConverterTypeSmartDecayConfig.lower(`decay`),_status)
 }
     )
     }
     
 
         /**
-         * Basic URL validation without DNS resolution.
+         * Build the download URL for a GitHub release asset.
+         */ fun `buildAssetDownloadUrl`(`version`: kotlin.String, `assetName`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_build_asset_download_url(
+    
+        
+        FfiConverterString.lower(`version`),
+        FfiConverterString.lower(`assetName`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Get the current platform tags for asset selection.
          *
-         * Returns host, port, and whether the user entered a private address.
-         * Uses `url::Url` instead of `reqwest::Url` for core crate compatibility.
-         *
-         * Migrated from `src-tauri/src/core/fetch_util.rs`.
+         * Supports desktop (windows/macos/linux) and mobile (android/ios) platforms.
+         * Mihomo releases use naming convention: `mihomo-{os_tag}-{arch_tag}`
          */
-    @Throws(AppException::class) fun `validateUrlBasic`(`url`: kotlin.String): UrlValidationResult {
-            return FfiConverterTypeUrlValidationResult.lift(
+    @Throws(AppException::class) fun `currentPlatformTags`(): PlatformTags {
+            return FfiConverterTypePlatformTags.lift(
     uniffiRustCallWithError(AppException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_validate_url_basic(
+    UniffiLib.uniffi_zephyr_core_fn_func_current_platform_tags(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Check if a URL points to a trusted update host over HTTPS.
+         */ fun `isTrustedUpdateUrl`(`url`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_is_trusted_update_url(
+    
+        
         FfiConverterString.lower(`url`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Parse a GitHub release download URL to extract version and asset name.
+         * Only allows official MetaCubeX/mihomo GitHub releases over HTTPS.
+         */ fun `parseGithubReleaseInfo`(`url`: kotlin.String): List<kotlin.String>? {
+            return FfiConverterOptionalSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_parse_github_release_info(
+    
+        
+        FfiConverterString.lower(`url`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Determine the expected asset extension for the current platform.
+         */ fun `platformAssetExtensions`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_platform_asset_extensions(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Strip a leading 'v' or 'V' prefix from a version tag.
+         */ fun `stripVersionPrefix`(`tag`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_core_fn_func_strip_version_prefix(
+    
+        
+        FfiConverterString.lower(`tag`),_status)
 }
     )
     }
@@ -6189,7 +6676,9 @@ public object FfiConverterMapStringTypeConfigMetadata: FfiConverterRustBuffer<Ma
          */ fun `validateVersionFormat`(`version`: kotlin.String): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_core_fn_func_validate_version_format(
+    UniffiLib.uniffi_zephyr_core_fn_func_validate_version_format(
+    
+        
         FfiConverterString.lower(`version`),_status)
 }
     )

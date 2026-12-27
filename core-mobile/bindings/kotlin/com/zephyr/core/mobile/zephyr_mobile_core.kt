@@ -59,7 +59,7 @@ open class RustBuffer : Structure() {
     companion object {
         internal fun alloc(size: ULong = 0UL) = uniffiRustCall() { status ->
             // Note: need to convert the size to a `Long` value to make this work with JVM.
-            UniffiLib.INSTANCE.ffi_zephyr_mobile_core_rustbuffer_alloc(size.toLong(), status)
+            UniffiLib.ffi_zephyr_mobile_core_rustbuffer_alloc(size.toLong(), status)
         }.also {
             if(it.data == null) {
                throw RuntimeException("RustBuffer.alloc() returned null data pointer (size=${size})")
@@ -75,49 +75,15 @@ open class RustBuffer : Structure() {
         }
 
         internal fun free(buf: RustBuffer.ByValue) = uniffiRustCall() { status ->
-            UniffiLib.INSTANCE.ffi_zephyr_mobile_core_rustbuffer_free(buf, status)
+            UniffiLib.ffi_zephyr_mobile_core_rustbuffer_free(buf, status)
         }
     }
 
     @Suppress("TooGenericExceptionThrown")
     fun asByteBuffer() =
-        this.data?.getByteBuffer(0, this.len.toLong())?.also {
+        this.data?.getByteBuffer(0, this.len)?.also {
             it.order(ByteOrder.BIG_ENDIAN)
         }
-}
-
-/**
- * The equivalent of the `*mut RustBuffer` type.
- * Required for callbacks taking in an out pointer.
- *
- * Size is the sum of all values in the struct.
- *
- * @suppress
- */
-class RustBufferByReference : ByReference(16) {
-    /**
-     * Set the pointed-to `RustBuffer` to the given value.
-     */
-    fun setValue(value: RustBuffer.ByValue) {
-        // NOTE: The offsets are as they are in the C-like struct.
-        val pointer = getPointer()
-        pointer.setLong(0, value.capacity)
-        pointer.setLong(8, value.len)
-        pointer.setPointer(16, value.data)
-    }
-
-    /**
-     * Get a `RustBuffer.ByValue` from this reference.
-     */
-    fun getValue(): RustBuffer.ByValue {
-        val pointer = getPointer()
-        val value = RustBuffer.ByValue()
-        value.writeField("capacity", pointer.getLong(0))
-        value.writeField("len", pointer.getLong(8))
-        value.writeField("data", pointer.getLong(16))
-
-        return value
-    }
 }
 
 // This is a helper for safely passing byte references into the rust code.
@@ -132,6 +98,53 @@ internal open class ForeignBytes : Structure() {
     @JvmField var data: Pointer? = null
 
     class ByValue : ForeignBytes(), Structure.ByValue
+}
+
+// Converter for `&[u8]` / `[ByRef] bytes` AND `&mut [u8]` / `[ByMutRef] bytes`
+// arguments.
+//
+// Both take the identical zero-copy path: a direct `ByteBuffer`'s native
+// address is handed to Rust as a borrow for the duration of the (synchronous)
+// call. For `&mut [u8]` arguments Rust may WRITE through this pointer, and the
+// writes land directly in the caller's `ByteBuffer` — there is no read-only
+// direct-buffer distinction at the JNA layer, so callers that pass a buffer
+// they expect to stay unmodified must not use a `&mut [u8]` function.
+//
+// Only `lower` is valid — zero-copy byte buffers only flow foreign -> Rust,
+// and only in argument position. `lift`, `read`, `write`, and
+// `allocationSize` have no sound implementation here and all panic at
+// runtime. The `FfiConverter` interface is implemented so that the
+// compiler enforces the full method set (rather than relying on eyeball).
+//
+// The provided `ByteBuffer` MUST be direct — only direct buffers have a
+// stable native address that JNA can expose via `getDirectBufferPointer`.
+// Rust borrows [position, limit); position and limit are not changed.
+// The returned `ForeignBytes.ByValue` is only valid for the duration of
+// the FFI call; the Rust side treats it as a borrow.
+internal object FfiConverterByRefBytes : FfiConverter<java.nio.ByteBuffer, ForeignBytes.ByValue> {
+    override fun lower(value: java.nio.ByteBuffer): ForeignBytes.ByValue {
+        require(value.isDirect) { "UniFFI zero-copy &[u8] requires a direct ByteBuffer. Use ByteBuffer.allocateDirect()." }
+        val remaining = value.remaining()
+        val fb = ForeignBytes.ByValue()
+        fb.len = remaining
+        // Zero-length direct buffers: skip getDirectBufferPointer (platform-variable behavior)
+        // and pass null. The Rust side treats (null, 0) as &[].
+        // getDirectBufferPointer ignores position(), so offset the pointer by it.
+        fb.data = if (remaining == 0) null else com.sun.jna.Native.getDirectBufferPointer(value)?.share(value.position().toLong())
+        return fb
+    }
+
+    override fun lift(value: ForeignBytes.ByValue): java.nio.ByteBuffer =
+        error("ByRef bytes cannot be lifted: zero-copy &[u8] only flows foreign->Rust")
+
+    override fun read(buf: java.nio.ByteBuffer): java.nio.ByteBuffer =
+        error("ByRef bytes cannot be read from a buffer: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
+
+    override fun write(value: java.nio.ByteBuffer, buf: java.nio.ByteBuffer): Unit =
+        error("ByRef bytes cannot be written to a buffer: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
+
+    override fun allocationSize(value: java.nio.ByteBuffer): ULong =
+        error("ByRef bytes have no RustBuffer allocation size: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
 }
 /**
  * The FfiConverter interface handles converter types to and from the FFI
@@ -259,23 +272,71 @@ interface UniffiRustCallStatusErrorHandler<E> {
     fun lift(error_buf: RustBuffer.ByValue): E;
 }
 
+/**
+ * Reusable native memory for the `RustCallStatus` out-parameter of Kotlin -> Rust calls.
+ *
+ * Every FFI function that can fail takes a pointer to a `RustCallStatus`, which Rust writes to
+ * only when the call fails. Passing a `UniffiRustCallStatus` JNA `Structure` for it means
+ * allocating the Structure (and its nested `RustBuffer` and native `Memory`) on every call, and
+ * JNA copying it to and from native memory by reflection before and after the call. That costs
+ * far more than the call itself. Instead, FFI functions take the status as a plain `Pointer` to
+ * this buffer, and a `Structure` is only built when Rust reports an error.
+ *
+ * Rust expects the caller to have set the status to success before the call, and leaves it alone
+ * when the call succeeds. One buffer per thread is enough, even when a call re-enters Rust from a
+ * callback interface on the same thread, as long as whoever reads a failure also resets the
+ * buffer (`takeFailure`). The buffer is then all zeros at every moment except between Rust
+ * writing a failure and the caller reading it, so an inner call's failure can't become the
+ * result of the call it's nested in, and a successful call reads the zeros Rust left untouched.
+ *
+ * Thread safety: each thread has its own buffer (a `ThreadLocal`), and Rust only writes to the
+ * status during the call, on the calling thread, so a buffer is never shared between threads.
+ *
+ * @suppress
+ */
+internal object UniffiRustCallStatusBuffer {
+    private val size: Int = UniffiRustCallStatus().size()
+
+    // Not `ThreadLocal.withInitial`, which needs Android API level 26.
+    private val buffer = object : ThreadLocal<com.sun.jna.Memory>() {
+        override fun initialValue() = com.sun.jna.Memory(size.toLong()).also { it.clear() }
+    }
+
+    // get() is nullable on some platforms (Android) and not on others (JDK).
+    // `!!` ensures it works in both environments.
+    // `get()` never returns a null value since we implement `initialValue()`.
+    fun get(): Pointer = buffer.get()!!
+
+    /** Copy a failed call's status out for the error handlers and reset the buffer to success. */
+    fun takeFailure(buffer: Pointer): UniffiRustCallStatus {
+        val status = UniffiRustCallStatus()
+        status.pointer.write(0, buffer.getByteArray(0, size), 0, size)
+        status.read()
+        buffer.setByte(0, UNIFFI_CALL_SUCCESS)
+        return status
+    }
+}
+
 // Helpers for calling Rust
 // In practice we usually need to be synchronized to call this safely, so it doesn't
 // synchronize itself
 
 // Call a rust function that returns a Result<>.  Pass in the Error class companion that corresponds to the Err
-private inline fun <U, E: kotlin.Exception> uniffiRustCallWithError(errorHandler: UniffiRustCallStatusErrorHandler<E>, callback: (UniffiRustCallStatus) -> U): U {
-    var status = UniffiRustCallStatus()
+//
+// `callback` receives a pointer to the `RustCallStatus` to pass to the FFI function.
+private inline fun <U, E: kotlin.Exception> uniffiRustCallWithError(errorHandler: UniffiRustCallStatusErrorHandler<E>, callback: (Pointer) -> U): U {
+    val status = UniffiRustCallStatusBuffer.get()
     val return_value = callback(status)
-    uniffiCheckCallStatus(errorHandler, status)
+    // `code` is the first field, a single byte.
+    if (status.getByte(0) != UNIFFI_CALL_SUCCESS) {
+        uniffiHandleCallError(errorHandler, UniffiRustCallStatusBuffer.takeFailure(status))
+    }
     return return_value
 }
 
-// Check UniffiRustCallStatus and throw an error if the call wasn't successful
-private fun<E: kotlin.Exception> uniffiCheckCallStatus(errorHandler: UniffiRustCallStatusErrorHandler<E>, status: UniffiRustCallStatus) {
-    if (status.isSuccess()) {
-        return
-    } else if (status.isError()) {
+// Throw the exception for a failed call's UniffiRustCallStatus
+private fun<E: kotlin.Exception> uniffiHandleCallError(errorHandler: UniffiRustCallStatusErrorHandler<E>, status: UniffiRustCallStatus): Nothing {
+    if (status.isError()) {
         throw errorHandler.lift(status.error_buf)
     } else if (status.isPanic()) {
         // when the rust code sees a panic, it tries to construct a rustbuffer
@@ -287,7 +348,7 @@ private fun<E: kotlin.Exception> uniffiCheckCallStatus(errorHandler: UniffiRustC
             throw InternalException("Rust panic")
         }
     } else {
-        throw InternalException("Unknown rust call status: $status.code")
+        throw InternalException("Unknown rust call status: ${status.code}")
     }
 }
 
@@ -304,7 +365,7 @@ object UniffiNullRustCallStatusErrorHandler: UniffiRustCallStatusErrorHandler<In
 }
 
 // Call a rust function that returns a plain value
-private inline fun <U> uniffiRustCall(callback: (UniffiRustCallStatus) -> U): U {
+private inline fun <U> uniffiRustCall(callback: (Pointer) -> U): U {
     return uniffiRustCallWithError(UniffiNullRustCallStatusErrorHandler, callback)
 }
 
@@ -315,9 +376,10 @@ internal inline fun<T> uniffiTraitInterfaceCall(
 ) {
     try {
         writeReturn(makeCall())
-    } catch(e: kotlin.Exception) {
+    } catch(e: kotlin.Throwable) {
+        val err = try { e.stackTraceToString() } catch(_: Throwable) { "" }
         callStatus.code = UNIFFI_CALL_UNEXPECTED_ERROR
-        callStatus.error_buf = FfiConverterString.lower(e.toString())
+        callStatus.error_buf = FfiConverterString.lower(err)
     }
 }
 
@@ -329,31 +391,44 @@ internal inline fun<T, reified E: Throwable> uniffiTraitInterfaceCallWithError(
 ) {
     try {
         writeReturn(makeCall())
-    } catch(e: kotlin.Exception) {
+    } catch(e: kotlin.Throwable) {
         if (e is E) {
             callStatus.code = UNIFFI_CALL_ERROR
             callStatus.error_buf = lowerError(e)
         } else {
+            val err = try { e.stackTraceToString() } catch(_: Throwable) { "" }
             callStatus.code = UNIFFI_CALL_UNEXPECTED_ERROR
-            callStatus.error_buf = FfiConverterString.lower(e.toString())
+            callStatus.error_buf = FfiConverterString.lower(err)
         }
     }
 }
+// Initial value and increment amount for handles. 
+// These ensure that Kotlin-generated handles always have the lowest bit set
+private const val UNIFFI_HANDLEMAP_INITIAL = 1.toLong()
+private const val UNIFFI_HANDLEMAP_DELTA = 2.toLong()
+
 // Map handles to objects
 //
 // This is used pass an opaque 64-bit handle representing a foreign object to the Rust code.
 internal class UniffiHandleMap<T: Any> {
     private val map = ConcurrentHashMap<Long, T>()
-    private val counter = java.util.concurrent.atomic.AtomicLong(0)
+    // Start 
+    private val counter = java.util.concurrent.atomic.AtomicLong(UNIFFI_HANDLEMAP_INITIAL)
 
     val size: Int
         get() = map.size
 
     // Insert a new object into the handle map and get a handle for it
     fun insert(obj: T): Long {
-        val handle = counter.getAndAdd(1)
+        val handle = counter.getAndAdd(UNIFFI_HANDLEMAP_DELTA)
         map.put(handle, obj)
         return handle
+    }
+
+    // Clone a handle, creating a new one
+    fun clone(handle: Long): Long {
+        val obj = map.get(handle) ?: throw InternalException("UniffiHandleMap.clone: Invalid handle")
+        return insert(obj)
     }
 
     // Get an object from the handle map
@@ -378,1294 +453,1069 @@ private fun findLibraryName(componentName: String): String {
     return "zephyr_mobile_core"
 }
 
-private inline fun <reified Lib : Library> loadIndirect(
-    componentName: String
-): Lib {
-    return Native.load<Lib>(findLibraryName(componentName), Lib::class.java)
-}
-
 // Define FFI callback types
 internal interface UniffiRustFutureContinuationCallback : com.sun.jna.Callback {
     fun callback(`data`: Long,`pollResult`: Byte,)
 }
-internal interface UniffiForeignFutureFree : com.sun.jna.Callback {
+internal interface UniffiForeignFutureDroppedCallback : com.sun.jna.Callback {
     fun callback(`handle`: Long,)
 }
 internal interface UniffiCallbackInterfaceFree : com.sun.jna.Callback {
     fun callback(`handle`: Long,)
 }
+internal interface UniffiCallbackInterfaceClone : com.sun.jna.Callback {
+    fun callback(`handle`: Long,)
+    : Long
+}
 @Structure.FieldOrder("handle", "free")
-internal open class UniffiForeignFuture(
+internal open class UniffiForeignFutureDroppedCallbackStruct(
     @JvmField internal var `handle`: Long = 0.toLong(),
-    @JvmField internal var `free`: UniffiForeignFutureFree? = null,
+    @JvmField internal var `free`: UniffiForeignFutureDroppedCallback? = null,
 ) : Structure() {
     class UniffiByValue(
         `handle`: Long = 0.toLong(),
-        `free`: UniffiForeignFutureFree? = null,
-    ): UniffiForeignFuture(`handle`,`free`,), Structure.ByValue
+        `free`: UniffiForeignFutureDroppedCallback? = null,
+    ): UniffiForeignFutureDroppedCallbackStruct(`handle`,`free`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFuture) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureDroppedCallbackStruct) {
         `handle` = other.`handle`
         `free` = other.`free`
     }
 
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructU8(
+internal open class UniffiForeignFutureResultU8(
     @JvmField internal var `returnValue`: Byte = 0.toByte(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Byte = 0.toByte(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructU8(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultU8(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructU8) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultU8) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteU8 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructU8.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultU8.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructI8(
+internal open class UniffiForeignFutureResultI8(
     @JvmField internal var `returnValue`: Byte = 0.toByte(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Byte = 0.toByte(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructI8(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultI8(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructI8) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultI8) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteI8 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructI8.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultI8.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructU16(
+internal open class UniffiForeignFutureResultU16(
     @JvmField internal var `returnValue`: Short = 0.toShort(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Short = 0.toShort(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructU16(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultU16(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructU16) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultU16) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteU16 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructU16.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultU16.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructI16(
+internal open class UniffiForeignFutureResultI16(
     @JvmField internal var `returnValue`: Short = 0.toShort(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Short = 0.toShort(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructI16(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultI16(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructI16) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultI16) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteI16 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructI16.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultI16.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructU32(
+internal open class UniffiForeignFutureResultU32(
     @JvmField internal var `returnValue`: Int = 0,
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Int = 0,
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructU32(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultU32(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructU32) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultU32) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteU32 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructU32.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultU32.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructI32(
+internal open class UniffiForeignFutureResultI32(
     @JvmField internal var `returnValue`: Int = 0,
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Int = 0,
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructI32(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultI32(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructI32) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultI32) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteI32 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructI32.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultI32.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructU64(
+internal open class UniffiForeignFutureResultU64(
     @JvmField internal var `returnValue`: Long = 0.toLong(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Long = 0.toLong(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructU64(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultU64(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructU64) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultU64) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteU64 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructU64.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultU64.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructI64(
+internal open class UniffiForeignFutureResultI64(
     @JvmField internal var `returnValue`: Long = 0.toLong(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Long = 0.toLong(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructI64(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultI64(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructI64) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultI64) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteI64 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructI64.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultI64.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructF32(
+internal open class UniffiForeignFutureResultF32(
     @JvmField internal var `returnValue`: Float = 0.0f,
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Float = 0.0f,
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructF32(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultF32(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructF32) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultF32) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteF32 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructF32.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultF32.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructF64(
+internal open class UniffiForeignFutureResultF64(
     @JvmField internal var `returnValue`: Double = 0.0,
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Double = 0.0,
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructF64(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultF64(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructF64) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultF64) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteF64 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructF64.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultF64.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructPointer(
-    @JvmField internal var `returnValue`: Pointer = Pointer.NULL,
-    @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-) : Structure() {
-    class UniffiByValue(
-        `returnValue`: Pointer = Pointer.NULL,
-        `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructPointer(`returnValue`,`callStatus`,), Structure.ByValue
-
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructPointer) {
-        `returnValue` = other.`returnValue`
-        `callStatus` = other.`callStatus`
-    }
-
-}
-internal interface UniffiForeignFutureCompletePointer : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructPointer.UniffiByValue,)
-}
-@Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructRustBuffer(
+internal open class UniffiForeignFutureResultRustBuffer(
     @JvmField internal var `returnValue`: RustBuffer.ByValue = RustBuffer.ByValue(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: RustBuffer.ByValue = RustBuffer.ByValue(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructRustBuffer(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultRustBuffer(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructRustBuffer) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultRustBuffer) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteRustBuffer : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructRustBuffer.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultRustBuffer.UniffiByValue,)
 }
 @Structure.FieldOrder("callStatus")
-internal open class UniffiForeignFutureStructVoid(
+internal open class UniffiForeignFutureResultVoid(
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructVoid(`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultVoid(`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructVoid) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultVoid) {
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructVoid.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultVoid.UniffiByValue,)
 }
 internal interface UniffiCallbackInterfaceBuildProgressMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`phase`: RustBuffer.ByValue,`done`: Long,`total`: Long,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
-@Structure.FieldOrder("onProgress", "uniffiFree")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "onProgress")
 internal open class UniffiVTableCallbackInterfaceBuildProgress(
-    @JvmField internal var `onProgress`: UniffiCallbackInterfaceBuildProgressMethod0? = null,
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+    @JvmField internal var `onProgress`: UniffiCallbackInterfaceBuildProgressMethod0? = null,
 ) : Structure() {
     class UniffiByValue(
-        `onProgress`: UniffiCallbackInterfaceBuildProgressMethod0? = null,
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    ): UniffiVTableCallbackInterfaceBuildProgress(`onProgress`,`uniffiFree`,), Structure.ByValue
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+        `onProgress`: UniffiCallbackInterfaceBuildProgressMethod0? = null,
+    ): UniffiVTableCallbackInterfaceBuildProgress(`uniffiFree`,`uniffiClone`,`onProgress`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceBuildProgress) {
-        `onProgress` = other.`onProgress`
         `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
+        `onProgress` = other.`onProgress`
     }
 
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
-internal interface UniffiLib : Library {
-    companion object {
-        internal val INSTANCE: UniffiLib by lazy {
-            loadIndirect<UniffiLib>(componentName = "zephyr_mobile_core")
-            .also { lib: UniffiLib ->
-                uniffiCheckContractApiVersion(lib)
-                uniffiCheckApiChecksums(lib)
-                uniffiCallbackInterfaceBuildProgress.register(lib)
-                }
-        }
-        
-        // The Cleaner for the whole library
-        internal val CLEANER: UniffiCleaner by lazy {
-            UniffiCleaner.create()
-        }
+// For large crates we prevent `MethodTooLargeException` (see #2340)
+// N.B. the name of the extension is very misleading, since it is
+// rather `InterfaceTooLargeException`, caused by too many methods
+// in the interface for large crates.
+//
+// By splitting the otherwise huge interface into two parts
+// * UniffiLib (this)
+// * IntegrityCheckingUniffiLib
+// And all checksum methods are put into `IntegrityCheckingUniffiLib`
+// we allow for ~2x as many methods in the UniffiLib interface.
+//
+// Note: above all written when we used JNA's `loadIndirect` etc.
+// We now use JNA's "direct mapping" - unclear if same considerations apply exactly.
+internal object IntegrityCheckingUniffiLib {
+    init {
+        Native.register(IntegrityCheckingUniffiLib::class.java, findLibraryName(componentName = "zephyr_mobile_core"))
+        uniffiCheckContractApiVersion(this)
+        uniffiCheckApiChecksums(this)
     }
 
-    fun uniffi_zephyr_mobile_core_fn_clone_mihomoclient(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun uniffi_zephyr_mobile_core_fn_free_mihomoclient(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_mobile_core_fn_constructor_mihomoclient_new(`socketPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_active_connections(`ptr`: Pointer,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_close_all_connections(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_close_connection(`ptr`: Pointer,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_group_members(`ptr`: Pointer,`group`: RustBuffer.ByValue,`offset`: Int,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_host_trace(`ptr`: Pointer,`host`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_policy_groups(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_recent_hosts(`ptr`: Pointer,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_select_in_group(`ptr`: Pointer,`group`: RustBuffer.ByValue,`member`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_set_log_level(`ptr`: Pointer,`level`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_set_mode(`ptr`: Pointer,`mode`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_test_group(`ptr`: Pointer,`group`: RustBuffer.ByValue,`url`: RustBuffer.ByValue,`timeoutMs`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_version(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_clone_mobilecore(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun uniffi_zephyr_mobile_core_fn_free_mobilecore(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_mobile_core_fn_constructor_mobilecore_new(`dataDir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_apply_scene_change(`ptr`: Pointer,`sceneId`: RustBuffer.ByValue,`nodeId`: Long,`nowMillis`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_cached_latencies(`ptr`: Pointer,`ids`: RustBuffer.ByValue,`nowMillis`: Long,`maxAgeMillis`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_geo(`ptr`: Pointer,`kind`: RustBuffer.ByValue,`nowMillis`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    internal fun ensureInitialized() = Unit
+    external fun uniffi_zephyr_mobile_core_checksum_func_redact_diagnostic(
     ): Int
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_rule_layer(`ptr`: Pointer,`index`: Int,`name`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`note`: RustBuffer.ByValue,`defaultPolicy`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_rule_provider(`ptr`: Pointer,`name`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`nowMillis`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_delete_subscription(`ptr`: Pointer,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_due_subscriptions(`ptr`: Pointer,`nowMillis`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_failover_policy(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_fastest_nodes(`ptr`: Pointer,`query`: RustBuffer.ByValue,`limit`: Int,`nowMillis`: Long,`maxAgeMillis`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_geo_sources(`ptr`: Pointer,`nowMillis`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_global_node(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_host_override(`ptr`: Pointer,`host`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_import_subscription(`ptr`: Pointer,`name`: RustBuffer.ByValue,`url`: RustBuffer.ByValue,`fetched`: RustBuffer.ByValue,`autoUpdateHours`: Int,`progress`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_latency_test_batch(`ptr`: Pointer,`ids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_latency_ttl_hours(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_zephyr_mobile_core_checksum_func_core_greeting(
     ): Int
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_load_rules(`ptr`: Pointer,`finalPolicy`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_node_detail(`ptr`: Pointer,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_node_funnel(`ptr`: Pointer,`nowMillis`: Long,`maxAgeMillis`: Long,`thresholdMs`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_node_index(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_node_rows(`ptr`: Pointer,`token`: Long,`offset`: Long,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_override_host(`ptr`: Pointer,`host`: RustBuffer.ByValue,`target`: RustBuffer.ByValue,`sceneId`: RustBuffer.ByValue,`persistent`: Byte,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_global_change(`ptr`: Pointer,`nodeId`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_scene_change(`ptr`: Pointer,`sceneId`: RustBuffer.ByValue,`nodeId`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_scene_node_filter(`ptr`: Pointer,`sceneId`: RustBuffer.ByValue,`filter`: RustBuffer.ByValue,`nowMillis`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_subscription_update(`ptr`: Pointer,`id`: RustBuffer.ByValue,`fetched`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_query_nodes(`ptr`: Pointer,`query`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_from_subscriptions(`ptr`: Pointer,`progress`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_mock_nodes(`ptr`: Pointer,`scale`: Double,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_mock_nodes_with_progress(`ptr`: Pointer,`scale`: Double,`progress`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_nodes(`ptr`: Pointer,`sources`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_nodes_with_progress(`ptr`: Pointer,`sources`: RustBuffer.ByValue,`progress`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_record_latencies(`ptr`: Pointer,`samples`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_record_url_test(`ptr`: Pointer,`resultJson`: RustBuffer.ByValue,`nowMillis`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_exit(`ptr`: Pointer,`sceneId`: RustBuffer.ByValue,`ip`: RustBuffer.ByValue,`region`: RustBuffer.ByValue,`testedAt`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_probe(`ptr`: Pointer,`sceneId`: RustBuffer.ByValue,`success`: Byte,`nowMillis`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_service(`ptr`: Pointer,`sceneId`: RustBuffer.ByValue,`appId`: RustBuffer.ByValue,`ok`: Byte,`nowMillis`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_trace(`ptr`: Pointer,`sceneId`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`nowMillis`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_rule_providers(`ptr`: Pointer,`nowMillis`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_rule_stats(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config(`ptr`: Pointer,`subscriptionId`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config_notes(`ptr`: Pointer,`subscriptionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_scan_targets(`ptr`: Pointer,`query`: RustBuffer.ByValue,`limit`: Int,`nowMillis`: Long,`maxAgeMillis`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_candidates(`ptr`: Pointer,`sceneId`: RustBuffer.ByValue,`region`: RustBuffer.ByValue,`nowMillis`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_exit_probe(`ptr`: Pointer,`sceneId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_for_host(`ptr`: Pointer,`host`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_funnel(`ptr`: Pointer,`sceneId`: RustBuffer.ByValue,`nowMillis`: Long,`maxAgeMillis`: Long,`thresholdMs`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_probe_targets(`ptr`: Pointer,`sceneId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_scenes(`ptr`: Pointer,`nowMillis`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_seed_kernel_geodata(`ptr`: Pointer,`kernelHome`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_active_subscription(`ptr`: Pointer,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_failover_policy(`ptr`: Pointer,`policy`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_global_node(`ptr`: Pointer,`nodeId`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_latency_ttl_hours(`ptr`: Pointer,`hours`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_exception(`ptr`: Pointer,`sceneId`: RustBuffer.ByValue,`appId`: RustBuffer.ByValue,`nodeId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_node_filter(`ptr`: Pointer,`sceneId`: RustBuffer.ByValue,`filter`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_source(`ptr`: Pointer,`sceneId`: RustBuffer.ByValue,`source`: RustBuffer.ByValue,`nowMillis`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_subscription_auto_update(`ptr`: Pointer,`id`: RustBuffer.ByValue,`hours`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_storage_info(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_subscription_fetch_url(`ptr`: Pointer,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_subscriptions(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_subscriptions_summary(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_sync_subscription_rules(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_tcp_ping_targets(`ptr`: Pointer,`ids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_test_rule(`ptr`: Pointer,`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_tested_count(`ptr`: Pointer,`nowMillis`: Long,`maxAgeMillis`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    fun uniffi_zephyr_mobile_core_fn_method_mobilecore_update_subscription(`ptr`: Pointer,`id`: RustBuffer.ByValue,`fetched`: RustBuffer.ByValue,`progress`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_init_callback_vtable_buildprogress(`vtable`: UniffiVTableCallbackInterfaceBuildProgress,
-    ): Unit
-    fun uniffi_zephyr_mobile_core_fn_func_core_greeting(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_func_fetch_target(`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_func_is_public_fetch_address(`ip`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun uniffi_zephyr_mobile_core_fn_func_parse_import_payload(`payload`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_zephyr_mobile_core_fn_func_redact_diagnostic(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun ffi_zephyr_mobile_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun ffi_zephyr_mobile_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun ffi_zephyr_mobile_core_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun ffi_zephyr_mobile_core_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun ffi_zephyr_mobile_core_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_cancel_u8(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_free_u8(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_complete_u8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun ffi_zephyr_mobile_core_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_cancel_i8(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_free_i8(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_complete_i8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun ffi_zephyr_mobile_core_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_cancel_u16(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_free_u16(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_complete_u16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Short
-    fun ffi_zephyr_mobile_core_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_cancel_i16(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_free_i16(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_complete_i16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Short
-    fun ffi_zephyr_mobile_core_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_cancel_u32(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_free_u32(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_complete_u32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_zephyr_mobile_core_checksum_func_fetch_target(
     ): Int
-    fun ffi_zephyr_mobile_core_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_cancel_i32(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_free_i32(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_complete_i32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_zephyr_mobile_core_checksum_func_is_public_fetch_address(
     ): Int
-    fun ffi_zephyr_mobile_core_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_cancel_u64(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_free_u64(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_complete_u64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    fun ffi_zephyr_mobile_core_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_cancel_i64(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_free_i64(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_complete_i64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    fun ffi_zephyr_mobile_core_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_cancel_f32(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_free_f32(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_complete_f32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Float
-    fun ffi_zephyr_mobile_core_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_cancel_f64(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_free_f64(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_complete_f64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Double
-    fun ffi_zephyr_mobile_core_rust_future_poll_pointer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_cancel_pointer(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_free_pointer(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_complete_pointer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun ffi_zephyr_mobile_core_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_cancel_rust_buffer(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_free_rust_buffer(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun ffi_zephyr_mobile_core_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_cancel_void(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_free_void(`handle`: Long,
-    ): Unit
-    fun ffi_zephyr_mobile_core_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_zephyr_mobile_core_checksum_func_core_greeting(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_func_fetch_target(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_func_is_public_fetch_address(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_func_parse_import_payload(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_func_redact_diagnostic(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_active_connections(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_close_all_connections(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_close_connection(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_group_members(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_host_trace(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_policy_groups(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_recent_hosts(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_select_in_group(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_set_log_level(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_set_mode(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_test_group(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_version(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_apply_scene_change(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_cached_latencies(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_geo(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_rule_layer(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_rule_provider(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_delete_subscription(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_due_subscriptions(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_failover_policy(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_fastest_nodes(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_geo_sources(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_global_node(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_host_override(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_import_subscription(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_latency_test_batch(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_latency_ttl_hours(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_load_rules(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_detail(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_funnel(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_index(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_rows(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_override_host(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_global_change(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_scene_change(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_scene_node_filter(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_subscription_update(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_query_nodes(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_from_subscriptions(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_mock_nodes(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_mock_nodes_with_progress(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_nodes(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_nodes_with_progress(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_latencies(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_url_test(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_exit(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_probe(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_service(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_trace(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_rule_providers(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_rule_stats(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_notes(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_scan_targets(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_candidates(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_exit_probe(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_for_host(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_funnel(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_probe_targets(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_scenes(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_seed_kernel_geodata(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_active_subscription(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_failover_policy(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_global_node(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_latency_ttl_hours(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_exception(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_node_filter(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_source(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_subscription_auto_update(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_storage_info(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscription_fetch_url(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscriptions(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscriptions_summary(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_sync_subscription_rules(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_tcp_ping_targets(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_test_rule(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_tested_count(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_update_subscription(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_constructor_mihomoclient_new(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_constructor_mobilecore_new(
-    ): Short
-    fun uniffi_zephyr_mobile_core_checksum_method_buildprogress_on_progress(
-    ): Short
-    fun ffi_zephyr_mobile_core_uniffi_contract_version(
+    external fun uniffi_zephyr_mobile_core_checksum_func_parse_import_payload(
     ): Int
-    
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_cached_latencies(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_rule_layer(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_delete_subscription(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_due_subscriptions(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_fastest_nodes(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_import_subscription(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_load_rules(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_index(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_rows(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_subscription_update(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_query_nodes(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_from_subscriptions(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_mock_nodes(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_mock_nodes_with_progress(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_nodes(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_nodes_with_progress(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_latencies(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_rule_stats(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_notes(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_active_subscription(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_subscription_auto_update(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscription_fetch_url(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscriptions(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscriptions_summary(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_sync_subscription_rules(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_test_rule(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_update_subscription(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_failover_policy(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_probe(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_failover_policy(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_geo(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_geo_sources(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_seed_kernel_geodata(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_latency_test_batch(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_detail(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_funnel(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_url_test(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_scan_targets(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_funnel(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_tcp_ping_targets(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_tested_count(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_rule_provider(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_rule_providers(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_apply_scene_change(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_global_node(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_host_override(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_latency_ttl_hours(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_override_host(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_global_change(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_scene_change(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_scene_node_filter(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_exit(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_service(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_trace(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_candidates(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_exit_probe(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_for_host(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_probe_targets(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_scenes(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_global_node(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_latency_ttl_hours(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_exception(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_node_filter(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_source(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_storage_info(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_active_connections(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_close_all_connections(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_close_connection(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_group_members(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_host_trace(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_policy_groups(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_recent_hosts(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_select_in_group(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_set_log_level(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_set_mode(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_test_group(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_version(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_constructor_mobilecore_new(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_constructor_mihomoclient_new(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_buildprogress_on_progress(
+    ): Int
+    external fun ffi_zephyr_mobile_core_uniffi_contract_version(
+    ): Int
+
+        
 }
 
-private fun uniffiCheckContractApiVersion(lib: UniffiLib) {
+internal object UniffiLib {
+    
+    // The Cleaner for the whole library
+    internal val CLEANER: UniffiCleaner by lazy {
+        UniffiCleaner.create()
+    }
+    
+
+    init {
+        Native.register(UniffiLib::class.java, findLibraryName(componentName = "zephyr_mobile_core"))
+        uniffiEnsureInitialized()
+        uniffiCallbackInterfaceBuildProgress.register(this)
+        
+    }
+
+    internal fun ensureInitialized() = Unit
+    external fun uniffi_zephyr_mobile_core_fn_clone_mobilecore(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_zephyr_mobile_core_fn_free_mobilecore(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_constructor_mobilecore_new(`dataDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_cached_latencies(`ptr`: Long,`ids`: RustBuffer.ByValue,`nowMillis`: Long,`maxAgeMillis`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_rule_layer(`ptr`: Long,`index`: Int,`name`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`note`: RustBuffer.ByValue,`defaultPolicy`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_delete_subscription(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_due_subscriptions(`ptr`: Long,`nowMillis`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_fastest_nodes(`ptr`: Long,`query`: RustBuffer.ByValue,`limit`: Int,`nowMillis`: Long,`maxAgeMillis`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_import_subscription(`ptr`: Long,`name`: RustBuffer.ByValue,`url`: RustBuffer.ByValue,`fetched`: RustBuffer.ByValue,`autoUpdateHours`: Int,`progress`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_load_rules(`ptr`: Long,`finalPolicy`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_node_index(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_node_rows(`ptr`: Long,`token`: Long,`offset`: Long,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_subscription_update(`ptr`: Long,`id`: RustBuffer.ByValue,`fetched`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_query_nodes(`ptr`: Long,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_from_subscriptions(`ptr`: Long,`progress`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_mock_nodes(`ptr`: Long,`scale`: Double,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_mock_nodes_with_progress(`ptr`: Long,`scale`: Double,`progress`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_nodes(`ptr`: Long,`sources`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_nodes_with_progress(`ptr`: Long,`sources`: RustBuffer.ByValue,`progress`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_record_latencies(`ptr`: Long,`samples`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_rule_stats(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config(`ptr`: Long,`subscriptionId`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config_notes(`ptr`: Long,`subscriptionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_active_subscription(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_subscription_auto_update(`ptr`: Long,`id`: RustBuffer.ByValue,`hours`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_subscription_fetch_url(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_subscriptions(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_subscriptions_summary(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_sync_subscription_rules(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_test_rule(`ptr`: Long,`input`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_update_subscription(`ptr`: Long,`id`: RustBuffer.ByValue,`fetched`: RustBuffer.ByValue,`progress`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_failover_policy(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_probe(`ptr`: Long,`sceneId`: RustBuffer.ByValue,`success`: Byte,`nowMillis`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_failover_policy(`ptr`: Long,`policy`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_geo(`ptr`: Long,`kind`: RustBuffer.ByValue,`nowMillis`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_geo_sources(`ptr`: Long,`nowMillis`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_seed_kernel_geodata(`ptr`: Long,`kernelHome`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_latency_test_batch(`ptr`: Long,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_node_detail(`ptr`: Long,`id`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_node_funnel(`ptr`: Long,`nowMillis`: Long,`maxAgeMillis`: Long,`thresholdMs`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_record_url_test(`ptr`: Long,`resultJson`: RustBuffer.ByValue,`nowMillis`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_scan_targets(`ptr`: Long,`query`: RustBuffer.ByValue,`limit`: Int,`nowMillis`: Long,`maxAgeMillis`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_funnel(`ptr`: Long,`sceneId`: RustBuffer.ByValue,`nowMillis`: Long,`maxAgeMillis`: Long,`thresholdMs`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_tcp_ping_targets(`ptr`: Long,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_tested_count(`ptr`: Long,`nowMillis`: Long,`maxAgeMillis`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_rule_provider(`ptr`: Long,`name`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`nowMillis`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_rule_providers(`ptr`: Long,`nowMillis`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_apply_scene_change(`ptr`: Long,`sceneId`: RustBuffer.ByValue,`nodeId`: Long,`nowMillis`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_global_node(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_host_override(`ptr`: Long,`host`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_latency_ttl_hours(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_override_host(`ptr`: Long,`host`: RustBuffer.ByValue,`target`: RustBuffer.ByValue,`sceneId`: RustBuffer.ByValue,`persistent`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_global_change(`ptr`: Long,`nodeId`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_scene_change(`ptr`: Long,`sceneId`: RustBuffer.ByValue,`nodeId`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_scene_node_filter(`ptr`: Long,`sceneId`: RustBuffer.ByValue,`filter`: RustBuffer.ByValue,`nowMillis`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_exit(`ptr`: Long,`sceneId`: RustBuffer.ByValue,`ip`: RustBuffer.ByValue,`region`: RustBuffer.ByValue,`testedAt`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_service(`ptr`: Long,`sceneId`: RustBuffer.ByValue,`appId`: RustBuffer.ByValue,`ok`: Byte,`nowMillis`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_trace(`ptr`: Long,`sceneId`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`nowMillis`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_candidates(`ptr`: Long,`sceneId`: RustBuffer.ByValue,`region`: RustBuffer.ByValue,`nowMillis`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_exit_probe(`ptr`: Long,`sceneId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_for_host(`ptr`: Long,`host`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_probe_targets(`ptr`: Long,`sceneId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_scenes(`ptr`: Long,`nowMillis`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_global_node(`ptr`: Long,`nodeId`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_latency_ttl_hours(`ptr`: Long,`hours`: Int,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_exception(`ptr`: Long,`sceneId`: RustBuffer.ByValue,`appId`: RustBuffer.ByValue,`nodeId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_node_filter(`ptr`: Long,`sceneId`: RustBuffer.ByValue,`filter`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_source(`ptr`: Long,`sceneId`: RustBuffer.ByValue,`source`: RustBuffer.ByValue,`nowMillis`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_storage_info(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_clone_mihomoclient(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_zephyr_mobile_core_fn_free_mihomoclient(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_constructor_mihomoclient_new(`socketPath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_active_connections(`ptr`: Long,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_close_all_connections(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_close_connection(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_group_members(`ptr`: Long,`group`: RustBuffer.ByValue,`offset`: Int,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_host_trace(`ptr`: Long,`host`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_policy_groups(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_recent_hosts(`ptr`: Long,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_select_in_group(`ptr`: Long,`group`: RustBuffer.ByValue,`member`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_set_log_level(`ptr`: Long,`level`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_set_mode(`ptr`: Long,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_test_group(`ptr`: Long,`group`: RustBuffer.ByValue,`url`: RustBuffer.ByValue,`timeoutMs`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_version(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_init_callback_vtable_buildprogress(`vtable`: UniffiVTableCallbackInterfaceBuildProgress,
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_func_redact_diagnostic(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_func_core_greeting(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_func_fetch_target(`url`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_func_is_public_fetch_address(`ip`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_zephyr_mobile_core_fn_func_parse_import_payload(`payload`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun ffi_zephyr_mobile_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun ffi_zephyr_mobile_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun ffi_zephyr_mobile_core_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun ffi_zephyr_mobile_core_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_cancel_u8(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_free_u8(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_complete_u8(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun ffi_zephyr_mobile_core_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_cancel_i8(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_free_i8(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_complete_i8(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun ffi_zephyr_mobile_core_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_cancel_u16(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_free_u16(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_complete_u16(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun ffi_zephyr_mobile_core_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_cancel_i16(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_free_i16(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_complete_i16(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Short
+    external fun ffi_zephyr_mobile_core_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_cancel_u32(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_free_u32(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_complete_u32(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun ffi_zephyr_mobile_core_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_cancel_i32(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_free_i32(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_complete_i32(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun ffi_zephyr_mobile_core_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_cancel_u64(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_free_u64(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_complete_u64(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun ffi_zephyr_mobile_core_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_cancel_i64(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_free_i64(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_complete_i64(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun ffi_zephyr_mobile_core_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_cancel_f32(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_free_f32(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_complete_f32(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Float
+    external fun ffi_zephyr_mobile_core_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_cancel_f64(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_free_f64(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_complete_f64(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Double
+    external fun ffi_zephyr_mobile_core_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_cancel_rust_buffer(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_free_rust_buffer(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun ffi_zephyr_mobile_core_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_cancel_void(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_free_void(`handle`: Long,
+    ): Unit
+    external fun ffi_zephyr_mobile_core_rust_future_complete_void(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+
+        
+}
+
+private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
     // Get the bindings contract version from our ComponentInterface
-    val bindings_contract_version = 26
+    val bindings_contract_version = 33
     // Get the scaffolding contract version by calling the into the dylib
     val scaffolding_contract_version = lib.ffi_zephyr_mobile_core_uniffi_contract_version()
     if (bindings_contract_version != scaffolding_contract_version) {
         throw RuntimeException("UniFFI contract version mismatch: try cleaning and rebuilding your project")
     }
 }
-
 @Suppress("UNUSED_PARAMETER")
-private fun uniffiCheckApiChecksums(lib: UniffiLib) {
-    if (lib.uniffi_zephyr_mobile_core_checksum_func_core_greeting() != 3481.toShort()) {
+private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_func_redact_diagnostic() and 0xFFFF) != 8153) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_func_fetch_target() != 55269.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_func_core_greeting() and 0xFFFF) != 47295) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_func_is_public_fetch_address() != 57759.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_func_fetch_target() and 0xFFFF) != 43124) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_func_parse_import_payload() != 49370.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_func_is_public_fetch_address() and 0xFFFF) != 34207) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_func_redact_diagnostic() != 44515.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_func_parse_import_payload() and 0xFFFF) != 9072) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_active_connections() != 8862.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_cached_latencies() and 0xFFFF) != 51708) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_close_all_connections() != 61646.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_rule_layer() and 0xFFFF) != 34539) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_close_connection() != 31803.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_delete_subscription() and 0xFFFF) != 11328) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_group_members() != 53514.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_due_subscriptions() and 0xFFFF) != 21954) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_host_trace() != 9078.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_fastest_nodes() and 0xFFFF) != 36752) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_policy_groups() != 45489.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_import_subscription() and 0xFFFF) != 13425) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_recent_hosts() != 3573.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_load_rules() and 0xFFFF) != 64821) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_select_in_group() != 300.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_index() and 0xFFFF) != 36889) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_set_log_level() != 27714.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_rows() and 0xFFFF) != 21682) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_set_mode() != 26213.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_subscription_update() and 0xFFFF) != 2737) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_test_group() != 37978.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_query_nodes() and 0xFFFF) != 9225) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_version() != 52279.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_from_subscriptions() and 0xFFFF) != 15601) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_apply_scene_change() != 43586.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_mock_nodes() and 0xFFFF) != 47176) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_cached_latencies() != 41970.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_mock_nodes_with_progress() and 0xFFFF) != 53416) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_geo() != 16095.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_nodes() and 0xFFFF) != 52594) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_rule_layer() != 45440.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_nodes_with_progress() and 0xFFFF) != 11713) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_rule_provider() != 22374.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_latencies() and 0xFFFF) != 42315) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_delete_subscription() != 35061.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_rule_stats() and 0xFFFF) != 4821) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_due_subscriptions() != 39270.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config() and 0xFFFF) != 20682) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_failover_policy() != 44998.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_notes() and 0xFFFF) != 8216) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_fastest_nodes() != 1274.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_active_subscription() and 0xFFFF) != 8898) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_geo_sources() != 32785.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_subscription_auto_update() and 0xFFFF) != 4402) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_global_node() != 56704.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscription_fetch_url() and 0xFFFF) != 35689) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_host_override() != 18746.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscriptions() and 0xFFFF) != 29571) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_import_subscription() != 45715.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscriptions_summary() and 0xFFFF) != 13076) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_latency_test_batch() != 344.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_sync_subscription_rules() and 0xFFFF) != 27510) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_latency_ttl_hours() != 28451.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_test_rule() and 0xFFFF) != 42995) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_load_rules() != 40179.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_update_subscription() and 0xFFFF) != 55048) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_detail() != 17464.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_failover_policy() and 0xFFFF) != 365) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_funnel() != 52687.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_probe() and 0xFFFF) != 31953) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_index() != 24911.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_failover_policy() and 0xFFFF) != 39120) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_rows() != 21841.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_geo() and 0xFFFF) != 3246) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_override_host() != 5360.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_geo_sources() and 0xFFFF) != 63666) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_global_change() != 20284.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_seed_kernel_geodata() and 0xFFFF) != 41999) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_scene_change() != 49107.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_latency_test_batch() and 0xFFFF) != 9248) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_scene_node_filter() != 58442.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_detail() and 0xFFFF) != 10592) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_subscription_update() != 23752.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_node_funnel() and 0xFFFF) != 46404) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_query_nodes() != 48940.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_url_test() and 0xFFFF) != 53375) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_from_subscriptions() != 24861.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_scan_targets() and 0xFFFF) != 48421) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_mock_nodes() != 56758.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_funnel() and 0xFFFF) != 30836) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_mock_nodes_with_progress() != 6448.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_tcp_ping_targets() and 0xFFFF) != 29970) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_nodes() != 39735.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_tested_count() and 0xFFFF) != 50213) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_rebuild_nodes_with_progress() != 20747.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_rule_provider() and 0xFFFF) != 30294) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_latencies() != 29104.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_rule_providers() and 0xFFFF) != 64748) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_url_test() != 28438.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_apply_scene_change() and 0xFFFF) != 8117) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_exit() != 54284.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_global_node() and 0xFFFF) != 24597) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_probe() != 17449.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_host_override() and 0xFFFF) != 25778) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_service() != 1083.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_latency_ttl_hours() and 0xFFFF) != 8609) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_trace() != 6617.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_override_host() and 0xFFFF) != 31754) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_rule_providers() != 32902.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_global_change() and 0xFFFF) != 885) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_rule_stats() != 61033.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_scene_change() and 0xFFFF) != 5662) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config() != 46462.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_preview_scene_node_filter() and 0xFFFF) != 47783) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_notes() != 29257.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_exit() and 0xFFFF) != 58761) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_scan_targets() != 51767.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_service() and 0xFFFF) != 55419) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_candidates() != 42848.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_report_scene_trace() and 0xFFFF) != 37566) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_exit_probe() != 40239.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_candidates() and 0xFFFF) != 23719) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_for_host() != 35644.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_exit_probe() and 0xFFFF) != 18184) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_funnel() != 37880.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_for_host() and 0xFFFF) != 13464) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_probe_targets() != 46639.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_scene_probe_targets() and 0xFFFF) != 13976) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_scenes() != 51937.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_scenes() and 0xFFFF) != 1006) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_seed_kernel_geodata() != 38773.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_global_node() and 0xFFFF) != 50077) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_active_subscription() != 6446.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_latency_ttl_hours() and 0xFFFF) != 40361) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_failover_policy() != 8372.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_exception() and 0xFFFF) != 43243) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_global_node() != 52568.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_node_filter() and 0xFFFF) != 40521) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_latency_ttl_hours() != 22838.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_source() and 0xFFFF) != 7360) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_exception() != 4651.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_storage_info() and 0xFFFF) != 64872) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_node_filter() != 20522.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_active_connections() and 0xFFFF) != 4940) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_source() != 34889.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_close_all_connections() and 0xFFFF) != 65267) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_subscription_auto_update() != 44049.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_close_connection() and 0xFFFF) != 35863) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_storage_info() != 53541.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_group_members() and 0xFFFF) != 6008) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscription_fetch_url() != 43374.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_host_trace() and 0xFFFF) != 8424) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscriptions() != 57975.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_policy_groups() and 0xFFFF) != 32034) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscriptions_summary() != 18705.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_recent_hosts() and 0xFFFF) != 35002) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_sync_subscription_rules() != 47083.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_select_in_group() and 0xFFFF) != 33650) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_tcp_ping_targets() != 53458.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_set_log_level() and 0xFFFF) != 822) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_test_rule() != 8556.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_set_mode() and 0xFFFF) != 12552) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_tested_count() != 44270.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_test_group() and 0xFFFF) != 31181) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_update_subscription() != 7462.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_version() and 0xFFFF) != 945) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_constructor_mihomoclient_new() != 36552.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_constructor_mobilecore_new() and 0xFFFF) != 15789) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_constructor_mobilecore_new() != 4167.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_constructor_mihomoclient_new() and 0xFFFF) != 26630) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_zephyr_mobile_core_checksum_method_buildprogress_on_progress() != 45870.toShort()) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_buildprogress_on_progress() and 0xFFFF) != 65244) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+}
+
+/**
+ * @suppress
+ */
+public fun uniffiEnsureInitialized() {
+    // Call arbitrary methods on IntegrityCheckingUniffiLib and UniffiLib to ensure that
+    // their init blocks run. This ensures initialization across crates works as expected.
+    IntegrityCheckingUniffiLib.ensureInitialized()
+    UniffiLib.ensureInitialized()
 }
 
 // Async support
@@ -1685,8 +1535,33 @@ interface Disposable {
     fun destroy()
     companion object {
         fun destroy(vararg args: Any?) {
-            args.filterIsInstance<Disposable>()
-                .forEach(Disposable::destroy)
+            for (arg in args) {
+                when (arg) {
+                    is Disposable -> arg.destroy()
+                    is ArrayList<*> -> {
+                        for (idx in arg.indices) {
+                            val element = arg[idx]
+                            if (element is Disposable) {
+                                element.destroy()
+                            }
+                        }
+                    }
+                    is Map<*, *> -> {
+                        for (element in arg.values) {
+                            if (element is Disposable) {
+                                element.destroy()
+                            }
+                        }
+                    }
+                    is Iterable<*> -> {
+                        for (element in arg) {
+                            if (element is Disposable) {
+                                element.destroy()
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1707,17 +1582,127 @@ inline fun <T : Disposable?, R> T.use(block: (T) -> R) =
     }
 
 /** 
+ * Placeholder object used to signal that we're constructing an interface with a FFI handle.
+ *
+ * This is the first argument for interface constructors that input a raw handle. It exists is that
+ * so we can avoid signature conflicts when an interface has a regular constructor than inputs a
+ * Long.
+ *
+ * @suppress
+ * */
+object UniffiWithHandle
+
+/** 
  * Used to instantiate an interface without an actual pointer, for fakes in tests, mostly.
  *
  * @suppress
  * */
-object NoPointer
+object NoHandle// Magic number for the Rust proxy to call using the same mechanism as every other method,
+// to free the callback once it's dropped by Rust.
+internal const val IDX_CALLBACK_FREE = 0
+// Callback return codes
+internal const val UNIFFI_CALLBACK_SUCCESS = 0
+internal const val UNIFFI_CALLBACK_ERROR = 1
+internal const val UNIFFI_CALLBACK_UNEXPECTED_ERROR = 2
+
+/**
+ * @suppress
+ */
+public abstract class FfiConverterCallbackInterface<CallbackInterface: Any>: FfiConverter<CallbackInterface, Long> {
+    internal val handleMap = UniffiHandleMap<CallbackInterface>()
+
+    internal fun drop(handle: Long) {
+        handleMap.remove(handle)
+    }
+
+    override fun lift(value: Long): CallbackInterface {
+        return handleMap.get(value)
+    }
+
+    override fun read(buf: ByteBuffer) = lift(buf.getLong())
+
+    override fun lower(value: CallbackInterface) = handleMap.insert(value)
+
+    override fun allocationSize(value: CallbackInterface) = 8UL
+
+    override fun write(value: CallbackInterface, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+/**
+ * The cleaner interface for Object finalization code to run.
+ * This is the entry point to any implementation that we're using.
+ *
+ * The cleaner registers objects and returns cleanables, so now we are
+ * defining a `UniffiCleaner` with a `UniffiClenaer.Cleanable` to abstract the
+ * different implmentations available at compile time.
+ *
+ * @suppress
+ */
+interface UniffiCleaner {
+    interface Cleanable {
+        fun clean()
+    }
+
+    fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable
+
+    companion object
+}
+
+// The fallback Jna cleaner, which is available for both Android, and the JVM.
+private class UniffiJnaCleaner : UniffiCleaner {
+    private val cleaner = com.sun.jna.internal.Cleaner.getCleaner()
+
+    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
+        UniffiJnaCleanable(cleaner.register(value, cleanUpTask))
+}
+
+private class UniffiJnaCleanable(
+    private val cleanable: com.sun.jna.internal.Cleaner.Cleanable,
+) : UniffiCleaner.Cleanable {
+    override fun clean() = cleanable.clean()
+}
+
+
+// We decide at uniffi binding generation time whether we were
+// using Android or not.
+// There are further runtime checks to chose the correct implementation
+// of the cleaner.
+private fun UniffiCleaner.Companion.create(): UniffiCleaner =
+    try {
+        // For safety's sake: if the library hasn't been run in android_cleaner = true
+        // mode, but is being run on Android, then we still need to think about
+        // Android API versions.
+        // So we check if java.lang.ref.Cleaner is there, and use that…
+        java.lang.Class.forName("java.lang.ref.Cleaner")
+        JavaLangRefCleaner()
+    } catch (e: ClassNotFoundException) {
+        // … otherwise, fallback to the JNA cleaner.
+        UniffiJnaCleaner()
+    }
+
+private class JavaLangRefCleaner : UniffiCleaner {
+    val cleaner = java.lang.ref.Cleaner.create()
+
+    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
+        JavaLangRefCleanable(cleaner.register(value, cleanUpTask))
+}
+
+private class JavaLangRefCleanable(
+    val cleanable: java.lang.ref.Cleaner.Cleanable
+) : UniffiCleaner.Cleanable {
+    override fun clean() = cleanable.clean()
+}
 
 /**
  * @suppress
  */
 public object FfiConverterUShort: FfiConverter<UShort, Short> {
     override fun lift(value: Short): UShort {
+        return value.toUShort()
+    }
+
+    fun lift(value: Int): UShort {
         return value.toUShort()
     }
 
@@ -1955,21 +1940,18 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 }
 
 
-// This template implements a class for working with a Rust struct via a Pointer/Arc<T>
+// This template implements a class for working with a Rust struct via a handle
 // to the live Rust struct on the other side of the FFI.
-//
-// Each instance implements core operations for working with the Rust `Arc<T>` and the
-// Kotlin Pointer to work with the live Rust struct on the other side of the FFI.
 //
 // There's some subtlety here, because we have to be careful not to operate on a Rust
 // struct after it has been dropped, and because we must expose a public API for freeing
 // theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
 //
-//   * Each instance holds an opaque pointer to the underlying Rust struct.
-//     Method calls need to read this pointer from the object's state and pass it in to
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
 //     the Rust FFI.
 //
-//   * When an instance is no longer needed, its pointer should be passed to a
+//   * When an instance is no longer needed, its handle should be passed to a
 //     special destructor function provided by the Rust FFI, which will drop the
 //     underlying Rust struct.
 //
@@ -1994,13 +1976,13 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 //      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
 //         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
 //
-// If we try to implement this with mutual exclusion on access to the pointer, there is the
+// If we try to implement this with mutual exclusion on access to the handle, there is the
 // possibility of a race between a method call and a concurrent call to `destroy`:
 //
-//    * Thread A starts a method call, reads the value of the pointer, but is interrupted
-//      before it can pass the pointer over the FFI to Rust.
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
 //    * Thread B calls `destroy` and frees the underlying Rust struct.
-//    * Thread A resumes, passing the already-read pointer value to Rust and triggering
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
 //      a use-after-free.
 //
 // One possible solution would be to use a `ReadWriteLock`, with each method call taking
@@ -2053,69 +2035,6 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 //
 
 
-/**
- * The cleaner interface for Object finalization code to run.
- * This is the entry point to any implementation that we're using.
- *
- * The cleaner registers objects and returns cleanables, so now we are
- * defining a `UniffiCleaner` with a `UniffiClenaer.Cleanable` to abstract the
- * different implmentations available at compile time.
- *
- * @suppress
- */
-interface UniffiCleaner {
-    interface Cleanable {
-        fun clean()
-    }
-
-    fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable
-
-    companion object
-}
-
-// The fallback Jna cleaner, which is available for both Android, and the JVM.
-private class UniffiJnaCleaner : UniffiCleaner {
-    private val cleaner = com.sun.jna.internal.Cleaner.getCleaner()
-
-    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
-        UniffiJnaCleanable(cleaner.register(value, cleanUpTask))
-}
-
-private class UniffiJnaCleanable(
-    private val cleanable: com.sun.jna.internal.Cleaner.Cleanable,
-) : UniffiCleaner.Cleanable {
-    override fun clean() = cleanable.clean()
-}
-
-// We decide at uniffi binding generation time whether we were
-// using Android or not.
-// There are further runtime checks to chose the correct implementation
-// of the cleaner.
-private fun UniffiCleaner.Companion.create(): UniffiCleaner =
-    try {
-        // For safety's sake: if the library hasn't been run in android_cleaner = true
-        // mode, but is being run on Android, then we still need to think about
-        // Android API versions.
-        // So we check if java.lang.ref.Cleaner is there, and use that…
-        java.lang.Class.forName("java.lang.ref.Cleaner")
-        JavaLangRefCleaner()
-    } catch (e: ClassNotFoundException) {
-        // … otherwise, fallback to the JNA cleaner.
-        UniffiJnaCleaner()
-    }
-
-private class JavaLangRefCleaner : UniffiCleaner {
-    val cleaner = java.lang.ref.Cleaner.create()
-
-    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
-        JavaLangRefCleanable(cleaner.register(value, cleanUpTask))
-}
-
-private class JavaLangRefCleanable(
-    val cleanable: java.lang.ref.Cleaner.Cleanable
-) : UniffiCleaner.Cleanable {
-    override fun clean() = cleanable.clean()
-}
 public interface MihomoClientInterface {
     
     /**
@@ -2170,39 +2089,53 @@ public interface MihomoClientInterface {
     companion object
 }
 
-open class MihomoClient: Disposable, AutoCloseable, MihomoClientInterface {
+open class MihomoClient: Disposable, AutoCloseable, MihomoClientInterface
+{
 
-    constructor(pointer: Pointer) {
-        this.pointer = pointer
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
     }
 
     /**
+     * @suppress
+     *
      * This constructor can be used to instantiate a fake object. Only used for tests. Any
      * attempt to actually use an object constructed this way will fail as there is no
      * connected Rust object.
      */
     @Suppress("UNUSED_PARAMETER")
-    constructor(noPointer: NoPointer) {
-        this.pointer = null
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
     }
     /**
      * socket：zm_start 时传入的 external-controller-unix 路径。
      */
     constructor(`socketPath`: kotlin.String) :
-        this(
+        this(UniffiWithHandle, 
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_constructor_mihomoclient_new(
+    UniffiLib.uniffi_zephyr_mobile_core_fn_constructor_mihomoclient_new(
+    
+        
         FfiConverterString.lower(`socketPath`),_status)
 }
     )
 
-    protected val pointer: Pointer?
-    protected val cleanable: UniffiCleaner.Cleanable
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
 
     private val wasDestroyed = AtomicBoolean(false)
     private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
 
     override fun destroy() {
         // Only allow a single call to this method.
@@ -2210,7 +2143,7 @@ open class MihomoClient: Disposable, AutoCloseable, MihomoClientInterface {
         if (this.wasDestroyed.compareAndSet(false, true)) {
             // This decrement always matches the initial count of 1 given at creation time.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
@@ -2220,7 +2153,7 @@ open class MihomoClient: Disposable, AutoCloseable, MihomoClientInterface {
         this.destroy()
     }
 
-    internal inline fun <R> callWithPointer(block: (ptr: Pointer) -> R): R {
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
         do {
@@ -2232,32 +2165,45 @@ open class MihomoClient: Disposable, AutoCloseable, MihomoClientInterface {
                 throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
             }
         } while (! this.callCounter.compareAndSet(c, c + 1L))
-        // Now we can safely do the method call without the pointer being freed concurrently.
+        // Now we can safely do the method call without the handle being freed concurrently.
         try {
-            return block(this.uniffiClonePointer())
+            return block(this.uniffiCloneHandle())
         } finally {
             // This decrement always matches the increment we performed above.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
 
     // Use a static inner class instead of a closure so as not to accidentally
     // capture `this` as part of the cleanable's action.
-    private class UniffiCleanAction(private val pointer: Pointer?) : Runnable {
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
         override fun run() {
-            pointer?.let { ptr ->
-                uniffiRustCall { status ->
-                    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_free_mihomoclient(ptr, status)
-                }
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_zephyr_mobile_core_fn_free_mihomoclient(handle, status)
             }
         }
     }
 
-    fun uniffiClonePointer(): Pointer {
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
         return uniffiRustCall() { status ->
-            UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_clone_mihomoclient(pointer!!, status)
+            UniffiLib.uniffi_zephyr_mobile_core_fn_clone_mihomoclient(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
 
@@ -2267,10 +2213,12 @@ open class MihomoClient: Disposable, AutoCloseable, MihomoClientInterface {
      */
     @Throws(MobileException::class)override fun `activeConnections`(`limit`: kotlin.UInt): List<ConnectionInfo> {
             return FfiConverterSequenceTypeConnectionInfo.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mihomoclient_active_connections(
-        it, FfiConverterUInt.lower(`limit`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mihomoclient_active_connections(
+        it,
+        
+        FfiConverterUInt.lower(`limit`),_status)
 }
     }
     )
@@ -2280,10 +2228,11 @@ open class MihomoClient: Disposable, AutoCloseable, MihomoClientInterface {
     
     @Throws(MobileException::class)override fun `closeAllConnections`()
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mihomoclient_close_all_connections(
-        it, _status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mihomoclient_close_all_connections(
+        it,
+        _status)
 }
     }
     
@@ -2292,10 +2241,12 @@ open class MihomoClient: Disposable, AutoCloseable, MihomoClientInterface {
     
     @Throws(MobileException::class)override fun `closeConnection`(`id`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mihomoclient_close_connection(
-        it, FfiConverterString.lower(`id`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mihomoclient_close_connection(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
 }
     }
     
@@ -2307,10 +2258,14 @@ open class MihomoClient: Disposable, AutoCloseable, MihomoClientInterface {
      */
     @Throws(MobileException::class)override fun `groupMembers`(`group`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt): List<GroupMember> {
             return FfiConverterSequenceTypeGroupMember.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mihomoclient_group_members(
-        it, FfiConverterString.lower(`group`),FfiConverterUInt.lower(`offset`),FfiConverterUInt.lower(`limit`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mihomoclient_group_members(
+        it,
+        
+        FfiConverterString.lower(`group`),
+        FfiConverterUInt.lower(`offset`),
+        FfiConverterUInt.lower(`limit`),_status)
 }
     }
     )
@@ -2323,10 +2278,12 @@ open class MihomoClient: Disposable, AutoCloseable, MihomoClientInterface {
      */
     @Throws(MobileException::class)override fun `hostTrace`(`host`: kotlin.String): HostTrace {
             return FfiConverterTypeHostTrace.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mihomoclient_host_trace(
-        it, FfiConverterString.lower(`host`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mihomoclient_host_trace(
+        it,
+        
+        FfiConverterString.lower(`host`),_status)
 }
     }
     )
@@ -2339,10 +2296,11 @@ open class MihomoClient: Disposable, AutoCloseable, MihomoClientInterface {
      */
     @Throws(MobileException::class)override fun `policyGroups`(): List<PolicyGroup> {
             return FfiConverterSequenceTypePolicyGroup.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mihomoclient_policy_groups(
-        it, _status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mihomoclient_policy_groups(
+        it,
+        _status)
 }
     }
     )
@@ -2355,10 +2313,12 @@ open class MihomoClient: Disposable, AutoCloseable, MihomoClientInterface {
      */
     @Throws(MobileException::class)override fun `recentHosts`(`limit`: kotlin.UInt): List<HostActivity> {
             return FfiConverterSequenceTypeHostActivity.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mihomoclient_recent_hosts(
-        it, FfiConverterUInt.lower(`limit`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mihomoclient_recent_hosts(
+        it,
+        
+        FfiConverterUInt.lower(`limit`),_status)
 }
     }
     )
@@ -2368,10 +2328,13 @@ open class MihomoClient: Disposable, AutoCloseable, MihomoClientInterface {
     
     @Throws(MobileException::class)override fun `selectInGroup`(`group`: kotlin.String, `member`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mihomoclient_select_in_group(
-        it, FfiConverterString.lower(`group`),FfiConverterString.lower(`member`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mihomoclient_select_in_group(
+        it,
+        
+        FfiConverterString.lower(`group`),
+        FfiConverterString.lower(`member`),_status)
 }
     }
     
@@ -2384,10 +2347,12 @@ open class MihomoClient: Disposable, AutoCloseable, MihomoClientInterface {
      */
     @Throws(MobileException::class)override fun `setLogLevel`(`level`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mihomoclient_set_log_level(
-        it, FfiConverterString.lower(`level`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mihomoclient_set_log_level(
+        it,
+        
+        FfiConverterString.lower(`level`),_status)
 }
     }
     
@@ -2399,10 +2364,12 @@ open class MihomoClient: Disposable, AutoCloseable, MihomoClientInterface {
      */
     @Throws(MobileException::class)override fun `setMode`(`mode`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mihomoclient_set_mode(
-        it, FfiConverterString.lower(`mode`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mihomoclient_set_mode(
+        it,
+        
+        FfiConverterString.lower(`mode`),_status)
 }
     }
     
@@ -2414,10 +2381,14 @@ open class MihomoClient: Disposable, AutoCloseable, MihomoClientInterface {
      */
     @Throws(MobileException::class)override fun `testGroup`(`group`: kotlin.String, `url`: kotlin.String, `timeoutMs`: kotlin.UInt): List<GroupMember> {
             return FfiConverterSequenceTypeGroupMember.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mihomoclient_test_group(
-        it, FfiConverterString.lower(`group`),FfiConverterString.lower(`url`),FfiConverterUInt.lower(`timeoutMs`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mihomoclient_test_group(
+        it,
+        
+        FfiConverterString.lower(`group`),
+        FfiConverterString.lower(`url`),
+        FfiConverterUInt.lower(`timeoutMs`),_status)
 }
     }
     )
@@ -2427,10 +2398,11 @@ open class MihomoClient: Disposable, AutoCloseable, MihomoClientInterface {
     
     @Throws(MobileException::class)override fun `version`(): kotlin.String {
             return FfiConverterString.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mihomoclient_version(
-        it, _status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mihomoclient_version(
+        it,
+        _status)
 }
     }
     )
@@ -2440,55 +2412,54 @@ open class MihomoClient: Disposable, AutoCloseable, MihomoClientInterface {
     
 
     
+
+
     
+    
+    /**
+     * @suppress
+     */
     companion object
     
 }
 
+
 /**
  * @suppress
  */
-public object FfiConverterTypeMihomoClient: FfiConverter<MihomoClient, Pointer> {
-
-    override fun lower(value: MihomoClient): Pointer {
-        return value.uniffiClonePointer()
+public object FfiConverterTypeMihomoClient: FfiConverter<MihomoClient, Long> {
+    override fun lower(value: MihomoClient): Long {
+        return value.uniffiCloneHandle()
     }
 
-    override fun lift(value: Pointer): MihomoClient {
-        return MihomoClient(value)
+    override fun lift(value: Long): MihomoClient {
+        return MihomoClient(UniffiWithHandle, value)
     }
 
     override fun read(buf: ByteBuffer): MihomoClient {
-        // The Rust code always writes pointers as 8 bytes, and will
-        // fail to compile if they don't fit.
-        return lift(Pointer(buf.getLong()))
+        return lift(buf.getLong())
     }
 
     override fun allocationSize(value: MihomoClient) = 8UL
 
     override fun write(value: MihomoClient, buf: ByteBuffer) {
-        // The Rust code always expects pointers written as 8 bytes,
-        // and will fail to compile if they don't fit.
-        buf.putLong(Pointer.nativeValue(lower(value)))
+        buf.putLong(lower(value))
     }
 }
 
 
-// This template implements a class for working with a Rust struct via a Pointer/Arc<T>
+// This template implements a class for working with a Rust struct via a handle
 // to the live Rust struct on the other side of the FFI.
-//
-// Each instance implements core operations for working with the Rust `Arc<T>` and the
-// Kotlin Pointer to work with the live Rust struct on the other side of the FFI.
 //
 // There's some subtlety here, because we have to be careful not to operate on a Rust
 // struct after it has been dropped, and because we must expose a public API for freeing
 // theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
 //
-//   * Each instance holds an opaque pointer to the underlying Rust struct.
-//     Method calls need to read this pointer from the object's state and pass it in to
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
 //     the Rust FFI.
 //
-//   * When an instance is no longer needed, its pointer should be passed to a
+//   * When an instance is no longer needed, its handle should be passed to a
 //     special destructor function provided by the Rust FFI, which will drop the
 //     underlying Rust struct.
 //
@@ -2513,13 +2484,13 @@ public object FfiConverterTypeMihomoClient: FfiConverter<MihomoClient, Pointer> 
 //      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
 //         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
 //
-// If we try to implement this with mutual exclusion on access to the pointer, there is the
+// If we try to implement this with mutual exclusion on access to the handle, there is the
 // possibility of a race between a method call and a concurrent call to `destroy`:
 //
-//    * Thread A starts a method call, reads the value of the pointer, but is interrupted
-//      before it can pass the pointer over the FFI to Rust.
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
 //    * Thread B calls `destroy` and frees the underlying Rust struct.
-//    * Thread A resumes, passing the already-read pointer value to Rust and triggering
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
 //      a use-after-free.
 //
 // One possible solution would be to use a `ReadWriteLock`, with each method call taking
@@ -2574,27 +2545,15 @@ public object FfiConverterTypeMihomoClient: FfiConverter<MihomoClient, Pointer> 
 
 public interface MobileCoreInterface {
     
-    fun `applySceneChange`(`sceneId`: kotlin.String, `nodeId`: kotlin.ULong, `nowMillis`: kotlin.Long): SceneApply
-    
     /**
      * 按 id 取缓存延迟：None = 未测或超过 max_age_millis（<=0 不过期）；-1 = 超时。顺序与 ids 一致。
      */
     fun `cachedLatencies`(`ids`: List<kotlin.ULong>, `nowMillis`: kotlin.Long, `maxAgeMillis`: kotlin.Long): List<kotlin.Int?>
     
     /**
-     * 平台把 dat 下载到 `geoSources()` 给的 path 后调用：编译该类全部用到的分类，返回编译的层数。
-     */
-    fun `compileGeo`(`kind`: GeoKind, `nowMillis`: kotlin.Long): kotlin.UInt
-    
-    /**
      * 编译一层规则（文本为 Clash 规则行或规则集 payload）。index 决定匹配顺序。
      */
     fun `compileRuleLayer`(`index`: kotlin.UInt, `name`: kotlin.String, `kind`: LayerKind, `note`: kotlin.String, `defaultPolicy`: kotlin.String, `text`: kotlin.String): RuleLayerInfo
-    
-    /**
-     * 平台拉到规则集正文后交回：编译为对应层并热加载全部规则。
-     */
-    fun `compileRuleProvider`(`name`: kotlin.String, `body`: kotlin.String, `nowMillis`: kotlin.Long): RuleLayerInfo
     
     fun `deleteSubscription`(`id`: kotlin.String)
     
@@ -2603,8 +2562,6 @@ public interface MobileCoreInterface {
      */
     fun `dueSubscriptions`(`nowMillis`: kotlin.Long): List<kotlin.String>
     
-    fun `failoverPolicy`(): FailoverPolicy
-    
     /**
      * 查询结果里已测速节点，用桌面端 smart_selector 打分排序后取前 limit 个（未测/过期不出现）。
      * 先按最近延迟预筛 256 个再打分，千万级库里也只对少量节点计算。
@@ -2612,35 +2569,15 @@ public interface MobileCoreInterface {
      */
     fun `fastestNodes`(`query`: kotlin.String, `limit`: kotlin.UInt, `nowMillis`: kotlin.Long, `maxAgeMillis`: kotlin.Long): List<RankedNode>
     
-    fun `geoSources`(`nowMillis`: kotlin.Long): List<GeoSource>
-    
-    fun `globalNode`(): kotlin.ULong?
-    
-    fun `hostOverride`(`host`: kotlin.String): HostOverride?
-    
     /**
      * 导入并重建节点库。url 可空（剪贴板/文件导入）。
      */
     fun `importSubscription`(`name`: kotlin.String, `url`: kotlin.String?, `fetched`: FetchedSubscription, `autoUpdateHours`: kotlin.Int, `progress`: BuildProgress?): Subscription
     
     /**
-     * 给 `zm_url_test` 的一批代理定义（JSON 数组，name = id 十六进制）。超过 512 个报错；找不到定义的 id 跳过。
-     */
-    fun `latencyTestBatch`(`ids`: List<kotlin.ULong>): kotlin.String
-    
-    fun `latencyTtlHours`(): kotlin.UInt
-    
-    /**
      * 重新加载 rules/ 下全部层（按文件名序），final_policy 为 MATCH 的去向（通常是场景 "other"）。
      */
     fun `loadRules`(`finalPolicy`: kotlin.String): RuleStats
-    
-    fun `nodeDetail`(`id`: kotlin.ULong): NodeDetail
-    
-    /**
-     * 漏斗计数（§15.c）。只看每个节点最近一次样本；max_age ≤ 0 不限新鲜度；threshold_ms ≤ 0 按 300。
-     */
-    fun `nodeFunnel`(`nowMillis`: kotlin.Long, `maxAgeMillis`: kotlin.Long, `thresholdMs`: kotlin.Int): NodeFunnel
     
     fun `nodeIndex`(): NodeIndex
     
@@ -2648,23 +2585,6 @@ public interface MobileCoreInterface {
      * offset：结果集内节点序号（不含分区头行）。
      */
     fun `nodeRows`(`token`: kotlin.ULong, `offset`: kotlin.ULong, `limit`: kotlin.UInt): NodePage
-    
-    /**
-     * 连接轨迹里的覆写（contract §13）。改完需重载；persistent = false 不落盘。
-     */
-    fun `overrideHost`(`host`: kotlin.String, `target`: TraceTarget, `sceneId`: kotlin.String?, `persistent`: kotlin.Boolean)
-    
-    /**
-     * 全局模式换出口的预览（"所有流量均经由新加坡 02。场景已暂停。"）：影响全部应用。
-     */
-    fun `previewGlobalChange`(`nodeId`: kotlin.ULong): ExitChange
-    
-    fun `previewSceneChange`(`sceneId`: kotlin.String, `nodeId`: kotlin.ULong): ExitChange
-    
-    /**
-     * §15.h 预览节点过滤："22 个中 14 个支持 4K"；当前节点不满足时给出最快的满足候选与出口变化。
-     */
-    fun `previewSceneNodeFilter`(`sceneId`: kotlin.String, `filter`: SceneNodeFilter, `nowMillis`: kotlin.Long): NodeFilterPreview
     
     /**
      * "更新前显示更改"：不落盘。
@@ -2702,37 +2622,6 @@ public interface MobileCoreInterface {
      */
     fun `recordLatencies`(`samples`: List<LatencySample>)
     
-    /**
-     * `zm_url_test` 的返回 JSON 入延迟缓存，返回记录下的样本（供 latencyUpdates 推送）。
-     */
-    fun `recordUrlTest`(`resultJson`: kotlin.String, `nowMillis`: kotlin.Long): List<LatencySample>
-    
-    /**
-     * 平台测得出口后回填（"198.51.100.7 · 美国"）。
-     */
-    fun `reportSceneExit`(`sceneId`: kotlin.String, `ip`: kotlin.String, `region`: kotlin.String?, `testedAt`: kotlin.Long)
-    
-    /**
-     * 平台对场景当前出口做健康探测（或连接失败）后上报。达到阈值且不在冷却期时，
-     * 自动换到热备里最优的节点并返回动作；否则 None。
-     *
-     * AI 场景永不自动切换（原型 index.html 672–675：AI 出口 IP 只能在用户确认后更改；
-     * 应用例外如 Claude 固定出口也不被任何自动逻辑改动）：照常计数，但恒返回 None，平台只提示。
-     */
-    fun `reportSceneProbe`(`sceneId`: kotlin.String, `success`: kotlin.Boolean, `nowMillis`: kotlin.Long): SceneFailover?
-    
-    /**
-     * 平台探测某服务后上报；只记录，不触发任何切换（AI 出口仅用户确认后更改，§14.y）。
-     */
-    fun `reportSceneService`(`sceneId`: kotlin.String, `appId`: kotlin.String, `ok`: kotlin.Boolean, `nowMillis`: kotlin.Long)
-    
-    /**
-     * 平台把 trace 响应正文交回；解析出 ip 与地区代码后回填出口。返回出口 IP。
-     */
-    fun `reportSceneTrace`(`sceneId`: kotlin.String, `body`: kotlin.String, `nowMillis`: kotlin.Long): kotlin.String
-    
-    fun `ruleProviders`(`nowMillis`: kotlin.Long): List<RuleProvider>
-    
     fun `ruleStats`(): RuleStats
     
     /**
@@ -2746,11 +2635,153 @@ public interface MobileCoreInterface {
     fun `runtimeConfigNotes`(`subscriptionId`: kotlin.String): List<kotlin.String>
     
     /**
+     * 设为生效订阅（契约 §22.a）：移到订阅列表第一位，随后同步第 2 层订阅规则并热加载。
+     * 节点库不重建（各订阅的节点都在库里，顺序不影响查询）。隧道运行中平台随后重写配置并 reloadConfig。
+     */
+    fun `setActiveSubscription`(`id`: kotlin.String): List<Subscription>
+    
+    /**
+     * 改订阅的自动更新间隔（小时，0 = 手动，0–720，越界 Invalid）。设置页"自动更新"改动时，
+     * 平台对每个间隔 > 0 的订阅调用（契约 §16.c / §16.g）。返回更新后的订阅。
+     */
+    fun `setSubscriptionAutoUpdate`(`id`: kotlin.String, `hours`: kotlin.Int): Subscription
+    
+    /**
+     * 平台拉取用的完整 URL（不出现在 Subscription.url 里）。
+     */
+    fun `subscriptionFetchUrl`(`id`: kotlin.String): kotlin.String?
+    
+    fun `subscriptions`(): List<Subscription>
+    
+    fun `subscriptionsSummary`(): SubscriptionsSummary
+    
+    /**
+     * 规则页第 2 层"订阅规则"：生效订阅（列表第一个，与运行配置一致）的 rules 编译进 rules/001.zr，
+     * MATCH 的去向作为最终策略；没有订阅时删除该层、最终策略回到 DIRECT。随后热加载全部层。
+     */
+    fun `syncSubscriptionRules`()
+    
+    fun `testRule`(`input`: kotlin.String): RuleTrace
+    
+    fun `updateSubscription`(`id`: kotlin.String, `fetched`: FetchedSubscription, `progress`: BuildProgress?): SubscriptionDiff
+    
+    fun `failoverPolicy`(): FailoverPolicy
+    
+    /**
+     * 平台对场景当前出口做健康探测（或连接失败）后上报。达到阈值且不在冷却期时，
+     * 自动换到热备里最优的节点并返回动作；否则 None。
+     *
+     * AI 场景永不自动切换（原型 index.html 672–675：AI 出口 IP 只能在用户确认后更改；
+     * 应用例外如 Claude 固定出口也不被任何自动逻辑改动）：照常计数，但恒返回 None，平台只提示。
+     */
+    fun `reportSceneProbe`(`sceneId`: kotlin.String, `success`: kotlin.Boolean, `nowMillis`: kotlin.Long): SceneFailover?
+    
+    fun `setFailoverPolicy`(`policy`: FailoverPolicy)
+    
+    /**
+     * 平台把 dat 下载到 `geoSources()` 给的 path 后调用：编译该类全部用到的分类，返回编译的层数。
+     */
+    fun `compileGeo`(`kind`: GeoKind, `nowMillis`: kotlin.Long): kotlin.UInt
+    
+    fun `geoSources`(`nowMillis`: kotlin.Long): List<GeoSource>
+    
+    /**
+     * 把核心已有的地理数据拷进 mihomo 内核目录（zm_start 的 home_dir），内核启动就不必联网下载。
+     * 只拷内核目录里还没有的：geo/geosite.dat → GeoSite.dat；geo/geoip.dat → GeoIP.dat（仅 `geodata-mode: true` 时 mihomo 读它，
+     * 默认模式的 GEOIP 读 geoip.metadb，需随安装包分发，见 docs/geodata.md）。返回拷入的文件名。
+     * 平台在每次 zm_start 前调用（便宜：文件已在就直接返回）。
+     */
+    fun `seedKernelGeodata`(`kernelHome`: kotlin.String): List<kotlin.String>
+    
+    /**
+     * 给 `zm_url_test` 的一批代理定义（JSON 数组，name = id 十六进制）。超过 512 个报错；找不到定义的 id 跳过。
+     */
+    fun `latencyTestBatch`(`ids`: List<kotlin.ULong>): kotlin.String
+    
+    fun `nodeDetail`(`id`: kotlin.ULong): NodeDetail
+    
+    /**
+     * 漏斗计数（§15.c）。只看每个节点最近一次样本；max_age ≤ 0 不限新鲜度；threshold_ms ≤ 0 按 300。
+     */
+    fun `nodeFunnel`(`nowMillis`: kotlin.Long, `maxAgeMillis`: kotlin.Long, `thresholdMs`: kotlin.Int): NodeFunnel
+    
+    /**
+     * `zm_url_test` 的返回 JSON 入延迟缓存，返回记录下的样本（供 latencyUpdates 推送）。
+     */
+    fun `recordUrlTest`(`resultJson`: kotlin.String, `nowMillis`: kotlin.Long): List<LatencySample>
+    
+    /**
      * 扫描目标（§15.d）：查询结果里该测的节点 id，先未测、再按上次测速时间从旧到新；
      * max_age 内已测的不返回（max_age ≤ 0：只返回从未测过的）。limit 上限 512（一批 latencyTestBatch）。
      * 只看结果集前 65536 个节点，千万级库里也是毫秒级；平台按返回个数显示“正在检测 done/total”。
      */
     fun `scanTargets`(`query`: kotlin.String, `limit`: kotlin.UInt, `nowMillis`: kotlin.Long, `maxAgeMillis`: kotlin.Long): List<kotlin.ULong>
+    
+    /**
+     * 场景漏斗（§19.a）：只数该场景候选范围内的节点——当前节点所在地区，且遵守场景节点过滤（§15.h，视频只用 4K）。
+     * 口径与 `sceneCandidates` / `Scene.available` 的范围一致；`sourceCount` 仍是全部订阅数，`poolSize` = 该范围节点数（不看测速）。
+     * 场景尚未选节点（地区未知）时返回 poolSize = tested = 0。未知 sceneId 抛 SceneNotFound。
+     */
+    fun `sceneFunnel`(`sceneId`: kotlin.String, `nowMillis`: kotlin.Long, `maxAgeMillis`: kotlin.Long, `thresholdMs`: kotlin.Int): NodeFunnel
+    
+    /**
+     * 隧道未连接时的测速目标（契约 §14.u）：平台直接测到 server:port 的 TCP 握手时间，结果用 recordLatencies 写回。
+     * 只在本进程内使用，不展示，server 不脱敏。基于 UDP 的协议（hysteria/hysteria2/hy2/tuic/wireguard/wg）无法 TCP 握手，跳过。
+     * 超过 512 个报错；找不到定义的 id 跳过。
+     */
+    fun `tcpPingTargets`(`ids`: List<kotlin.ULong>): List<TcpTarget>
+    
+    /**
+     * 有新鲜测速结果（max_age 内，含超时）的节点数；max_age ≤ 0 不限。
+     */
+    fun `testedCount`(`nowMillis`: kotlin.Long, `maxAgeMillis`: kotlin.Long): kotlin.ULong
+    
+    /**
+     * 平台拉到规则集正文后交回：编译为对应层并热加载全部规则。
+     */
+    fun `compileRuleProvider`(`name`: kotlin.String, `body`: kotlin.String, `nowMillis`: kotlin.Long): RuleLayerInfo
+    
+    fun `ruleProviders`(`nowMillis`: kotlin.Long): List<RuleProvider>
+    
+    fun `applySceneChange`(`sceneId`: kotlin.String, `nodeId`: kotlin.ULong, `nowMillis`: kotlin.Long): SceneApply
+    
+    fun `globalNode`(): kotlin.ULong?
+    
+    fun `hostOverride`(`host`: kotlin.String): HostOverride?
+    
+    fun `latencyTtlHours`(): kotlin.UInt
+    
+    /**
+     * 连接轨迹里的覆写（contract §13）。改完需重载；persistent = false 不落盘。
+     */
+    fun `overrideHost`(`host`: kotlin.String, `target`: TraceTarget, `sceneId`: kotlin.String?, `persistent`: kotlin.Boolean)
+    
+    /**
+     * 全局模式换出口的预览（"所有流量均经由新加坡 02。场景已暂停。"）：影响全部应用。
+     */
+    fun `previewGlobalChange`(`nodeId`: kotlin.ULong): ExitChange
+    
+    fun `previewSceneChange`(`sceneId`: kotlin.String, `nodeId`: kotlin.ULong): ExitChange
+    
+    /**
+     * §15.h 预览节点过滤："22 个中 14 个支持 4K"；当前节点不满足时给出最快的满足候选与出口变化。
+     */
+    fun `previewSceneNodeFilter`(`sceneId`: kotlin.String, `filter`: SceneNodeFilter, `nowMillis`: kotlin.Long): NodeFilterPreview
+    
+    /**
+     * 平台测得出口后回填（"198.51.100.7 · 美国"）。
+     */
+    fun `reportSceneExit`(`sceneId`: kotlin.String, `ip`: kotlin.String, `region`: kotlin.String?, `testedAt`: kotlin.Long)
+    
+    /**
+     * 平台探测某服务后上报；只记录，不触发任何切换（AI 出口仅用户确认后更改，§14.y）。
+     */
+    fun `reportSceneService`(`sceneId`: kotlin.String, `appId`: kotlin.String, `ok`: kotlin.Boolean, `nowMillis`: kotlin.Long)
+    
+    /**
+     * 平台把 trace 响应正文交回；解析出 ip 与地区代码后回填出口。返回出口 IP。
+     */
+    fun `reportSceneTrace`(`sceneId`: kotlin.String, `body`: kotlin.String, `nowMillis`: kotlin.Long): kotlin.String
     
     /**
      * 左右滑动切地区；region 为空时用当前节点所在地区。按 smart 分数排序，最多 50。
@@ -2769,34 +2800,11 @@ public interface MobileCoreInterface {
     fun `sceneForHost`(`host`: kotlin.String): kotlin.String?
     
     /**
-     * 场景漏斗（§19.a）：只数该场景候选范围内的节点——当前节点所在地区，且遵守场景节点过滤（§15.h，视频只用 4K）。
-     * 口径与 `sceneCandidates` / `Scene.available` 的范围一致；`sourceCount` 仍是全部订阅数，`poolSize` = 该范围节点数（不看测速）。
-     * 场景尚未选节点（地区未知）时返回 poolSize = tested = 0。未知 sceneId 抛 SceneNotFound。
-     */
-    fun `sceneFunnel`(`sceneId`: kotlin.String, `nowMillis`: kotlin.Long, `maxAgeMillis`: kotlin.Long, `thresholdMs`: kotlin.Int): NodeFunnel
-    
-    /**
      * 场景内需要探测健康的服务（按内置应用目录，有 probe 地址的）。
      */
     fun `sceneProbeTargets`(`sceneId`: kotlin.String): List<ProbeTarget>
     
     fun `scenes`(`nowMillis`: kotlin.Long): List<Scene>
-    
-    /**
-     * 把核心已有的地理数据拷进 mihomo 内核目录（zm_start 的 home_dir），内核启动就不必联网下载。
-     * 只拷内核目录里还没有的：geo/geosite.dat → GeoSite.dat；geo/geoip.dat → GeoIP.dat（仅 `geodata-mode: true` 时 mihomo 读它，
-     * 默认模式的 GEOIP 读 geoip.metadb，需随安装包分发，见 docs/geodata.md）。返回拷入的文件名。
-     * 平台在每次 zm_start 前调用（便宜：文件已在就直接返回）。
-     */
-    fun `seedKernelGeodata`(`kernelHome`: kotlin.String): List<kotlin.String>
-    
-    /**
-     * 设为生效订阅（契约 §22.a）：移到订阅列表第一位，随后同步第 2 层订阅规则并热加载。
-     * 节点库不重建（各订阅的节点都在库里，顺序不影响查询）。隧道运行中平台随后重写配置并 reloadConfig。
-     */
-    fun `setActiveSubscription`(`id`: kotlin.String): List<Subscription>
-    
-    fun `setFailoverPolicy`(`policy`: FailoverPolicy)
     
     /**
      * 全局模式出口。返回的 group 恒为 mihomo 内置 "GLOBAL"：平台在需要时先重载（节点此前不在配置里），
@@ -2827,81 +2835,58 @@ public interface MobileCoreInterface {
      */
     fun `setSceneSource`(`sceneId`: kotlin.String, `source`: SceneSource, `nowMillis`: kotlin.Long): SceneApply?
     
-    /**
-     * 改订阅的自动更新间隔（小时，0 = 手动，0–720，越界 Invalid）。设置页"自动更新"改动时，
-     * 平台对每个间隔 > 0 的订阅调用（契约 §16.c / §16.g）。返回更新后的订阅。
-     */
-    fun `setSubscriptionAutoUpdate`(`id`: kotlin.String, `hours`: kotlin.Int): Subscription
-    
     fun `storageInfo`(): StorageInfo
-    
-    /**
-     * 平台拉取用的完整 URL（不出现在 Subscription.url 里）。
-     */
-    fun `subscriptionFetchUrl`(`id`: kotlin.String): kotlin.String?
-    
-    fun `subscriptions`(): List<Subscription>
-    
-    fun `subscriptionsSummary`(): SubscriptionsSummary
-    
-    /**
-     * 规则页第 2 层"订阅规则"：生效订阅（列表第一个，与运行配置一致）的 rules 编译进 rules/001.zr，
-     * MATCH 的去向作为最终策略；没有订阅时删除该层、最终策略回到 DIRECT。随后热加载全部层。
-     */
-    fun `syncSubscriptionRules`()
-    
-    /**
-     * 隧道未连接时的测速目标（契约 §14.u）：平台直接测到 server:port 的 TCP 握手时间，结果用 recordLatencies 写回。
-     * 只在本进程内使用，不展示，server 不脱敏。基于 UDP 的协议（hysteria/hysteria2/hy2/tuic/wireguard/wg）无法 TCP 握手，跳过。
-     * 超过 512 个报错；找不到定义的 id 跳过。
-     */
-    fun `tcpPingTargets`(`ids`: List<kotlin.ULong>): List<TcpTarget>
-    
-    fun `testRule`(`input`: kotlin.String): RuleTrace
-    
-    /**
-     * 有新鲜测速结果（max_age 内，含超时）的节点数；max_age ≤ 0 不限。
-     */
-    fun `testedCount`(`nowMillis`: kotlin.Long, `maxAgeMillis`: kotlin.Long): kotlin.ULong
-    
-    fun `updateSubscription`(`id`: kotlin.String, `fetched`: FetchedSubscription, `progress`: BuildProgress?): SubscriptionDiff
     
     companion object
 }
 
-open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
+open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface
+{
 
-    constructor(pointer: Pointer) {
-        this.pointer = pointer
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
     }
 
     /**
+     * @suppress
+     *
      * This constructor can be used to instantiate a fake object. Only used for tests. Any
      * attempt to actually use an object constructed this way will fail as there is no
      * connected Rust object.
      */
     @Suppress("UNUSED_PARAMETER")
-    constructor(noPointer: NoPointer) {
-        this.pointer = null
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
     }
     /**
      * data_dir：App Group 容器下的目录（iOS 扩展与 App 共享）/ Android filesDir。
      */
     constructor(`dataDir`: kotlin.String) :
-        this(
+        this(UniffiWithHandle, 
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_constructor_mobilecore_new(
+    UniffiLib.uniffi_zephyr_mobile_core_fn_constructor_mobilecore_new(
+    
+        
         FfiConverterString.lower(`dataDir`),_status)
 }
     )
 
-    protected val pointer: Pointer?
-    protected val cleanable: UniffiCleaner.Cleanable
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
 
     private val wasDestroyed = AtomicBoolean(false)
     private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
 
     override fun destroy() {
         // Only allow a single call to this method.
@@ -2909,7 +2894,7 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
         if (this.wasDestroyed.compareAndSet(false, true)) {
             // This decrement always matches the initial count of 1 given at creation time.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
@@ -2919,7 +2904,7 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
         this.destroy()
     }
 
-    internal inline fun <R> callWithPointer(block: (ptr: Pointer) -> R): R {
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
         do {
@@ -2931,73 +2916,61 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
                 throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
             }
         } while (! this.callCounter.compareAndSet(c, c + 1L))
-        // Now we can safely do the method call without the pointer being freed concurrently.
+        // Now we can safely do the method call without the handle being freed concurrently.
         try {
-            return block(this.uniffiClonePointer())
+            return block(this.uniffiCloneHandle())
         } finally {
             // This decrement always matches the increment we performed above.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
 
     // Use a static inner class instead of a closure so as not to accidentally
     // capture `this` as part of the cleanable's action.
-    private class UniffiCleanAction(private val pointer: Pointer?) : Runnable {
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
         override fun run() {
-            pointer?.let { ptr ->
-                uniffiRustCall { status ->
-                    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_free_mobilecore(ptr, status)
-                }
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_zephyr_mobile_core_fn_free_mobilecore(handle, status)
             }
         }
     }
 
-    fun uniffiClonePointer(): Pointer {
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
         return uniffiRustCall() { status ->
-            UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_clone_mobilecore(pointer!!, status)
+            UniffiLib.uniffi_zephyr_mobile_core_fn_clone_mobilecore(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
         }
     }
-
-    
-    @Throws(MobileException::class)override fun `applySceneChange`(`sceneId`: kotlin.String, `nodeId`: kotlin.ULong, `nowMillis`: kotlin.Long): SceneApply {
-            return FfiConverterTypeSceneApply.lift(
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_apply_scene_change(
-        it, FfiConverterString.lower(`sceneId`),FfiConverterULong.lower(`nodeId`),FfiConverterLong.lower(`nowMillis`),_status)
-}
-    }
-    )
-    }
-    
 
     
     /**
      * 按 id 取缓存延迟：None = 未测或超过 max_age_millis（<=0 不过期）；-1 = 超时。顺序与 ids 一致。
      */override fun `cachedLatencies`(`ids`: List<kotlin.ULong>, `nowMillis`: kotlin.Long, `maxAgeMillis`: kotlin.Long): List<kotlin.Int?> {
             return FfiConverterSequenceOptionalInt.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_cached_latencies(
-        it, FfiConverterSequenceULong.lower(`ids`),FfiConverterLong.lower(`nowMillis`),FfiConverterLong.lower(`maxAgeMillis`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * 平台把 dat 下载到 `geoSources()` 给的 path 后调用：编译该类全部用到的分类，返回编译的层数。
-     */
-    @Throws(MobileException::class)override fun `compileGeo`(`kind`: GeoKind, `nowMillis`: kotlin.Long): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_geo(
-        it, FfiConverterTypeGeoKind.lower(`kind`),FfiConverterLong.lower(`nowMillis`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_cached_latencies(
+        it,
+        
+        FfiConverterSequenceULong.lower(`ids`),
+        FfiConverterLong.lower(`nowMillis`),
+        FfiConverterLong.lower(`maxAgeMillis`),_status)
 }
     }
     )
@@ -3010,26 +2983,17 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
      */
     @Throws(MobileException::class)override fun `compileRuleLayer`(`index`: kotlin.UInt, `name`: kotlin.String, `kind`: LayerKind, `note`: kotlin.String, `defaultPolicy`: kotlin.String, `text`: kotlin.String): RuleLayerInfo {
             return FfiConverterTypeRuleLayerInfo.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_rule_layer(
-        it, FfiConverterUInt.lower(`index`),FfiConverterString.lower(`name`),FfiConverterTypeLayerKind.lower(`kind`),FfiConverterString.lower(`note`),FfiConverterString.lower(`defaultPolicy`),FfiConverterString.lower(`text`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * 平台拉到规则集正文后交回：编译为对应层并热加载全部规则。
-     */
-    @Throws(MobileException::class)override fun `compileRuleProvider`(`name`: kotlin.String, `body`: kotlin.String, `nowMillis`: kotlin.Long): RuleLayerInfo {
-            return FfiConverterTypeRuleLayerInfo.lift(
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_rule_provider(
-        it, FfiConverterString.lower(`name`),FfiConverterString.lower(`body`),FfiConverterLong.lower(`nowMillis`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_rule_layer(
+        it,
+        
+        FfiConverterUInt.lower(`index`),
+        FfiConverterString.lower(`name`),
+        FfiConverterTypeLayerKind.lower(`kind`),
+        FfiConverterString.lower(`note`),
+        FfiConverterString.lower(`defaultPolicy`),
+        FfiConverterString.lower(`text`),_status)
 }
     }
     )
@@ -3039,10 +3003,12 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
     
     @Throws(MobileException::class)override fun `deleteSubscription`(`id`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_delete_subscription(
-        it, FfiConverterString.lower(`id`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_delete_subscription(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
 }
     }
     
@@ -3053,22 +3019,12 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
      * 到了自动更新时间的订阅 id（后台任务：逐个拉取后 update_subscription）。
      */override fun `dueSubscriptions`(`nowMillis`: kotlin.Long): List<kotlin.String> {
             return FfiConverterSequenceString.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_due_subscriptions(
-        it, FfiConverterLong.lower(`nowMillis`),_status)
-}
-    }
-    )
-    }
-    
-
-    override fun `failoverPolicy`(): FailoverPolicy {
-            return FfiConverterTypeFailoverPolicy.lift(
-    callWithPointer {
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_failover_policy(
-        it, _status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_due_subscriptions(
+        it,
+        
+        FfiConverterLong.lower(`nowMillis`),_status)
 }
     }
     )
@@ -3083,46 +3039,15 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
      */
     @Throws(MobileException::class)override fun `fastestNodes`(`query`: kotlin.String, `limit`: kotlin.UInt, `nowMillis`: kotlin.Long, `maxAgeMillis`: kotlin.Long): List<RankedNode> {
             return FfiConverterSequenceTypeRankedNode.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_fastest_nodes(
-        it, FfiConverterString.lower(`query`),FfiConverterUInt.lower(`limit`),FfiConverterLong.lower(`nowMillis`),FfiConverterLong.lower(`maxAgeMillis`),_status)
-}
-    }
-    )
-    }
-    
-
-    override fun `geoSources`(`nowMillis`: kotlin.Long): List<GeoSource> {
-            return FfiConverterSequenceTypeGeoSource.lift(
-    callWithPointer {
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_geo_sources(
-        it, FfiConverterLong.lower(`nowMillis`),_status)
-}
-    }
-    )
-    }
-    
-
-    override fun `globalNode`(): kotlin.ULong? {
-            return FfiConverterOptionalULong.lift(
-    callWithPointer {
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_global_node(
-        it, _status)
-}
-    }
-    )
-    }
-    
-
-    override fun `hostOverride`(`host`: kotlin.String): HostOverride? {
-            return FfiConverterOptionalTypeHostOverride.lift(
-    callWithPointer {
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_host_override(
-        it, FfiConverterString.lower(`host`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_fastest_nodes(
+        it,
+        
+        FfiConverterString.lower(`query`),
+        FfiConverterUInt.lower(`limit`),
+        FfiConverterLong.lower(`nowMillis`),
+        FfiConverterLong.lower(`maxAgeMillis`),_status)
 }
     }
     )
@@ -3135,38 +3060,16 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
      */
     @Throws(MobileException::class)override fun `importSubscription`(`name`: kotlin.String, `url`: kotlin.String?, `fetched`: FetchedSubscription, `autoUpdateHours`: kotlin.Int, `progress`: BuildProgress?): Subscription {
             return FfiConverterTypeSubscription.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_import_subscription(
-        it, FfiConverterString.lower(`name`),FfiConverterOptionalString.lower(`url`),FfiConverterTypeFetchedSubscription.lower(`fetched`),FfiConverterInt.lower(`autoUpdateHours`),FfiConverterOptionalTypeBuildProgress.lower(`progress`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * 给 `zm_url_test` 的一批代理定义（JSON 数组，name = id 十六进制）。超过 512 个报错；找不到定义的 id 跳过。
-     */
-    @Throws(MobileException::class)override fun `latencyTestBatch`(`ids`: List<kotlin.ULong>): kotlin.String {
-            return FfiConverterString.lift(
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_latency_test_batch(
-        it, FfiConverterSequenceULong.lower(`ids`),_status)
-}
-    }
-    )
-    }
-    
-
-    override fun `latencyTtlHours`(): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    callWithPointer {
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_latency_ttl_hours(
-        it, _status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_import_subscription(
+        it,
+        
+        FfiConverterString.lower(`name`),
+        FfiConverterOptionalString.lower(`url`),
+        FfiConverterTypeFetchedSubscription.lower(`fetched`),
+        FfiConverterInt.lower(`autoUpdateHours`),
+        FfiConverterOptionalTypeBuildProgress.lower(`progress`),_status)
 }
     }
     )
@@ -3179,39 +3082,12 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
      */
     @Throws(MobileException::class)override fun `loadRules`(`finalPolicy`: kotlin.String): RuleStats {
             return FfiConverterTypeRuleStats.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_load_rules(
-        it, FfiConverterString.lower(`finalPolicy`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(MobileException::class)override fun `nodeDetail`(`id`: kotlin.ULong): NodeDetail {
-            return FfiConverterTypeNodeDetail.lift(
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_node_detail(
-        it, FfiConverterULong.lower(`id`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * 漏斗计数（§15.c）。只看每个节点最近一次样本；max_age ≤ 0 不限新鲜度；threshold_ms ≤ 0 按 300。
-     */
-    @Throws(MobileException::class)override fun `nodeFunnel`(`nowMillis`: kotlin.Long, `maxAgeMillis`: kotlin.Long, `thresholdMs`: kotlin.Int): NodeFunnel {
-            return FfiConverterTypeNodeFunnel.lift(
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_node_funnel(
-        it, FfiConverterLong.lower(`nowMillis`),FfiConverterLong.lower(`maxAgeMillis`),FfiConverterInt.lower(`thresholdMs`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_load_rules(
+        it,
+        
+        FfiConverterString.lower(`finalPolicy`),_status)
 }
     }
     )
@@ -3221,10 +3097,11 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
     
     @Throws(MobileException::class)override fun `nodeIndex`(): NodeIndex {
             return FfiConverterTypeNodeIndex.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_node_index(
-        it, _status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_node_index(
+        it,
+        _status)
 }
     }
     )
@@ -3237,70 +3114,14 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
      */
     @Throws(MobileException::class)override fun `nodeRows`(`token`: kotlin.ULong, `offset`: kotlin.ULong, `limit`: kotlin.UInt): NodePage {
             return FfiConverterTypeNodePage.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_node_rows(
-        it, FfiConverterULong.lower(`token`),FfiConverterULong.lower(`offset`),FfiConverterUInt.lower(`limit`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * 连接轨迹里的覆写（contract §13）。改完需重载；persistent = false 不落盘。
-     */
-    @Throws(MobileException::class)override fun `overrideHost`(`host`: kotlin.String, `target`: TraceTarget, `sceneId`: kotlin.String?, `persistent`: kotlin.Boolean)
-        = 
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_override_host(
-        it, FfiConverterString.lower(`host`),FfiConverterTypeTraceTarget.lower(`target`),FfiConverterOptionalString.lower(`sceneId`),FfiConverterBoolean.lower(`persistent`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * 全局模式换出口的预览（"所有流量均经由新加坡 02。场景已暂停。"）：影响全部应用。
-     */
-    @Throws(MobileException::class)override fun `previewGlobalChange`(`nodeId`: kotlin.ULong): ExitChange {
-            return FfiConverterTypeExitChange.lift(
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_global_change(
-        it, FfiConverterULong.lower(`nodeId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(MobileException::class)override fun `previewSceneChange`(`sceneId`: kotlin.String, `nodeId`: kotlin.ULong): ExitChange {
-            return FfiConverterTypeExitChange.lift(
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_scene_change(
-        it, FfiConverterString.lower(`sceneId`),FfiConverterULong.lower(`nodeId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * §15.h 预览节点过滤："22 个中 14 个支持 4K"；当前节点不满足时给出最快的满足候选与出口变化。
-     */
-    @Throws(MobileException::class)override fun `previewSceneNodeFilter`(`sceneId`: kotlin.String, `filter`: SceneNodeFilter, `nowMillis`: kotlin.Long): NodeFilterPreview {
-            return FfiConverterTypeNodeFilterPreview.lift(
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_scene_node_filter(
-        it, FfiConverterString.lower(`sceneId`),FfiConverterTypeSceneNodeFilter.lower(`filter`),FfiConverterLong.lower(`nowMillis`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_node_rows(
+        it,
+        
+        FfiConverterULong.lower(`token`),
+        FfiConverterULong.lower(`offset`),
+        FfiConverterUInt.lower(`limit`),_status)
 }
     }
     )
@@ -3313,10 +3134,13 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
      */
     @Throws(MobileException::class)override fun `previewSubscriptionUpdate`(`id`: kotlin.String, `fetched`: FetchedSubscription): SubscriptionDiff {
             return FfiConverterTypeSubscriptionDiff.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_subscription_update(
-        it, FfiConverterString.lower(`id`),FfiConverterTypeFetchedSubscription.lower(`fetched`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_subscription_update(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterTypeFetchedSubscription.lower(`fetched`),_status)
 }
     }
     )
@@ -3326,10 +3150,12 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
     
     @Throws(MobileException::class)override fun `queryNodes`(`query`: kotlin.String): NodeQueryResult {
             return FfiConverterTypeNodeQueryResult.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_query_nodes(
-        it, FfiConverterString.lower(`query`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_query_nodes(
+        it,
+        
+        FfiConverterString.lower(`query`),_status)
 }
     }
     )
@@ -3342,10 +3168,12 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
      */
     @Throws(MobileException::class)override fun `rebuildFromSubscriptions`(`progress`: BuildProgress?): BuildReport {
             return FfiConverterTypeBuildReport.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_from_subscriptions(
-        it, FfiConverterOptionalTypeBuildProgress.lower(`progress`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_from_subscriptions(
+        it,
+        
+        FfiConverterOptionalTypeBuildProgress.lower(`progress`),_status)
 }
     }
     )
@@ -3358,10 +3186,12 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
      */
     @Throws(MobileException::class)override fun `rebuildMockNodes`(`scale`: kotlin.Double): BuildReport {
             return FfiConverterTypeBuildReport.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_mock_nodes(
-        it, FfiConverterDouble.lower(`scale`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_mock_nodes(
+        it,
+        
+        FfiConverterDouble.lower(`scale`),_status)
 }
     }
     )
@@ -3371,10 +3201,13 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
     
     @Throws(MobileException::class)override fun `rebuildMockNodesWithProgress`(`scale`: kotlin.Double, `progress`: BuildProgress): BuildReport {
             return FfiConverterTypeBuildReport.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_mock_nodes_with_progress(
-        it, FfiConverterDouble.lower(`scale`),FfiConverterTypeBuildProgress.lower(`progress`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_mock_nodes_with_progress(
+        it,
+        
+        FfiConverterDouble.lower(`scale`),
+        FfiConverterTypeBuildProgress.lower(`progress`),_status)
 }
     }
     )
@@ -3387,10 +3220,12 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
      */
     @Throws(MobileException::class)override fun `rebuildNodes`(`sources`: List<SubscriptionSource>): BuildReport {
             return FfiConverterTypeBuildReport.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_nodes(
-        it, FfiConverterSequenceTypeSubscriptionSource.lower(`sources`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_nodes(
+        it,
+        
+        FfiConverterSequenceTypeSubscriptionSource.lower(`sources`),_status)
 }
     }
     )
@@ -3403,10 +3238,13 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
      */
     @Throws(MobileException::class)override fun `rebuildNodesWithProgress`(`sources`: List<SubscriptionSource>, `progress`: BuildProgress): BuildReport {
             return FfiConverterTypeBuildReport.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_nodes_with_progress(
-        it, FfiConverterSequenceTypeSubscriptionSource.lower(`sources`),FfiConverterTypeBuildProgress.lower(`progress`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_rebuild_nodes_with_progress(
+        it,
+        
+        FfiConverterSequenceTypeSubscriptionSource.lower(`sources`),
+        FfiConverterTypeBuildProgress.lower(`progress`),_status)
 }
     }
     )
@@ -3421,115 +3259,24 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
      */
     @Throws(MobileException::class)override fun `recordLatencies`(`samples`: List<LatencySample>)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_record_latencies(
-        it, FfiConverterSequenceTypeLatencySample.lower(`samples`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_record_latencies(
+        it,
+        
+        FfiConverterSequenceTypeLatencySample.lower(`samples`),_status)
 }
     }
     
-    
-
-    
-    /**
-     * `zm_url_test` 的返回 JSON 入延迟缓存，返回记录下的样本（供 latencyUpdates 推送）。
-     */
-    @Throws(MobileException::class)override fun `recordUrlTest`(`resultJson`: kotlin.String, `nowMillis`: kotlin.Long): List<LatencySample> {
-            return FfiConverterSequenceTypeLatencySample.lift(
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_record_url_test(
-        it, FfiConverterString.lower(`resultJson`),FfiConverterLong.lower(`nowMillis`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * 平台测得出口后回填（"198.51.100.7 · 美国"）。
-     */
-    @Throws(MobileException::class)override fun `reportSceneExit`(`sceneId`: kotlin.String, `ip`: kotlin.String, `region`: kotlin.String?, `testedAt`: kotlin.Long)
-        = 
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_exit(
-        it, FfiConverterString.lower(`sceneId`),FfiConverterString.lower(`ip`),FfiConverterOptionalString.lower(`region`),FfiConverterLong.lower(`testedAt`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * 平台对场景当前出口做健康探测（或连接失败）后上报。达到阈值且不在冷却期时，
-     * 自动换到热备里最优的节点并返回动作；否则 None。
-     *
-     * AI 场景永不自动切换（原型 index.html 672–675：AI 出口 IP 只能在用户确认后更改；
-     * 应用例外如 Claude 固定出口也不被任何自动逻辑改动）：照常计数，但恒返回 None，平台只提示。
-     */
-    @Throws(MobileException::class)override fun `reportSceneProbe`(`sceneId`: kotlin.String, `success`: kotlin.Boolean, `nowMillis`: kotlin.Long): SceneFailover? {
-            return FfiConverterOptionalTypeSceneFailover.lift(
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_probe(
-        it, FfiConverterString.lower(`sceneId`),FfiConverterBoolean.lower(`success`),FfiConverterLong.lower(`nowMillis`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * 平台探测某服务后上报；只记录，不触发任何切换（AI 出口仅用户确认后更改，§14.y）。
-     */
-    @Throws(MobileException::class)override fun `reportSceneService`(`sceneId`: kotlin.String, `appId`: kotlin.String, `ok`: kotlin.Boolean, `nowMillis`: kotlin.Long)
-        = 
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_service(
-        it, FfiConverterString.lower(`sceneId`),FfiConverterString.lower(`appId`),FfiConverterBoolean.lower(`ok`),FfiConverterLong.lower(`nowMillis`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * 平台把 trace 响应正文交回；解析出 ip 与地区代码后回填出口。返回出口 IP。
-     */
-    @Throws(MobileException::class)override fun `reportSceneTrace`(`sceneId`: kotlin.String, `body`: kotlin.String, `nowMillis`: kotlin.Long): kotlin.String {
-            return FfiConverterString.lift(
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_trace(
-        it, FfiConverterString.lower(`sceneId`),FfiConverterString.lower(`body`),FfiConverterLong.lower(`nowMillis`),_status)
-}
-    }
-    )
-    }
-    
-
-    override fun `ruleProviders`(`nowMillis`: kotlin.Long): List<RuleProvider> {
-            return FfiConverterSequenceTypeRuleProvider.lift(
-    callWithPointer {
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_rule_providers(
-        it, FfiConverterLong.lower(`nowMillis`),_status)
-}
-    }
-    )
-    }
     
 
     override fun `ruleStats`(): RuleStats {
             return FfiConverterTypeRuleStats.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_rule_stats(
-        it, _status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_rule_stats(
+        it,
+        _status)
 }
     }
     )
@@ -3542,10 +3289,13 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
      */
     @Throws(MobileException::class)override fun `runtimeConfig`(`subscriptionId`: kotlin.String, `options`: RuntimeOptions): kotlin.String {
             return FfiConverterString.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config(
-        it, FfiConverterString.lower(`subscriptionId`),FfiConverterTypeRuntimeOptions.lower(`options`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config(
+        it,
+        
+        FfiConverterString.lower(`subscriptionId`),
+        FfiConverterTypeRuntimeOptions.lower(`options`),_status)
 }
     }
     )
@@ -3558,10 +3308,12 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
      */
     @Throws(MobileException::class)override fun `runtimeConfigNotes`(`subscriptionId`: kotlin.String): List<kotlin.String> {
             return FfiConverterSequenceString.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config_notes(
-        it, FfiConverterString.lower(`subscriptionId`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config_notes(
+        it,
+        
+        FfiConverterString.lower(`subscriptionId`),_status)
 }
     }
     )
@@ -3570,16 +3322,17 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
 
     
     /**
-     * 扫描目标（§15.d）：查询结果里该测的节点 id，先未测、再按上次测速时间从旧到新；
-     * max_age 内已测的不返回（max_age ≤ 0：只返回从未测过的）。limit 上限 512（一批 latencyTestBatch）。
-     * 只看结果集前 65536 个节点，千万级库里也是毫秒级；平台按返回个数显示“正在检测 done/total”。
+     * 设为生效订阅（契约 §22.a）：移到订阅列表第一位，随后同步第 2 层订阅规则并热加载。
+     * 节点库不重建（各订阅的节点都在库里，顺序不影响查询）。隧道运行中平台随后重写配置并 reloadConfig。
      */
-    @Throws(MobileException::class)override fun `scanTargets`(`query`: kotlin.String, `limit`: kotlin.UInt, `nowMillis`: kotlin.Long, `maxAgeMillis`: kotlin.Long): List<kotlin.ULong> {
-            return FfiConverterSequenceULong.lift(
-    callWithPointer {
+    @Throws(MobileException::class)override fun `setActiveSubscription`(`id`: kotlin.String): List<Subscription> {
+            return FfiConverterSequenceTypeSubscription.lift(
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_scan_targets(
-        it, FfiConverterString.lower(`query`),FfiConverterUInt.lower(`limit`),FfiConverterLong.lower(`nowMillis`),FfiConverterLong.lower(`maxAgeMillis`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_set_active_subscription(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
 }
     }
     )
@@ -3588,14 +3341,18 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
 
     
     /**
-     * 左右滑动切地区；region 为空时用当前节点所在地区。按 smart 分数排序，最多 50。
+     * 改订阅的自动更新间隔（小时，0 = 手动，0–720，越界 Invalid）。设置页"自动更新"改动时，
+     * 平台对每个间隔 > 0 的订阅调用（契约 §16.c / §16.g）。返回更新后的订阅。
      */
-    @Throws(MobileException::class)override fun `sceneCandidates`(`sceneId`: kotlin.String, `region`: kotlin.String?, `nowMillis`: kotlin.Long): List<RankedNode> {
-            return FfiConverterSequenceTypeRankedNode.lift(
-    callWithPointer {
+    @Throws(MobileException::class)override fun `setSubscriptionAutoUpdate`(`id`: kotlin.String, `hours`: kotlin.Int): Subscription {
+            return FfiConverterTypeSubscription.lift(
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_candidates(
-        it, FfiConverterString.lower(`sceneId`),FfiConverterOptionalString.lower(`region`),FfiConverterLong.lower(`nowMillis`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_set_subscription_auto_update(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterInt.lower(`hours`),_status)
 }
     }
     )
@@ -3604,30 +3361,42 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
 
     
     /**
-     * 测场景出口用的地址（Cloudflare trace，返回 ip= / loc=）。请求按域名走规则，所以选一个属于该场景、
-     * 且没被设成例外的服务域名；视频与自定义场景没有可用的 trace 域名，返回 None。
+     * 平台拉取用的完整 URL（不出现在 Subscription.url 里）。
      */
-    @Throws(MobileException::class)override fun `sceneExitProbe`(`sceneId`: kotlin.String): kotlin.String? {
+    @Throws(MobileException::class)override fun `subscriptionFetchUrl`(`id`: kotlin.String): kotlin.String? {
             return FfiConverterOptionalString.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_exit_probe(
-        it, FfiConverterString.lower(`sceneId`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_subscription_fetch_url(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
 }
     }
     )
     }
     
 
-    
-    /**
-     * 该 host 走哪个场景（内置应用目录），用于轨迹页"场景"一栏。
-     */override fun `sceneForHost`(`host`: kotlin.String): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    callWithPointer {
+    override fun `subscriptions`(): List<Subscription> {
+            return FfiConverterSequenceTypeSubscription.lift(
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_for_host(
-        it, FfiConverterString.lower(`host`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_subscriptions(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `subscriptionsSummary`(): SubscriptionsSummary {
+            return FfiConverterTypeSubscriptionsSummary.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_subscriptions_summary(
+        it,
+        _status)
 }
     }
     )
@@ -3636,16 +3405,60 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
 
     
     /**
-     * 场景漏斗（§19.a）：只数该场景候选范围内的节点——当前节点所在地区，且遵守场景节点过滤（§15.h，视频只用 4K）。
-     * 口径与 `sceneCandidates` / `Scene.available` 的范围一致；`sourceCount` 仍是全部订阅数，`poolSize` = 该范围节点数（不看测速）。
-     * 场景尚未选节点（地区未知）时返回 poolSize = tested = 0。未知 sceneId 抛 SceneNotFound。
+     * 规则页第 2 层"订阅规则"：生效订阅（列表第一个，与运行配置一致）的 rules 编译进 rules/001.zr，
+     * MATCH 的去向作为最终策略；没有订阅时删除该层、最终策略回到 DIRECT。随后热加载全部层。
      */
-    @Throws(MobileException::class)override fun `sceneFunnel`(`sceneId`: kotlin.String, `nowMillis`: kotlin.Long, `maxAgeMillis`: kotlin.Long, `thresholdMs`: kotlin.Int): NodeFunnel {
-            return FfiConverterTypeNodeFunnel.lift(
-    callWithPointer {
+    @Throws(MobileException::class)override fun `syncSubscriptionRules`()
+        = 
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_funnel(
-        it, FfiConverterString.lower(`sceneId`),FfiConverterLong.lower(`nowMillis`),FfiConverterLong.lower(`maxAgeMillis`),FfiConverterInt.lower(`thresholdMs`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_sync_subscription_rules(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    @Throws(MobileException::class)override fun `testRule`(`input`: kotlin.String): RuleTrace {
+            return FfiConverterTypeRuleTrace.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_test_rule(
+        it,
+        
+        FfiConverterString.lower(`input`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MobileException::class)override fun `updateSubscription`(`id`: kotlin.String, `fetched`: FetchedSubscription, `progress`: BuildProgress?): SubscriptionDiff {
+            return FfiConverterTypeSubscriptionDiff.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_update_subscription(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterTypeFetchedSubscription.lower(`fetched`),
+        FfiConverterOptionalTypeBuildProgress.lower(`progress`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `failoverPolicy`(): FailoverPolicy {
+            return FfiConverterTypeFailoverPolicy.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_failover_policy(
+        it,
+        _status)
 }
     }
     )
@@ -3654,14 +3467,22 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
 
     
     /**
-     * 场景内需要探测健康的服务（按内置应用目录，有 probe 地址的）。
+     * 平台对场景当前出口做健康探测（或连接失败）后上报。达到阈值且不在冷却期时，
+     * 自动换到热备里最优的节点并返回动作；否则 None。
+     *
+     * AI 场景永不自动切换（原型 index.html 672–675：AI 出口 IP 只能在用户确认后更改；
+     * 应用例外如 Claude 固定出口也不被任何自动逻辑改动）：照常计数，但恒返回 None，平台只提示。
      */
-    @Throws(MobileException::class)override fun `sceneProbeTargets`(`sceneId`: kotlin.String): List<ProbeTarget> {
-            return FfiConverterSequenceTypeProbeTarget.lift(
-    callWithPointer {
+    @Throws(MobileException::class)override fun `reportSceneProbe`(`sceneId`: kotlin.String, `success`: kotlin.Boolean, `nowMillis`: kotlin.Long): SceneFailover? {
+            return FfiConverterOptionalTypeSceneFailover.lift(
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_probe_targets(
-        it, FfiConverterString.lower(`sceneId`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_probe(
+        it,
+        
+        FfiConverterString.lower(`sceneId`),
+        FfiConverterBoolean.lower(`success`),
+        FfiConverterLong.lower(`nowMillis`),_status)
 }
     }
     )
@@ -3669,12 +3490,46 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
     
 
     
-    @Throws(MobileException::class)override fun `scenes`(`nowMillis`: kotlin.Long): List<Scene> {
-            return FfiConverterSequenceTypeScene.lift(
-    callWithPointer {
+    @Throws(MobileException::class)override fun `setFailoverPolicy`(`policy`: FailoverPolicy)
+        = 
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_scenes(
-        it, FfiConverterLong.lower(`nowMillis`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_set_failover_policy(
+        it,
+        
+        FfiConverterTypeFailoverPolicy.lower(`policy`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * 平台把 dat 下载到 `geoSources()` 给的 path 后调用：编译该类全部用到的分类，返回编译的层数。
+     */
+    @Throws(MobileException::class)override fun `compileGeo`(`kind`: GeoKind, `nowMillis`: kotlin.Long): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_geo(
+        it,
+        
+        FfiConverterTypeGeoKind.lower(`kind`),
+        FfiConverterLong.lower(`nowMillis`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `geoSources`(`nowMillis`: kotlin.Long): List<GeoSource> {
+            return FfiConverterSequenceTypeGeoSource.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_geo_sources(
+        it,
+        
+        FfiConverterLong.lower(`nowMillis`),_status)
 }
     }
     )
@@ -3690,10 +3545,12 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
      */
     @Throws(MobileException::class)override fun `seedKernelGeodata`(`kernelHome`: kotlin.String): List<kotlin.String> {
             return FfiConverterSequenceString.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_seed_kernel_geodata(
-        it, FfiConverterString.lower(`kernelHome`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_seed_kernel_geodata(
+        it,
+        
+        FfiConverterString.lower(`kernelHome`),_status)
 }
     }
     )
@@ -3702,15 +3559,16 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
 
     
     /**
-     * 设为生效订阅（契约 §22.a）：移到订阅列表第一位，随后同步第 2 层订阅规则并热加载。
-     * 节点库不重建（各订阅的节点都在库里，顺序不影响查询）。隧道运行中平台随后重写配置并 reloadConfig。
+     * 给 `zm_url_test` 的一批代理定义（JSON 数组，name = id 十六进制）。超过 512 个报错；找不到定义的 id 跳过。
      */
-    @Throws(MobileException::class)override fun `setActiveSubscription`(`id`: kotlin.String): List<Subscription> {
-            return FfiConverterSequenceTypeSubscription.lift(
-    callWithPointer {
+    @Throws(MobileException::class)override fun `latencyTestBatch`(`ids`: List<kotlin.ULong>): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_set_active_subscription(
-        it, FfiConverterString.lower(`id`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_latency_test_batch(
+        it,
+        
+        FfiConverterSequenceULong.lower(`ids`),_status)
 }
     }
     )
@@ -3718,15 +3576,455 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
     
 
     
-    @Throws(MobileException::class)override fun `setFailoverPolicy`(`policy`: FailoverPolicy)
-        = 
-    callWithPointer {
+    @Throws(MobileException::class)override fun `nodeDetail`(`id`: kotlin.ULong): NodeDetail {
+            return FfiConverterTypeNodeDetail.lift(
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_set_failover_policy(
-        it, FfiConverterTypeFailoverPolicy.lower(`policy`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_node_detail(
+        it,
+        
+        FfiConverterULong.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 漏斗计数（§15.c）。只看每个节点最近一次样本；max_age ≤ 0 不限新鲜度；threshold_ms ≤ 0 按 300。
+     */
+    @Throws(MobileException::class)override fun `nodeFunnel`(`nowMillis`: kotlin.Long, `maxAgeMillis`: kotlin.Long, `thresholdMs`: kotlin.Int): NodeFunnel {
+            return FfiConverterTypeNodeFunnel.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_node_funnel(
+        it,
+        
+        FfiConverterLong.lower(`nowMillis`),
+        FfiConverterLong.lower(`maxAgeMillis`),
+        FfiConverterInt.lower(`thresholdMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * `zm_url_test` 的返回 JSON 入延迟缓存，返回记录下的样本（供 latencyUpdates 推送）。
+     */
+    @Throws(MobileException::class)override fun `recordUrlTest`(`resultJson`: kotlin.String, `nowMillis`: kotlin.Long): List<LatencySample> {
+            return FfiConverterSequenceTypeLatencySample.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_record_url_test(
+        it,
+        
+        FfiConverterString.lower(`resultJson`),
+        FfiConverterLong.lower(`nowMillis`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 扫描目标（§15.d）：查询结果里该测的节点 id，先未测、再按上次测速时间从旧到新；
+     * max_age 内已测的不返回（max_age ≤ 0：只返回从未测过的）。limit 上限 512（一批 latencyTestBatch）。
+     * 只看结果集前 65536 个节点，千万级库里也是毫秒级；平台按返回个数显示“正在检测 done/total”。
+     */
+    @Throws(MobileException::class)override fun `scanTargets`(`query`: kotlin.String, `limit`: kotlin.UInt, `nowMillis`: kotlin.Long, `maxAgeMillis`: kotlin.Long): List<kotlin.ULong> {
+            return FfiConverterSequenceULong.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_scan_targets(
+        it,
+        
+        FfiConverterString.lower(`query`),
+        FfiConverterUInt.lower(`limit`),
+        FfiConverterLong.lower(`nowMillis`),
+        FfiConverterLong.lower(`maxAgeMillis`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 场景漏斗（§19.a）：只数该场景候选范围内的节点——当前节点所在地区，且遵守场景节点过滤（§15.h，视频只用 4K）。
+     * 口径与 `sceneCandidates` / `Scene.available` 的范围一致；`sourceCount` 仍是全部订阅数，`poolSize` = 该范围节点数（不看测速）。
+     * 场景尚未选节点（地区未知）时返回 poolSize = tested = 0。未知 sceneId 抛 SceneNotFound。
+     */
+    @Throws(MobileException::class)override fun `sceneFunnel`(`sceneId`: kotlin.String, `nowMillis`: kotlin.Long, `maxAgeMillis`: kotlin.Long, `thresholdMs`: kotlin.Int): NodeFunnel {
+            return FfiConverterTypeNodeFunnel.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_funnel(
+        it,
+        
+        FfiConverterString.lower(`sceneId`),
+        FfiConverterLong.lower(`nowMillis`),
+        FfiConverterLong.lower(`maxAgeMillis`),
+        FfiConverterInt.lower(`thresholdMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 隧道未连接时的测速目标（契约 §14.u）：平台直接测到 server:port 的 TCP 握手时间，结果用 recordLatencies 写回。
+     * 只在本进程内使用，不展示，server 不脱敏。基于 UDP 的协议（hysteria/hysteria2/hy2/tuic/wireguard/wg）无法 TCP 握手，跳过。
+     * 超过 512 个报错；找不到定义的 id 跳过。
+     */
+    @Throws(MobileException::class)override fun `tcpPingTargets`(`ids`: List<kotlin.ULong>): List<TcpTarget> {
+            return FfiConverterSequenceTypeTcpTarget.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_tcp_ping_targets(
+        it,
+        
+        FfiConverterSequenceULong.lower(`ids`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 有新鲜测速结果（max_age 内，含超时）的节点数；max_age ≤ 0 不限。
+     */override fun `testedCount`(`nowMillis`: kotlin.Long, `maxAgeMillis`: kotlin.Long): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_tested_count(
+        it,
+        
+        FfiConverterLong.lower(`nowMillis`),
+        FfiConverterLong.lower(`maxAgeMillis`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 平台拉到规则集正文后交回：编译为对应层并热加载全部规则。
+     */
+    @Throws(MobileException::class)override fun `compileRuleProvider`(`name`: kotlin.String, `body`: kotlin.String, `nowMillis`: kotlin.Long): RuleLayerInfo {
+            return FfiConverterTypeRuleLayerInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_compile_rule_provider(
+        it,
+        
+        FfiConverterString.lower(`name`),
+        FfiConverterString.lower(`body`),
+        FfiConverterLong.lower(`nowMillis`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `ruleProviders`(`nowMillis`: kotlin.Long): List<RuleProvider> {
+            return FfiConverterSequenceTypeRuleProvider.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_rule_providers(
+        it,
+        
+        FfiConverterLong.lower(`nowMillis`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MobileException::class)override fun `applySceneChange`(`sceneId`: kotlin.String, `nodeId`: kotlin.ULong, `nowMillis`: kotlin.Long): SceneApply {
+            return FfiConverterTypeSceneApply.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_apply_scene_change(
+        it,
+        
+        FfiConverterString.lower(`sceneId`),
+        FfiConverterULong.lower(`nodeId`),
+        FfiConverterLong.lower(`nowMillis`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `globalNode`(): kotlin.ULong? {
+            return FfiConverterOptionalULong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_global_node(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `hostOverride`(`host`: kotlin.String): HostOverride? {
+            return FfiConverterOptionalTypeHostOverride.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_host_override(
+        it,
+        
+        FfiConverterString.lower(`host`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `latencyTtlHours`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_latency_ttl_hours(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 连接轨迹里的覆写（contract §13）。改完需重载；persistent = false 不落盘。
+     */
+    @Throws(MobileException::class)override fun `overrideHost`(`host`: kotlin.String, `target`: TraceTarget, `sceneId`: kotlin.String?, `persistent`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_override_host(
+        it,
+        
+        FfiConverterString.lower(`host`),
+        FfiConverterTypeTraceTarget.lower(`target`),
+        FfiConverterOptionalString.lower(`sceneId`),
+        FfiConverterBoolean.lower(`persistent`),_status)
 }
     }
     
+    
+
+    
+    /**
+     * 全局模式换出口的预览（"所有流量均经由新加坡 02。场景已暂停。"）：影响全部应用。
+     */
+    @Throws(MobileException::class)override fun `previewGlobalChange`(`nodeId`: kotlin.ULong): ExitChange {
+            return FfiConverterTypeExitChange.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_global_change(
+        it,
+        
+        FfiConverterULong.lower(`nodeId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MobileException::class)override fun `previewSceneChange`(`sceneId`: kotlin.String, `nodeId`: kotlin.ULong): ExitChange {
+            return FfiConverterTypeExitChange.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_scene_change(
+        it,
+        
+        FfiConverterString.lower(`sceneId`),
+        FfiConverterULong.lower(`nodeId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * §15.h 预览节点过滤："22 个中 14 个支持 4K"；当前节点不满足时给出最快的满足候选与出口变化。
+     */
+    @Throws(MobileException::class)override fun `previewSceneNodeFilter`(`sceneId`: kotlin.String, `filter`: SceneNodeFilter, `nowMillis`: kotlin.Long): NodeFilterPreview {
+            return FfiConverterTypeNodeFilterPreview.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_preview_scene_node_filter(
+        it,
+        
+        FfiConverterString.lower(`sceneId`),
+        FfiConverterTypeSceneNodeFilter.lower(`filter`),
+        FfiConverterLong.lower(`nowMillis`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 平台测得出口后回填（"198.51.100.7 · 美国"）。
+     */
+    @Throws(MobileException::class)override fun `reportSceneExit`(`sceneId`: kotlin.String, `ip`: kotlin.String, `region`: kotlin.String?, `testedAt`: kotlin.Long)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_exit(
+        it,
+        
+        FfiConverterString.lower(`sceneId`),
+        FfiConverterString.lower(`ip`),
+        FfiConverterOptionalString.lower(`region`),
+        FfiConverterLong.lower(`testedAt`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * 平台探测某服务后上报；只记录，不触发任何切换（AI 出口仅用户确认后更改，§14.y）。
+     */
+    @Throws(MobileException::class)override fun `reportSceneService`(`sceneId`: kotlin.String, `appId`: kotlin.String, `ok`: kotlin.Boolean, `nowMillis`: kotlin.Long)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_service(
+        it,
+        
+        FfiConverterString.lower(`sceneId`),
+        FfiConverterString.lower(`appId`),
+        FfiConverterBoolean.lower(`ok`),
+        FfiConverterLong.lower(`nowMillis`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * 平台把 trace 响应正文交回；解析出 ip 与地区代码后回填出口。返回出口 IP。
+     */
+    @Throws(MobileException::class)override fun `reportSceneTrace`(`sceneId`: kotlin.String, `body`: kotlin.String, `nowMillis`: kotlin.Long): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_report_scene_trace(
+        it,
+        
+        FfiConverterString.lower(`sceneId`),
+        FfiConverterString.lower(`body`),
+        FfiConverterLong.lower(`nowMillis`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 左右滑动切地区；region 为空时用当前节点所在地区。按 smart 分数排序，最多 50。
+     */
+    @Throws(MobileException::class)override fun `sceneCandidates`(`sceneId`: kotlin.String, `region`: kotlin.String?, `nowMillis`: kotlin.Long): List<RankedNode> {
+            return FfiConverterSequenceTypeRankedNode.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_candidates(
+        it,
+        
+        FfiConverterString.lower(`sceneId`),
+        FfiConverterOptionalString.lower(`region`),
+        FfiConverterLong.lower(`nowMillis`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 测场景出口用的地址（Cloudflare trace，返回 ip= / loc=）。请求按域名走规则，所以选一个属于该场景、
+     * 且没被设成例外的服务域名；视频与自定义场景没有可用的 trace 域名，返回 None。
+     */
+    @Throws(MobileException::class)override fun `sceneExitProbe`(`sceneId`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_exit_probe(
+        it,
+        
+        FfiConverterString.lower(`sceneId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 该 host 走哪个场景（内置应用目录），用于轨迹页"场景"一栏。
+     */override fun `sceneForHost`(`host`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_for_host(
+        it,
+        
+        FfiConverterString.lower(`host`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 场景内需要探测健康的服务（按内置应用目录，有 probe 地址的）。
+     */
+    @Throws(MobileException::class)override fun `sceneProbeTargets`(`sceneId`: kotlin.String): List<ProbeTarget> {
+            return FfiConverterSequenceTypeProbeTarget.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_scene_probe_targets(
+        it,
+        
+        FfiConverterString.lower(`sceneId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MobileException::class)override fun `scenes`(`nowMillis`: kotlin.Long): List<Scene> {
+            return FfiConverterSequenceTypeScene.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_scenes(
+        it,
+        
+        FfiConverterLong.lower(`nowMillis`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -3736,10 +4034,12 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
      */
     @Throws(MobileException::class)override fun `setGlobalNode`(`nodeId`: kotlin.ULong): SceneApply {
             return FfiConverterTypeSceneApply.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_set_global_node(
-        it, FfiConverterULong.lower(`nodeId`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_set_global_node(
+        it,
+        
+        FfiConverterULong.lower(`nodeId`),_status)
 }
     }
     )
@@ -3752,10 +4052,12 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
      * 进程内有效，平台启动时与设置变更时调用。0 = 恢复默认 24 h。（§15.e）
      */override fun `setLatencyTtlHours`(`hours`: kotlin.UInt)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_set_latency_ttl_hours(
-        it, FfiConverterUInt.lower(`hours`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_set_latency_ttl_hours(
+        it,
+        
+        FfiConverterUInt.lower(`hours`),_status)
 }
     }
     
@@ -3767,10 +4069,14 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
      */
     @Throws(MobileException::class)override fun `setSceneException`(`sceneId`: kotlin.String, `appId`: kotlin.String, `nodeId`: kotlin.ULong?)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_exception(
-        it, FfiConverterString.lower(`sceneId`),FfiConverterString.lower(`appId`),FfiConverterOptionalULong.lower(`nodeId`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_exception(
+        it,
+        
+        FfiConverterString.lower(`sceneId`),
+        FfiConverterString.lower(`appId`),
+        FfiConverterOptionalULong.lower(`nodeId`),_status)
 }
     }
     
@@ -3782,10 +4088,13 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
      */
     @Throws(MobileException::class)override fun `setSceneNodeFilter`(`sceneId`: kotlin.String, `filter`: SceneNodeFilter?)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_node_filter(
-        it, FfiConverterString.lower(`sceneId`),FfiConverterOptionalTypeSceneNodeFilter.lower(`filter`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_node_filter(
+        it,
+        
+        FfiConverterString.lower(`sceneId`),
+        FfiConverterOptionalTypeSceneNodeFilter.lower(`filter`),_status)
 }
     }
     
@@ -3799,27 +4108,14 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
      */
     @Throws(MobileException::class)override fun `setSceneSource`(`sceneId`: kotlin.String, `source`: SceneSource, `nowMillis`: kotlin.Long): SceneApply? {
             return FfiConverterOptionalTypeSceneApply.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_source(
-        it, FfiConverterString.lower(`sceneId`),FfiConverterTypeSceneSource.lower(`source`),FfiConverterLong.lower(`nowMillis`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * 改订阅的自动更新间隔（小时，0 = 手动，0–720，越界 Invalid）。设置页"自动更新"改动时，
-     * 平台对每个间隔 > 0 的订阅调用（契约 §16.c / §16.g）。返回更新后的订阅。
-     */
-    @Throws(MobileException::class)override fun `setSubscriptionAutoUpdate`(`id`: kotlin.String, `hours`: kotlin.Int): Subscription {
-            return FfiConverterTypeSubscription.lift(
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_set_subscription_auto_update(
-        it, FfiConverterString.lower(`id`),FfiConverterInt.lower(`hours`),_status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_source(
+        it,
+        
+        FfiConverterString.lower(`sceneId`),
+        FfiConverterTypeSceneSource.lower(`source`),
+        FfiConverterLong.lower(`nowMillis`),_status)
 }
     }
     )
@@ -3828,10 +4124,11 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
 
     override fun `storageInfo`(): StorageInfo {
             return FfiConverterTypeStorageInfo.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_storage_info(
-        it, _status)
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_storage_info(
+        it,
+        _status)
 }
     }
     )
@@ -3839,164 +4136,59 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface {
     
 
     
+
+    
+
+
+    
+    
     /**
-     * 平台拉取用的完整 URL（不出现在 Subscription.url 里）。
+     * @suppress
      */
-    @Throws(MobileException::class)override fun `subscriptionFetchUrl`(`id`: kotlin.String): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_subscription_fetch_url(
-        it, FfiConverterString.lower(`id`),_status)
-}
-    }
-    )
-    }
-    
-
-    override fun `subscriptions`(): List<Subscription> {
-            return FfiConverterSequenceTypeSubscription.lift(
-    callWithPointer {
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_subscriptions(
-        it, _status)
-}
-    }
-    )
-    }
-    
-
-    override fun `subscriptionsSummary`(): SubscriptionsSummary {
-            return FfiConverterTypeSubscriptionsSummary.lift(
-    callWithPointer {
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_subscriptions_summary(
-        it, _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * 规则页第 2 层"订阅规则"：生效订阅（列表第一个，与运行配置一致）的 rules 编译进 rules/001.zr，
-     * MATCH 的去向作为最终策略；没有订阅时删除该层、最终策略回到 DIRECT。随后热加载全部层。
-     */
-    @Throws(MobileException::class)override fun `syncSubscriptionRules`()
-        = 
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_sync_subscription_rules(
-        it, _status)
-}
-    }
-    
-    
-
-    
-    /**
-     * 隧道未连接时的测速目标（契约 §14.u）：平台直接测到 server:port 的 TCP 握手时间，结果用 recordLatencies 写回。
-     * 只在本进程内使用，不展示，server 不脱敏。基于 UDP 的协议（hysteria/hysteria2/hy2/tuic/wireguard/wg）无法 TCP 握手，跳过。
-     * 超过 512 个报错；找不到定义的 id 跳过。
-     */
-    @Throws(MobileException::class)override fun `tcpPingTargets`(`ids`: List<kotlin.ULong>): List<TcpTarget> {
-            return FfiConverterSequenceTypeTcpTarget.lift(
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_tcp_ping_targets(
-        it, FfiConverterSequenceULong.lower(`ids`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(MobileException::class)override fun `testRule`(`input`: kotlin.String): RuleTrace {
-            return FfiConverterTypeRuleTrace.lift(
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_test_rule(
-        it, FfiConverterString.lower(`input`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * 有新鲜测速结果（max_age 内，含超时）的节点数；max_age ≤ 0 不限。
-     */override fun `testedCount`(`nowMillis`: kotlin.Long, `maxAgeMillis`: kotlin.Long): kotlin.ULong {
-            return FfiConverterULong.lift(
-    callWithPointer {
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_tested_count(
-        it, FfiConverterLong.lower(`nowMillis`),FfiConverterLong.lower(`maxAgeMillis`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(MobileException::class)override fun `updateSubscription`(`id`: kotlin.String, `fetched`: FetchedSubscription, `progress`: BuildProgress?): SubscriptionDiff {
-            return FfiConverterTypeSubscriptionDiff.lift(
-    callWithPointer {
-    uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_method_mobilecore_update_subscription(
-        it, FfiConverterString.lower(`id`),FfiConverterTypeFetchedSubscription.lower(`fetched`),FfiConverterOptionalTypeBuildProgress.lower(`progress`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-
-    
-    
     companion object
     
 }
 
+
 /**
  * @suppress
  */
-public object FfiConverterTypeMobileCore: FfiConverter<MobileCore, Pointer> {
-
-    override fun lower(value: MobileCore): Pointer {
-        return value.uniffiClonePointer()
+public object FfiConverterTypeMobileCore: FfiConverter<MobileCore, Long> {
+    override fun lower(value: MobileCore): Long {
+        return value.uniffiCloneHandle()
     }
 
-    override fun lift(value: Pointer): MobileCore {
-        return MobileCore(value)
+    override fun lift(value: Long): MobileCore {
+        return MobileCore(UniffiWithHandle, value)
     }
 
     override fun read(buf: ByteBuffer): MobileCore {
-        // The Rust code always writes pointers as 8 bytes, and will
-        // fail to compile if they don't fit.
-        return lift(Pointer(buf.getLong()))
+        return lift(buf.getLong())
     }
 
     override fun allocationSize(value: MobileCore) = 8UL
 
     override fun write(value: MobileCore, buf: ByteBuffer) {
-        // The Rust code always expects pointers written as 8 bytes,
-        // and will fail to compile if they don't fit.
-        buf.putLong(Pointer.nativeValue(lower(value)))
+        buf.putLong(lower(value))
     }
 }
 
 
 
 data class BuildReport (
-    var `total`: kotlin.ULong, 
-    var `skipped`: kotlin.ULong, 
-    var `diff`: NodeDiff, 
+    var `total`: kotlin.ULong
+    , 
+    var `skipped`: kotlin.ULong
+    , 
+    var `diff`: NodeDiff
+    , 
     var `tookMillis`: kotlin.ULong
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4032,25 +4224,38 @@ public object FfiConverterTypeBuildReport: FfiConverterRustBuffer<BuildReport> {
 
 
 data class ConnectionInfo (
-    var `id`: kotlin.String, 
-    var `host`: kotlin.String, 
+    var `id`: kotlin.String
+    , 
+    var `host`: kotlin.String
+    , 
     /**
      * iOS 恒为 None
      */
-    var `app`: kotlin.String?, 
+    var `app`: kotlin.String?
+    , 
     /**
      * 命中的顶层策略组（场景）
      */
-    var `scene`: kotlin.String?, 
+    var `scene`: kotlin.String?
+    , 
     /**
      * 实际出口节点；直连 = "DIRECT"
      */
-    var `node`: kotlin.String, 
-    var `upBytes`: kotlin.Long, 
-    var `downBytes`: kotlin.Long, 
-    var `startedAt`: kotlin.Long, 
+    var `node`: kotlin.String
+    , 
+    var `upBytes`: kotlin.Long
+    , 
+    var `downBytes`: kotlin.Long
+    , 
+    var `startedAt`: kotlin.Long
+    , 
     var `rule`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4101,11 +4306,19 @@ public object FfiConverterTypeConnectionInfo: FfiConverterRustBuffer<ConnectionI
 
 
 data class DnsConfig (
-    var `fakeIp`: kotlin.Boolean, 
-    var `nameservers`: List<kotlin.String>, 
-    var `fallback`: List<kotlin.String>, 
+    var `fakeIp`: kotlin.Boolean
+    , 
+    var `nameservers`: List<kotlin.String>
+    , 
+    var `fallback`: List<kotlin.String>
+    , 
     var `ipv6`: kotlin.Boolean
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4141,17 +4354,28 @@ public object FfiConverterTypeDnsConfig: FfiConverterRustBuffer<DnsConfig> {
 
 
 data class ExitChange (
-    var `sceneId`: kotlin.String?, 
-    var `fromRegion`: kotlin.String?, 
-    var `fromIp`: kotlin.String?, 
-    var `toRegion`: kotlin.String, 
+    var `sceneId`: kotlin.String?
+    , 
+    var `fromRegion`: kotlin.String?
+    , 
+    var `fromIp`: kotlin.String?
+    , 
+    var `toRegion`: kotlin.String
+    , 
     /**
      * 新出口 IP 要连上后才知道
      */
-    var `toIp`: kotlin.String?, 
-    var `affectedApps`: List<kotlin.String>, 
+    var `toIp`: kotlin.String?
+    , 
+    var `affectedApps`: List<kotlin.String>
+    , 
     var `unchangedApps`: List<kotlin.String>
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4196,16 +4420,23 @@ public object FfiConverterTypeExitChange: FfiConverterRustBuffer<ExitChange> {
 
 
 data class FailoverPolicy (
-    var `enabled`: kotlin.Boolean, 
+    var `enabled`: kotlin.Boolean
+    , 
     /**
      * 连续失败多少次切换（默认 3）
      */
-    var `threshold`: kotlin.UInt, 
+    var `threshold`: kotlin.UInt
+    , 
     /**
      * 冷却秒数（默认 30）
      */
     var `cooldownSecs`: kotlin.ULong
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4241,15 +4472,23 @@ data class FetchTarget (
     /**
      * 小写主机名或 IP 字面量（IPv6 不带方括号）
      */
-    var `host`: kotlin.String, 
-    var `port`: kotlin.UShort, 
-    var `https`: kotlin.Boolean, 
+    var `host`: kotlin.String
+    , 
+    var `port`: kotlin.UShort
+    , 
+    var `https`: kotlin.Boolean
+    , 
     /**
      * 用户亲手输入的内网主机（私网字面量、.local/.lan 等内网后缀、单标签名）：允许，但解析结果不做公网校验，
      * 重定向只能指向同一主机
      */
     var `userEnteredPrivate`: kotlin.Boolean
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4288,16 +4527,23 @@ public object FfiConverterTypeFetchTarget: FfiConverterRustBuffer<FetchTarget> {
  * 平台拉取结果。
  */
 data class FetchedSubscription (
-    var `body`: kotlin.String, 
+    var `body`: kotlin.String
+    , 
     /**
      * 原样的 `subscription-userinfo` 响应头（可为空）
      */
-    var `userinfo`: kotlin.String?, 
+    var `userinfo`: kotlin.String?
+    , 
     /**
      * 平台当前时间（毫秒），便于测试注入
      */
     var `nowMillis`: kotlin.Long
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4330,18 +4576,27 @@ public object FfiConverterTypeFetchedSubscription: FfiConverterRustBuffer<Fetche
 
 
 data class GeoSource (
-    var `kind`: GeoKind, 
-    var `url`: kotlin.String, 
+    var `kind`: GeoKind
+    , 
+    var `url`: kotlin.String
+    , 
     /**
      * 平台把文件下载到这里（核心数据目录 geo/ 下）
      */
-    var `path`: kotlin.String, 
+    var `path`: kotlin.String
+    , 
     /**
      * 订阅里用到的分类（小写）："cn"、"category-ads-all"
      */
-    var `codes`: List<kotlin.String>, 
+    var `codes`: List<kotlin.String>
+    , 
     var `due`: kotlin.Boolean
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4380,13 +4635,20 @@ public object FfiConverterTypeGeoSource: FfiConverterRustBuffer<GeoSource> {
 
 
 data class GroupMember (
-    var `name`: kotlin.String, 
-    var `proxyType`: kotlin.String, 
+    var `name`: kotlin.String
+    , 
+    var `proxyType`: kotlin.String
+    , 
     /**
      * 最近一次延迟；-1 = 超时；None = 未测
      */
     var `latencyMs`: kotlin.Int?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4419,13 +4681,23 @@ public object FfiConverterTypeGroupMember: FfiConverterRustBuffer<GroupMember> {
 
 
 data class HostActivity (
-    var `host`: kotlin.String, 
-    var `scene`: kotlin.String?, 
-    var `node`: kotlin.String, 
-    var `connections`: kotlin.Int, 
-    var `totalBytes`: kotlin.Long, 
+    var `host`: kotlin.String
+    , 
+    var `scene`: kotlin.String?
+    , 
+    var `node`: kotlin.String
+    , 
+    var `connections`: kotlin.Int
+    , 
+    var `totalBytes`: kotlin.Long
+    , 
     var `lastSeenAt`: kotlin.Long
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4467,11 +4739,19 @@ public object FfiConverterTypeHostActivity: FfiConverterRustBuffer<HostActivity>
 
 
 data class HostOverride (
-    var `host`: kotlin.String, 
-    var `target`: TraceTarget, 
-    var `sceneId`: kotlin.String?, 
+    var `host`: kotlin.String
+    , 
+    var `target`: TraceTarget
+    , 
+    var `sceneId`: kotlin.String?
+    , 
     var `persistent`: kotlin.Boolean
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4507,21 +4787,33 @@ public object FfiConverterTypeHostOverride: FfiConverterRustBuffer<HostOverride>
 
 
 data class HostTrace (
-    var `host`: kotlin.String, 
-    var `lastSeenAt`: kotlin.Long, 
-    var `connections`: kotlin.Int, 
-    var `totalBytes`: kotlin.Long, 
+    var `host`: kotlin.String
+    , 
+    var `lastSeenAt`: kotlin.Long
+    , 
+    var `connections`: kotlin.Int
+    , 
+    var `totalBytes`: kotlin.Long
+    , 
     /**
      * "DOMAIN-SUFFIX,claude.ai"
      */
-    var `rule`: kotlin.String, 
+    var `rule`: kotlin.String
+    , 
     /**
      * 策略链，自顶层组到出口节点（["AI", "US Fixed IP", "US-Fixed-01"]）
      */
-    var `chain`: List<kotlin.String>, 
-    var `scene`: kotlin.String?, 
+    var `chain`: List<kotlin.String>
+    , 
+    var `scene`: kotlin.String?
+    , 
     var `node`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4572,16 +4864,23 @@ data class ImportItem (
     /**
      * 订阅名；载荷未给则 None（平台层用脱敏 URL 兜底，与 importSubscription 一致）
      */
-    var `name`: kotlin.String?, 
+    var `name`: kotlin.String?
+    , 
     /**
      * 完整订阅 URL（仅 http/https）
      */
-    var `url`: kotlin.String, 
+    var `url`: kotlin.String
+    , 
     /**
      * 自动更新间隔（小时）；载荷未给则 None（平台层用默认值）
      */
     var `autoUpdateHours`: kotlin.Int?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4614,9 +4913,15 @@ public object FfiConverterTypeImportItem: FfiConverterRustBuffer<ImportItem> {
 
 
 data class ImportPayload (
-    var `kind`: ImportPayloadKind, 
+    var `kind`: ImportPayloadKind
+    , 
     var `items`: List<ImportItem>
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4646,16 +4951,23 @@ public object FfiConverterTypeImportPayload: FfiConverterRustBuffer<ImportPayloa
 
 
 data class LatencySample (
-    var `id`: kotlin.ULong, 
+    var `id`: kotlin.ULong
+    , 
     /**
      * 毫秒；-1 = 超时
      */
-    var `ms`: kotlin.Int, 
+    var `ms`: kotlin.Int
+    , 
     /**
      * 毫秒时间戳
      */
     var `at`: kotlin.Long
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4688,12 +5000,18 @@ public object FfiConverterTypeLatencySample: FfiConverterRustBuffer<LatencySampl
 
 
 data class LocalProxy (
-    var `port`: kotlin.UShort, 
+    var `port`: kotlin.UShort
+    , 
     /**
      * "user:pass"；None = 不鉴权（仍只绑回环地址）
      */
     var `auth`: kotlin.String?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4723,23 +5041,34 @@ public object FfiConverterTypeLocalProxy: FfiConverterRustBuffer<LocalProxy> {
 
 
 data class NodeDetail (
-    var `row`: NodeRow, 
+    var `row`: NodeRow
+    , 
     /**
      * 已脱敏（"a1***.example.com" / "198.51.*.*"）
      */
-    var `server`: kotlin.String, 
-    var `port`: kotlin.Int, 
-    var `subscription`: kotlin.String, 
+    var `server`: kotlin.String
+    , 
+    var `port`: kotlin.Int
+    , 
+    var `subscription`: kotlin.String
+    , 
     /**
      * 只含非敏感字段：network / tls / sni / udp / flow / plugin；绝不含密码、uuid、私钥。
      */
-    var `extra`: Map<kotlin.String, kotlin.String>, 
+    var `extra`: Map<kotlin.String, kotlin.String>
+    , 
     /**
      * 最近一次测速（不限新鲜度，-1 = 超时）；从未测过为 None。
      */
-    var `latencyMs`: kotlin.Int?, 
+    var `latencyMs`: kotlin.Int?
+    , 
     var `latencyAt`: kotlin.Long?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4784,10 +5113,17 @@ public object FfiConverterTypeNodeDetail: FfiConverterRustBuffer<NodeDetail> {
 
 
 data class NodeDiff (
-    var `added`: kotlin.ULong, 
-    var `removed`: kotlin.ULong, 
+    var `added`: kotlin.ULong
+    , 
+    var `removed`: kotlin.ULong
+    , 
     var `kept`: kotlin.ULong
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4826,28 +5162,38 @@ data class NodeFilterPreview (
     /**
      * 候选中满足过滤的个数
      */
-    var `matching`: kotlin.UInt, 
+    var `matching`: kotlin.UInt
+    , 
     /**
      * 不加过滤时的候选个数（与 Scene.available 同口径）
      */
-    var `total`: kotlin.UInt, 
+    var `total`: kotlin.UInt
+    , 
     /**
      * 当前地区节点库中满足过滤的个数（不看测速）
      */
-    var `poolMatching`: kotlin.ULong, 
+    var `poolMatching`: kotlin.ULong
+    , 
     /**
      * 当前节点满足过滤，或场景尚未选节点
      */
-    var `currentKept`: kotlin.Boolean, 
+    var `currentKept`: kotlin.Boolean
+    , 
     /**
      * current_kept = false 时满足过滤的最快候选
      */
-    var `suggested`: NodeRow?, 
+    var `suggested`: NodeRow?
+    , 
     /**
      * = previewSceneChange(sceneId, suggested.id)
      */
     var `change`: ExitChange?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4896,25 +5242,35 @@ data class NodeFunnel (
     /**
      * 订阅数
      */
-    var `sourceCount`: kotlin.UInt, 
+    var `sourceCount`: kotlin.UInt
+    , 
     /**
      * 节点库总数
      */
-    var `poolSize`: kotlin.ULong, 
+    var `poolSize`: kotlin.ULong
+    , 
     /**
      * max_age 内测过（含超时）且仍在库中的节点数
      */
-    var `tested`: kotlin.ULong, 
+    var `tested`: kotlin.ULong
+    , 
     /**
      * 其中测速成功（ms ≥ 0）
      */
-    var `reachable`: kotlin.ULong, 
+    var `reachable`: kotlin.ULong
+    , 
     /**
      * 其中 ms < threshold_ms
      */
-    var `underThreshold`: kotlin.ULong, 
+    var `underThreshold`: kotlin.ULong
+    , 
     var `thresholdMs`: kotlin.Int
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4956,9 +5312,15 @@ public object FfiConverterTypeNodeFunnel: FfiConverterRustBuffer<NodeFunnel> {
 
 
 data class NodeIndex (
-    var `total`: kotlin.ULong, 
+    var `total`: kotlin.ULong
+    , 
     var `sections`: List<RegionSection>
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4988,10 +5350,17 @@ public object FfiConverterTypeNodeIndex: FfiConverterRustBuffer<NodeIndex> {
 
 
 data class NodePage (
-    var `rows`: List<NodeRow>, 
-    var `offset`: kotlin.ULong, 
+    var `rows`: List<NodeRow>
+    , 
+    var `offset`: kotlin.ULong
+    , 
     var `total`: kotlin.ULong
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5024,13 +5393,23 @@ public object FfiConverterTypeNodePage: FfiConverterRustBuffer<NodePage> {
 
 
 data class NodeQueryResult (
-    var `query`: kotlin.String, 
-    var `total`: kotlin.ULong, 
-    var `sections`: List<RegionSection>, 
-    var `highlights`: List<kotlin.String>, 
-    var `tookMicros`: kotlin.ULong, 
+    var `query`: kotlin.String
+    , 
+    var `total`: kotlin.ULong
+    , 
+    var `sections`: List<RegionSection>
+    , 
+    var `highlights`: List<kotlin.String>
+    , 
+    var `tookMicros`: kotlin.ULong
+    , 
     var `token`: kotlin.ULong
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5075,20 +5454,34 @@ public object FfiConverterTypeNodeQueryResult: FfiConverterRustBuffer<NodeQueryR
  * 一行查询结果。
  */
 data class NodeRow (
-    var `id`: kotlin.ULong, 
-    var `name`: kotlin.String, 
-    var `region`: kotlin.String, 
-    var `city`: kotlin.String?, 
-    var `carrier`: kotlin.String?, 
-    var `tag`: kotlin.String?, 
-    var `protocol`: kotlin.String, 
-    var `multiplier`: kotlin.Float?, 
-    var `subscription`: kotlin.UShort, 
+    var `id`: kotlin.ULong
+    , 
+    var `name`: kotlin.String
+    , 
+    var `region`: kotlin.String
+    , 
+    var `city`: kotlin.String?
+    , 
+    var `carrier`: kotlin.String?
+    , 
+    var `tag`: kotlin.String?
+    , 
+    var `protocol`: kotlin.String
+    , 
+    var `multiplier`: kotlin.Float?
+    , 
+    var `subscription`: kotlin.UShort
+    , 
     /**
      * §15.h：名字含 4K / UHD / 8K
      */
     var `uhd`: kotlin.Boolean
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5142,15 +5535,24 @@ public object FfiConverterTypeNodeRow: FfiConverterRustBuffer<NodeRow> {
 
 
 data class PolicyGroup (
-    var `name`: kotlin.String, 
-    var `groupType`: GroupType, 
-    var `selected`: kotlin.String?, 
-    var `memberCount`: kotlin.Int, 
+    var `name`: kotlin.String
+    , 
+    var `groupType`: GroupType
+    , 
+    var `selected`: kotlin.String?
+    , 
+    var `memberCount`: kotlin.Int
+    , 
     /**
      * 组内最近一次测速时间（毫秒），来自成员 history
      */
     var `testedAt`: kotlin.Long?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5192,10 +5594,17 @@ public object FfiConverterTypePolicyGroup: FfiConverterRustBuffer<PolicyGroup> {
  * 平台对场景内服务做健康探测的目标：经 VPN 访问 url，规则会把它路由到该服务实际使用的出口（含应用例外）。
  */
 data class ProbeTarget (
-    var `appId`: kotlin.String, 
-    var `name`: kotlin.String, 
+    var `appId`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
     var `url`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5231,17 +5640,25 @@ public object FfiConverterTypeProbeTarget: FfiConverterRustBuffer<ProbeTarget> {
  * 节点 + 延迟（场景候选 / 最快节点）。
  */
 data class RankedNode (
-    var `row`: NodeRow, 
+    var `row`: NodeRow
+    , 
     /**
      * 最近一次延迟；-1 = 超时
      */
-    var `latencyMs`: kotlin.Int, 
-    var `testedAt`: kotlin.Long, 
+    var `latencyMs`: kotlin.Int
+    , 
+    var `testedAt`: kotlin.Long
+    , 
     /**
      * 桌面端 smart_selector 分数（P90 延迟 + 成功率 + 稳定性，越高越好）
      */
     var `score`: kotlin.Double
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5277,13 +5694,20 @@ public object FfiConverterTypeRankedNode: FfiConverterRustBuffer<RankedNode> {
 
 
 data class RegionSection (
-    var `region`: kotlin.String, 
-    var `count`: kotlin.ULong, 
+    var `region`: kotlin.String
+    , 
+    var `count`: kotlin.ULong
+    , 
     /**
      * 结果集虚拟列表中的行偏移（含之前各分区的头行）
      */
     var `rowOffset`: kotlin.ULong
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5316,13 +5740,23 @@ public object FfiConverterTypeRegionSection: FfiConverterRustBuffer<RegionSectio
 
 
 data class RuleLayerInfo (
-    var `index`: kotlin.UInt, 
-    var `kind`: LayerKind, 
-    var `name`: kotlin.String, 
-    var `count`: kotlin.ULong, 
-    var `note`: kotlin.String, 
+    var `index`: kotlin.UInt
+    , 
+    var `kind`: LayerKind
+    , 
+    var `name`: kotlin.String
+    , 
+    var `count`: kotlin.ULong
+    , 
+    var `note`: kotlin.String
+    , 
     var `diskBytes`: kotlin.ULong
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5364,32 +5798,46 @@ public object FfiConverterTypeRuleLayerInfo: FfiConverterRustBuffer<RuleLayerInf
 
 
 data class RuleProvider (
-    var `name`: kotlin.String, 
+    var `name`: kotlin.String
+    , 
     /**
      * 完整地址（只在本机用于拉取，不进日志、不上传）
      */
-    var `url`: kotlin.String, 
+    var `url`: kotlin.String
+    , 
     /**
      * domain | ipcidr | classical
      */
-    var `behavior`: kotlin.String, 
+    var `behavior`: kotlin.String
+    , 
     /**
      * yaml | text | mrs
      */
-    var `format`: kotlin.String, 
-    var `intervalSecs`: kotlin.Long, 
+    var `format`: kotlin.String
+    , 
+    var `intervalSecs`: kotlin.Long
+    , 
     /**
      * RULE-SET 行上的策略
      */
-    var `policy`: kotlin.String, 
-    var `layerIndex`: kotlin.UInt, 
-    var `ruleCount`: kotlin.ULong?, 
-    var `updatedAt`: kotlin.Long?, 
+    var `policy`: kotlin.String
+    , 
+    var `layerIndex`: kotlin.UInt
+    , 
+    var `ruleCount`: kotlin.ULong?
+    , 
+    var `updatedAt`: kotlin.Long?
+    , 
     /**
      * 到期需要（重新）拉取
      */
     var `due`: kotlin.Boolean
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5443,10 +5891,17 @@ public object FfiConverterTypeRuleProvider: FfiConverterRustBuffer<RuleProvider>
 
 
 data class RuleStats (
-    var `total`: kotlin.ULong, 
-    var `layers`: List<RuleLayerInfo>, 
+    var `total`: kotlin.ULong
+    , 
+    var `layers`: List<RuleLayerInfo>
+    , 
     var `diskBytes`: kotlin.ULong
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5479,17 +5934,28 @@ public object FfiConverterTypeRuleStats: FfiConverterRustBuffer<RuleStats> {
 
 
 data class RuleTrace (
-    var `input`: kotlin.String, 
-    var `isIp`: kotlin.Boolean, 
+    var `input`: kotlin.String
+    , 
+    var `isIp`: kotlin.Boolean
+    , 
     /**
      * None = 落到 MATCH
      */
-    var `layerIndex`: kotlin.UInt?, 
-    var `rule`: kotlin.String, 
-    var `ruleNo`: kotlin.ULong?, 
-    var `policy`: kotlin.String, 
+    var `layerIndex`: kotlin.UInt?
+    , 
+    var `rule`: kotlin.String
+    , 
+    var `ruleNo`: kotlin.ULong?
+    , 
+    var `policy`: kotlin.String
+    , 
     var `tookMicros`: kotlin.ULong
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5534,26 +6000,37 @@ public object FfiConverterTypeRuleTrace: FfiConverterRustBuffer<RuleTrace> {
 
 
 data class RuntimeOptions (
-    var `dns`: DnsConfig, 
-    var `tun`: TunConfig, 
-    var `mode`: ProxyMode, 
+    var `dns`: DnsConfig
+    , 
+    var `tun`: TunConfig
+    , 
+    var `mode`: ProxyMode
+    , 
     /**
      * external-controller-unix 路径（App Group / 私有目录内）
      */
-    var `controllerSocket`: kotlin.String, 
+    var `controllerSocket`: kotlin.String
+    , 
     /**
      * iOS 扩展里关掉进程识别（系统不给），Android 可开
      */
-    var `findProcess`: kotlin.Boolean, 
+    var `findProcess`: kotlin.Boolean
+    , 
     /**
      * mihomo `log-level`：debug / info / warning / error / silent（不区分大小写）；其他值按 info（契约 §16.h）
      */
-    var `logLevel`: kotlin.String, 
+    var `logLevel`: kotlin.String
+    , 
     /**
      * 本地代理（设置 → 本地代理端口）：只监听 127.0.0.1 的 mixed 端口；None = 关（默认）。
      */
-    var `localProxy`: LocalProxy? = null
-) {
+    var `localProxy`: LocalProxy? = null 
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5598,39 +6075,59 @@ public object FfiConverterTypeRuntimeOptions: FfiConverterRustBuffer<RuntimeOpti
 
 
 data class Scene (
-    var `id`: kotlin.String, 
-    var `kind`: SceneKind, 
-    var `name`: kotlin.String, 
+    var `id`: kotlin.String
+    , 
+    var `kind`: SceneKind
+    , 
+    var `name`: kotlin.String
+    , 
     /**
      * "9 个可用"：所选地区 24 h 内测速成功的节点数（≤ 50）
      */
-    var `available`: kotlin.Int, 
-    var `selected`: NodeRow?, 
-    var `selectedLatencyMs`: kotlin.Int?, 
-    var `exitIp`: kotlin.String?, 
-    var `exitRegion`: kotlin.String?, 
-    var `source`: SceneSource, 
-    var `testedAt`: kotlin.Long?, 
-    var `note`: kotlin.String?, 
-    var `exceptions`: List<SceneExceptionView>, 
+    var `available`: kotlin.Int
+    , 
+    var `selected`: NodeRow?
+    , 
+    var `selectedLatencyMs`: kotlin.Int?
+    , 
+    var `exitIp`: kotlin.String?
+    , 
+    var `exitRegion`: kotlin.String?
+    , 
+    var `source`: SceneSource
+    , 
+    var `testedAt`: kotlin.Long?
+    , 
+    var `note`: kotlin.String?
+    , 
+    var `exceptions`: List<SceneExceptionView>
+    , 
     /**
      * 按服务健康（原型："Claude 不可用 / GPT、Gemini 正常"）；未探测过的服务不出现。
      */
-    var `services`: List<ServiceHealth>, 
+    var `services`: List<ServiceHealth>
+    , 
     /**
      * mihomo 中的组名（MihomoClient.selectInGroup 用）
      */
-    var `group`: kotlin.String, 
+    var `group`: kotlin.String
+    , 
     /**
      * 场景重测用的 scanTargets / fastestNodes 查询（§15.e）：当前节点所在地区，未选节点时为空串（全库）。
      * 与 `available`、sceneCandidates(region = nil) 用的是同一个查询。
      */
-    var `scanQuery`: kotlin.String, 
+    var `scanQuery`: kotlin.String
+    , 
     /**
      * §15.h 节点过滤；null = 不过滤
      */
     var `nodeFilter`: SceneNodeFilter?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5708,17 +6205,25 @@ data class SceneApply (
     /**
      * true：新节点不在当前组里，需 runtimeConfig + zm_reload
      */
-    var `needsReload`: kotlin.Boolean, 
-    var `group`: kotlin.String, 
+    var `needsReload`: kotlin.Boolean
+    , 
+    var `group`: kotlin.String
+    , 
     /**
      * mihomo 成员名；needs_reload = false 时直接 selectInGroup(group, member)
      */
-    var `member`: kotlin.String, 
+    var `member`: kotlin.String
+    , 
     /**
      * 撤销用：再 apply 这个节点
      */
     var `previous`: kotlin.ULong?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5754,10 +6259,17 @@ public object FfiConverterTypeSceneApply: FfiConverterRustBuffer<SceneApply> {
 
 
 data class SceneExceptionView (
-    var `appId`: kotlin.String, 
-    var `app`: kotlin.String, 
+    var `appId`: kotlin.String
+    , 
+    var `app`: kotlin.String
+    , 
     var `node`: NodeRow?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5790,13 +6302,20 @@ public object FfiConverterTypeSceneExceptionView: FfiConverterRustBuffer<SceneEx
 
 
 data class SceneFailover (
-    var `failed`: NodeRow, 
-    var `failureCount`: kotlin.UInt, 
+    var `failed`: NodeRow
+    , 
+    var `failureCount`: kotlin.UInt
+    , 
     /**
      * 已写入场景；needs_reload 恒 false（只在热备里选），平台直接 selectInGroup
      */
     var `apply`: SceneApply
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5829,11 +6348,19 @@ public object FfiConverterTypeSceneFailover: FfiConverterRustBuffer<SceneFailove
 
 
 data class ServiceHealth (
-    var `appId`: kotlin.String, 
-    var `name`: kotlin.String, 
-    var `ok`: kotlin.Boolean, 
+    var `appId`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `ok`: kotlin.Boolean
+    , 
     var `checkedAt`: kotlin.Long
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5869,11 +6396,19 @@ public object FfiConverterTypeServiceHealth: FfiConverterRustBuffer<ServiceHealt
 
 
 data class StorageInfo (
-    var `nodesBytes`: kotlin.Long, 
-    var `rulesBytes`: kotlin.Long, 
-    var `subscriptionsBytes`: kotlin.Long, 
+    var `nodesBytes`: kotlin.Long
+    , 
+    var `rulesBytes`: kotlin.Long
+    , 
+    var `subscriptionsBytes`: kotlin.Long
+    , 
     var `cacheBytes`: kotlin.Long
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5909,21 +6444,36 @@ public object FfiConverterTypeStorageInfo: FfiConverterRustBuffer<StorageInfo> {
 
 
 data class Subscription (
-    var `id`: kotlin.String, 
-    var `name`: kotlin.String, 
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
     /**
      * 脱敏：只保留 scheme://host/…，查询参数与路径 token 去掉
      */
-    var `url`: kotlin.String?, 
-    var `nodeCount`: kotlin.Long, 
-    var `usedBytes`: kotlin.Long?, 
-    var `totalBytes`: kotlin.Long?, 
-    var `remainingBytes`: kotlin.Long?, 
-    var `expiresAt`: kotlin.Long?, 
-    var `updatedAt`: kotlin.Long?, 
-    var `autoUpdateHours`: kotlin.Int, 
+    var `url`: kotlin.String?
+    , 
+    var `nodeCount`: kotlin.Long
+    , 
+    var `usedBytes`: kotlin.Long?
+    , 
+    var `totalBytes`: kotlin.Long?
+    , 
+    var `remainingBytes`: kotlin.Long?
+    , 
+    var `expiresAt`: kotlin.Long?
+    , 
+    var `updatedAt`: kotlin.Long?
+    , 
+    var `autoUpdateHours`: kotlin.Int
+    , 
     var `lastDiff`: SubscriptionDiff?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5980,18 +6530,27 @@ public object FfiConverterTypeSubscription: FfiConverterRustBuffer<Subscription>
 
 
 data class SubscriptionDiff (
-    var `addedNodes`: kotlin.Long, 
-    var `removedNodes`: kotlin.Long, 
-    var `ruleChanges`: kotlin.Long, 
+    var `addedNodes`: kotlin.Long
+    , 
+    var `removedNodes`: kotlin.Long
+    , 
+    var `ruleChanges`: kotlin.Long
+    , 
     /**
      * Zephyr 覆写层不随订阅更新被冲掉（恒 true，核心保证）
      */
-    var `overridesKept`: kotlin.Boolean, 
+    var `overridesKept`: kotlin.Boolean
+    , 
     /**
      * 平台层在更新后对受影响场景重测时置 true
      */
     var `scenesRetested`: kotlin.Boolean
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -6030,12 +6589,18 @@ public object FfiConverterTypeSubscriptionDiff: FfiConverterRustBuffer<Subscript
 
 
 data class SubscriptionSource (
-    var `id`: kotlin.UShort, 
+    var `id`: kotlin.UShort
+    , 
     /**
      * Clash/mihomo YAML 全文
      */
     var `yaml`: kotlin.String
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -6065,9 +6630,15 @@ public object FfiConverterTypeSubscriptionSource: FfiConverterRustBuffer<Subscri
 
 
 data class SubscriptionsSummary (
-    var `count`: kotlin.Int, 
+    var `count`: kotlin.Int
+    , 
     var `totalNodes`: kotlin.Long
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -6097,10 +6668,17 @@ public object FfiConverterTypeSubscriptionsSummary: FfiConverterRustBuffer<Subsc
 
 
 data class TcpTarget (
-    var `id`: kotlin.ULong, 
-    var `host`: kotlin.String, 
+    var `id`: kotlin.ULong
+    , 
+    var `host`: kotlin.String
+    , 
     var `port`: kotlin.UShort
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -6133,15 +6711,24 @@ public object FfiConverterTypeTcpTarget: FfiConverterRustBuffer<TcpTarget> {
 
 
 data class TunConfig (
-    var `stack`: TunStackKind, 
-    var `mtu`: kotlin.Int, 
-    var `ipv6`: kotlin.Boolean, 
-    var `strictRoute`: kotlin.Boolean, 
+    var `stack`: TunStackKind
+    , 
+    var `mtu`: kotlin.Int
+    , 
+    var `ipv6`: kotlin.Boolean
+    , 
+    var `strictRoute`: kotlin.Boolean
+    , 
     /**
      * 系统 VPN 框架交来的 TUN fd；None = 不开 TUN（仅本地代理，调试用）
      */
     var `fileDescriptor`: kotlin.Int?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -6199,6 +6786,10 @@ enum class BuildPhase {
      * 写文件
      */
     WRITE;
+
+    
+
+
     companion object
 }
 
@@ -6229,6 +6820,10 @@ enum class GeoKind {
     
     GEOSITE,
     GEOIP;
+
+    
+
+
     companion object
 }
 
@@ -6262,6 +6857,10 @@ enum class GroupType {
     FALLBACK,
     LOAD_BALANCE,
     RELAY;
+
+    
+
+
     companion object
 }
 
@@ -6302,6 +6901,10 @@ enum class ImportPayloadKind {
      * 裸 http(s) 链接
      */
     URL;
+
+    
+
+
     companion object
 }
 
@@ -6334,6 +6937,10 @@ enum class LayerKind {
     SUBSCRIPTION,
     DOMAIN,
     IP;
+
+    
+
+
     companion object
 }
 
@@ -6464,6 +7071,9 @@ sealed class MobileException: kotlin.Exception() {
             get() = ""
     }
     
+
+    
+
 
     companion object ErrorHandler : UniffiRustCallStatusErrorHandler<MobileException> {
         override fun lift(error_buf: RustBuffer.ByValue): MobileException = FfiConverterTypeMobileError.lift(error_buf)
@@ -6643,6 +7253,10 @@ enum class ProxyMode {
     RULE,
     GLOBAL,
     DIRECT;
+
+    
+
+
     companion object
 }
 
@@ -6675,6 +7289,10 @@ enum class SceneKind {
     VIDEO,
     OTHER,
     CUSTOM;
+
+    
+
+
     companion object
 }
 
@@ -6707,6 +7325,10 @@ public object FfiConverterTypeSceneKind: FfiConverterRustBuffer<SceneKind> {
 enum class SceneNodeFilter {
     
     UHD;
+
+    
+
+
     companion object
 }
 
@@ -6738,6 +7360,10 @@ enum class SceneSource {
     AUTO,
     MANUAL,
     SUBSCRIPTION_GROUP;
+
+    
+
+
     companion object
 }
 
@@ -6769,6 +7395,10 @@ enum class TraceTarget {
     UNCHANGED,
     DIRECT,
     SCENE;
+
+    
+
+
     companion object
 }
 
@@ -6800,6 +7430,10 @@ enum class TunStackKind {
     SYSTEM,
     GVISOR,
     MIXED;
+
+    
+
+
     companion object
 }
 
@@ -6837,38 +7471,7 @@ public interface BuildProgress {
     companion object
 }
 
-// Magic number for the Rust proxy to call using the same mechanism as every other method,
-// to free the callback once it's dropped by Rust.
-internal const val IDX_CALLBACK_FREE = 0
-// Callback return codes
-internal const val UNIFFI_CALLBACK_SUCCESS = 0
-internal const val UNIFFI_CALLBACK_ERROR = 1
-internal const val UNIFFI_CALLBACK_UNEXPECTED_ERROR = 2
 
-/**
- * @suppress
- */
-public abstract class FfiConverterCallbackInterface<CallbackInterface: Any>: FfiConverter<CallbackInterface, Long> {
-    internal val handleMap = UniffiHandleMap<CallbackInterface>()
-
-    internal fun drop(handle: Long) {
-        handleMap.remove(handle)
-    }
-
-    override fun lift(value: Long): CallbackInterface {
-        return handleMap.get(value)
-    }
-
-    override fun read(buf: ByteBuffer) = lift(buf.getLong())
-
-    override fun lower(value: CallbackInterface) = handleMap.insert(value)
-
-    override fun allocationSize(value: CallbackInterface) = 8UL
-
-    override fun write(value: CallbackInterface, buf: ByteBuffer) {
-        buf.putLong(lower(value))
-    }
-}
 
 // Put the implementation in an object so we don't pollute the top-level namespace
 internal object uniffiCallbackInterfaceBuildProgress {
@@ -6893,9 +7496,16 @@ internal object uniffiCallbackInterfaceBuildProgress {
         }
     }
 
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeBuildProgress.handleMap.clone(handle)
+        }
+    }
+
     internal var vtable = UniffiVTableCallbackInterfaceBuildProgress.UniffiByValue(
-        `onProgress`,
         uniffiFree,
+        uniffiClone,
+        `onProgress`,
     )
 
     // Registers the foreign callback with the Rust side.
@@ -8047,11 +8657,27 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     }
 }
         /**
+         * 折叠空白；`http://` / `https://` 开头的 URL 换成 `redactUrl` 的脱敏形式（去掉 token、路径与凭据）；
+         * 截断到 240 字。返回可直接显示的文本（仍不本地化，只作补充说明，标题照旧按 code 本地化）。
+         */ fun `redactDiagnostic`(`text`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_func_redact_diagnostic(
+    
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
          * zephyr-core（桌面共用核心）版本探针，确认链接正常。
          */ fun `coreGreeting`(): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_func_core_greeting(
+    UniffiLib.uniffi_zephyr_mobile_core_fn_func_core_greeting(
+    
         _status)
 }
     )
@@ -8064,7 +8690,9 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     @Throws(MobileException::class) fun `fetchTarget`(`url`: kotlin.String): FetchTarget {
             return FfiConverterTypeFetchTarget.lift(
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_func_fetch_target(
+    UniffiLib.uniffi_zephyr_mobile_core_fn_func_fetch_target(
+    
+        
         FfiConverterString.lower(`url`),_status)
 }
     )
@@ -8076,7 +8704,9 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
          */ fun `isPublicFetchAddress`(`ip`: kotlin.String): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_func_is_public_fetch_address(
+    UniffiLib.uniffi_zephyr_mobile_core_fn_func_is_public_fetch_address(
+    
+        
         FfiConverterString.lower(`ip`),_status)
 }
     )
@@ -8089,21 +8719,10 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     @Throws(MobileException::class) fun `parseImportPayload`(`payload`: kotlin.String): ImportPayload {
             return FfiConverterTypeImportPayload.lift(
     uniffiRustCallWithError(MobileException) { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_func_parse_import_payload(
-        FfiConverterString.lower(`payload`),_status)
-}
-    )
-    }
+    UniffiLib.uniffi_zephyr_mobile_core_fn_func_parse_import_payload(
     
-
-        /**
-         * 折叠空白；`http://` / `https://` 开头的 URL 换成 `redactUrl` 的脱敏形式（去掉 token、路径与凭据）；
-         * 截断到 240 字。返回可直接显示的文本（仍不本地化，只作补充说明，标题照旧按 code 本地化）。
-         */ fun `redactDiagnostic`(`text`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_zephyr_mobile_core_fn_func_redact_diagnostic(
-        FfiConverterString.lower(`text`),_status)
+        
+        FfiConverterString.lower(`payload`),_status)
 }
     )
     }

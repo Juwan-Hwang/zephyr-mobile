@@ -39,6 +39,74 @@ fileprivate extension ForeignBytes {
     init(bufferPointer: UnsafeBufferPointer<UInt8>) {
         self.init(len: Int32(bufferPointer.count), data: bufferPointer.baseAddress)
     }
+
+    init(rawBufferPointer: UnsafeRawBufferPointer) {
+        self.init(
+            len: Int32(rawBufferPointer.count),
+            data: rawBufferPointer.baseAddress?.assumingMemoryBound(to: UInt8.self)
+        )
+    }
+
+    init(mutableRawBufferPointer: UnsafeMutableRawBufferPointer) {
+        self.init(
+            len: Int32(mutableRawBufferPointer.count),
+            data: mutableRawBufferPointer.baseAddress?.assumingMemoryBound(to: UInt8.self)
+        )
+    }
+}
+
+// Converter for `&[u8]` / `[ByRef] bytes` arguments.
+//
+// Conforms to `FfiConverter` so the compiler enforces the full converter
+// method set. Only the scope-bound `lower(_:_body:)` overload is sound —
+// zero-copy byte buffers only flow foreign -> Rust, and only in argument
+// position. The four protocol-witness methods (`lift`, `lower`, `read`,
+// `write`) `fatalError` at runtime if anyone reaches them.
+//
+// The scope-bound `lower` takes a closure because the `ForeignBytes`
+// pointer is only guaranteed valid for the duration of
+// `Data.withUnsafeBytes`. Callers must run the full FFI call inside
+// the closure body.
+fileprivate enum FfiConverterByRefBytes: FfiConverter {
+    typealias SwiftType = Data
+    typealias FfiType = ForeignBytes
+
+    static func lower<R>(_ value: Data, _ body: (ForeignBytes) throws -> R) rethrows -> R {
+        return try value.withUnsafeBytes { rawBuf in
+            try body(ForeignBytes(rawBufferPointer: rawBuf))
+        }
+    }
+
+    static func lower(_ value: Data) -> ForeignBytes {
+        fatalError("ByRef bytes cannot use the plain lower: returning ForeignBytes escapes the Data.withUnsafeBytes scope. Use the scope-bound lower(_:_body:) overload instead.")
+    }
+
+    static func lift(_ value: ForeignBytes) throws -> Data {
+        fatalError("ByRef bytes cannot be lifted: zero-copy &[u8] only flows foreign->Rust")
+    }
+
+    static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Data {
+        fatalError("ByRef bytes cannot be read from a buffer: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
+    }
+
+    static func write(_ value: Data, into buf: inout [UInt8]) {
+        fatalError("ByRef bytes cannot be written to a buffer: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
+    }
+}
+
+// Converter for `&mut [u8]` / `[ByMutRef] bytes` arguments.
+//
+// Zero-copy and foreign -> Rust only, like `FfiConverterByRefBytes`, but the
+// buffer is writable: Rust's writes through the pointer land directly in the
+// caller's `Data`. The scope-bound `lower(_:_body:)` takes the `Data` `inout`
+// and runs the full FFI call inside `withUnsafeMutableBytes`, whose pointer is
+// only valid for the closure's duration.
+fileprivate enum FfiConverterByMutRefBytes {
+    static func lower<R>(_ value: inout Data, _ body: (ForeignBytes) throws -> R) rethrows -> R {
+        return try value.withUnsafeMutableBytes { rawBuf in
+            try body(ForeignBytes(mutableRawBufferPointer: rawBuf))
+        }
+    }
 }
 
 // For every type used in the interface, we provide helper methods for conveniently
@@ -281,7 +349,7 @@ private func makeRustCall<T, E: Swift.Error>(
     _ callback: (UnsafeMutablePointer<RustCallStatus>) -> T,
     errorHandler: ((RustBuffer) throws -> E)?
 ) throws -> T {
-    uniffiEnsureInitialized()
+    uniffiEnsureZephyrCoreInitialized()
     var callStatus = RustCallStatus.init()
     let returnedVal = callback(&callStatus)
     try uniffiCheckCallStatus(callStatus: callStatus, errorHandler: errorHandler)
@@ -352,18 +420,29 @@ private func uniffiTraitInterfaceCallWithError<T, E>(
         callStatus.pointee.errorBuf = FfiConverterString.lower(String(describing: error))
     }
 }
-fileprivate class UniffiHandleMap<T> {
-    private var map: [UInt64: T] = [:]
+// Initial value and increment amount for handles. 
+// These ensure that SWIFT handles always have the lowest bit set
+fileprivate let UNIFFI_HANDLEMAP_INITIAL: UInt64 = 1
+fileprivate let UNIFFI_HANDLEMAP_DELTA: UInt64 = 2
+
+fileprivate final class UniffiHandleMap<T>: @unchecked Sendable {
+    // All mutation happens with this lock held, which is why we implement @unchecked Sendable.
     private let lock = NSLock()
-    private var currentHandle: UInt64 = 1
+    private var map: [UInt64: T] = [:]
+    private var currentHandle: UInt64 = UNIFFI_HANDLEMAP_INITIAL
 
     func insert(obj: T) -> UInt64 {
         lock.withLock {
-            let handle = currentHandle
-            currentHandle += 1
-            map[handle] = obj
-            return handle
+            return doInsert(obj)
         }
+    }
+
+    // Low-level insert function, this assumes `lock` is held.
+    private func doInsert(_ obj: T) -> UInt64 {
+        let handle = currentHandle
+        currentHandle += UNIFFI_HANDLEMAP_DELTA
+        map[handle] = obj
+        return handle
     }
 
      func get(handle: UInt64) throws -> T {
@@ -372,6 +451,15 @@ fileprivate class UniffiHandleMap<T> {
                 throw UniffiInternalError.unexpectedStaleHandle
             }
             return obj
+        }
+    }
+
+     func clone(handle: UInt64) throws -> UInt64 {
+        try lock.withLock {
+            guard let obj = map[handle] else {
+                throw UniffiInternalError.unexpectedStaleHandle
+            }
+            return doInsert(obj)
         }
     }
 
@@ -394,7 +482,13 @@ fileprivate class UniffiHandleMap<T> {
 
 
 // Public interface members begin here.
-
+// Magic number for the Rust proxy to call using the same mechanism as every other method,
+// to free the callback once it's dropped by Rust.
+private let IDX_CALLBACK_FREE: Int32 = 0
+// Callback return codes
+private let UNIFFI_CALLBACK_SUCCESS: Int32 = 0
+private let UNIFFI_CALLBACK_ERROR: Int32 = 1
+private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -547,7 +641,11 @@ fileprivate struct FfiConverterString: FfiConverter {
             return String()
         }
         let bytes = UnsafeBufferPointer<UInt8>(start: value.data!, count: Int(value.len))
-        return String(bytes: bytes, encoding: String.Encoding.utf8)!
+        // Use Swift's native UTF-8 decoder; `String(bytes:encoding:.utf8)` goes
+        // through Foundation's NSString and silently strips a leading U+FEFF BOM.
+        // Invalid UTF-8 substitutes U+FFFD instead of trapping (unreachable
+        // given Rust's `String` invariant).
+        return String(decoding: bytes, as: UTF8.self)
     }
 
     public static func lower(_ value: String) -> RustBuffer {
@@ -563,7 +661,8 @@ fileprivate struct FfiConverterString: FfiConverter {
 
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> String {
         let len: Int32 = try readInt(&buf)
-        return String(bytes: try readBytes(&buf, count: Int(len)), encoding: String.Encoding.utf8)!
+        // See `lift` above for why we avoid Foundation's NSString-backed decoder here.
+        return String(decoding: try readBytes(&buf, count: Int(len)), as: UTF8.self)
     }
 
     public static func write(_ value: String, into buf: inout [UInt8]) {
@@ -600,7 +699,7 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
  * Android: held by `ViewModel`
  * iOS: held by @`MainActor` `ObservableObject`
  */
-public protocol AppStoreProtocol : AnyObject {
+public protocol AppStoreProtocol: AnyObject, Sendable {
     
     func getActiveProfile()  -> String?
     
@@ -611,151 +710,155 @@ public protocol AppStoreProtocol : AnyObject {
     func setCoreRunning(running: Bool) 
     
 }
-
 /**
  * Core application state shared across all platforms.
  * Tauri desktop: injected via `tauri::State<Arc<AppStore>>`
  * Android: held by `ViewModel`
  * iOS: held by @`MainActor` `ObservableObject`
  */
-open class AppStore:
-    AppStoreProtocol {
-    fileprivate let pointer: UnsafeMutableRawPointer!
+open class AppStore: AppStoreProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
 
-    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
 #if swift(>=5.8)
     @_documentation(visibility: private)
 #endif
-    public struct NoPointer {
+    public struct NoHandle {
         public init() {}
     }
 
     // TODO: We'd like this to be `private` but for Swifty reasons,
     // we can't implement `FfiConverter` without making this `required` and we can't
     // make it `required` without making it `public`.
-    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
-        self.pointer = pointer
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
     }
 
     // This constructor can be used to instantiate a fake object.
-    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
     //
     // - Warning:
-    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
 #if swift(>=5.8)
     @_documentation(visibility: private)
 #endif
-    public init(noPointer: NoPointer) {
-        self.pointer = nil
+    public init(noHandle: NoHandle) {
+        self.handle = 0
     }
 
 #if swift(>=5.8)
     @_documentation(visibility: private)
 #endif
-    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
-        return try! rustCall { uniffi_zephyr_core_fn_clone_appstore(self.pointer, $0) }
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_zephyr_core_fn_clone_appstore(self.handle, $0) }
     }
 public convenience init() {
-    let pointer =
+    let handle =
         try! rustCall() {
-    uniffi_zephyr_core_fn_constructor_appstore_new($0
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_constructor_appstore_new(uniffiCallStatus
     )
 }
-    self.init(unsafeFromRawPointer: pointer)
+    self.init(unsafeFromHandle: handle)
 }
 
     deinit {
-        guard let pointer = pointer else {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
             return
         }
 
-        try! rustCall { uniffi_zephyr_core_fn_free_appstore(pointer, $0) }
+        try! rustCall { uniffi_zephyr_core_fn_free_appstore(handle, $0) }
     }
 
     
 
     
-open func getActiveProfile() -> String? {
+open func getActiveProfile() -> String?  {
     return try!  FfiConverterOptionString.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_method_appstore_get_active_profile(self.uniffiClonePointer(),$0
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_method_appstore_get_active_profile(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
     
-open func isCoreRunning() -> Bool {
+open func isCoreRunning() -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_method_appstore_is_core_running(self.uniffiClonePointer(),$0
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_method_appstore_is_core_running(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
     
-open func setActiveProfile(profile: String) {try! rustCall() {
-    uniffi_zephyr_core_fn_method_appstore_set_active_profile(self.uniffiClonePointer(),
-        FfiConverterString.lower(profile),$0
+open func setActiveProfile(profile: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_method_appstore_set_active_profile(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(profile),uniffiCallStatus
     )
 }
 }
     
-open func setCoreRunning(running: Bool) {try! rustCall() {
-    uniffi_zephyr_core_fn_method_appstore_set_core_running(self.uniffiClonePointer(),
-        FfiConverterBool.lower(running),$0
+open func setCoreRunning(running: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_method_appstore_set_core_running(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(running),uniffiCallStatus
     )
 }
 }
     
 
+    
 }
+
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
 public struct FfiConverterTypeAppStore: FfiConverter {
-
-    typealias FfiType = UnsafeMutableRawPointer
+    typealias FfiType = UInt64
     typealias SwiftType = AppStore
 
-    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> AppStore {
-        return AppStore(unsafeFromRawPointer: pointer)
+    public static func lift(_ handle: UInt64) throws -> AppStore {
+        return AppStore(unsafeFromHandle: handle)
     }
 
-    public static func lower(_ value: AppStore) -> UnsafeMutableRawPointer {
-        return value.uniffiClonePointer()
+    public static func lower(_ value: AppStore) -> UInt64 {
+        return value.uniffiCloneHandle()
     }
 
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AppStore {
-        let v: UInt64 = try readInt(&buf)
-        // The Rust code won't compile if a pointer won't fit in a UInt64.
-        // We have to go via `UInt` because that's the thing that's the size of a pointer.
-        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
-        if (ptr == nil) {
-            throw UniffiInternalError.unexpectedNullPointer
-        }
-        return try lift(ptr!)
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
     }
 
     public static func write(_ value: AppStore, into buf: inout [UInt8]) {
-        // This fiddling is because `Int` is the thing that's the same size as a pointer.
-        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
-        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+        writeInt(&buf, lower(value))
     }
 }
 
 
-
-
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeAppStore_lift(_ pointer: UnsafeMutableRawPointer) throws -> AppStore {
-    return try FfiConverterTypeAppStore.lift(pointer)
+public func FfiConverterTypeAppStore_lift(_ handle: UInt64) throws -> AppStore {
+    return try FfiConverterTypeAppStore.lift(handle)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeAppStore_lower(_ value: AppStore) -> UnsafeMutableRawPointer {
+@Sendable public func FfiConverterTypeAppStore_lower(_ value: AppStore) -> UInt64 {
     return FfiConverterTypeAppStore.lower(value)
 }
+
+
 
 
 
@@ -768,7 +871,7 @@ public func FfiConverterTypeAppStore_lower(_ value: AppStore) -> UnsafeMutableRa
  * only the individual bucket. Concurrent calls to different keys never
  * contend, even when they hash to the same shard.
  */
-public protocol RateLimiterProtocol : AnyObject {
+public protocol RateLimiterProtocol: AnyObject, Sendable {
     
     /**
      * Check if a call to `key` is allowed. Returns true if allowed, false if rate-limited.
@@ -782,7 +885,6 @@ public protocol RateLimiterProtocol : AnyObject {
     func register(key: String, maxCalls: UInt32, windowMs: UInt64) 
     
 }
-
 /**
  * Multi-key rate limiter backed by a sharded concurrent map.
  *
@@ -791,61 +893,65 @@ public protocol RateLimiterProtocol : AnyObject {
  * only the individual bucket. Concurrent calls to different keys never
  * contend, even when they hash to the same shard.
  */
-open class RateLimiter:
-    RateLimiterProtocol {
-    fileprivate let pointer: UnsafeMutableRawPointer!
+open class RateLimiter: RateLimiterProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
 
-    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
 #if swift(>=5.8)
     @_documentation(visibility: private)
 #endif
-    public struct NoPointer {
+    public struct NoHandle {
         public init() {}
     }
 
     // TODO: We'd like this to be `private` but for Swifty reasons,
     // we can't implement `FfiConverter` without making this `required` and we can't
     // make it `required` without making it `public`.
-    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
-        self.pointer = pointer
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
     }
 
     // This constructor can be used to instantiate a fake object.
-    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
     //
     // - Warning:
-    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
 #if swift(>=5.8)
     @_documentation(visibility: private)
 #endif
-    public init(noPointer: NoPointer) {
-        self.pointer = nil
+    public init(noHandle: NoHandle) {
+        self.handle = 0
     }
 
 #if swift(>=5.8)
     @_documentation(visibility: private)
 #endif
-    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
-        return try! rustCall { uniffi_zephyr_core_fn_clone_ratelimiter(self.pointer, $0) }
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_zephyr_core_fn_clone_ratelimiter(self.handle, $0) }
     }
     /**
      * Create a new rate limiter with no rules configured.
      */
 public convenience init() {
-    let pointer =
+    let handle =
         try! rustCall() {
-    uniffi_zephyr_core_fn_constructor_ratelimiter_new($0
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_constructor_ratelimiter_new(uniffiCallStatus
     )
 }
-    self.init(unsafeFromRawPointer: pointer)
+    self.init(unsafeFromHandle: handle)
 }
 
     deinit {
-        guard let pointer = pointer else {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
             return
         }
 
-        try! rustCall { uniffi_zephyr_core_fn_free_ratelimiter(pointer, $0) }
+        try! rustCall { uniffi_zephyr_core_fn_free_ratelimiter(handle, $0) }
     }
 
     
@@ -855,10 +961,12 @@ public convenience init() {
      * Check if a call to `key` is allowed. Returns true if allowed, false if rate-limited.
      * If no rule is registered for `key`, always allows.
      */
-open func check(key: String) -> Bool {
+open func check(key: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_method_ratelimiter_check(self.uniffiClonePointer(),
-        FfiConverterString.lower(key),$0
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_method_ratelimiter_check(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(key),uniffiCallStatus
     )
 })
 }
@@ -866,75 +974,70 @@ open func check(key: String) -> Bool {
     /**
      * Register a rate limit rule for a command key.
      */
-open func register(key: String, maxCalls: UInt32, windowMs: UInt64) {try! rustCall() {
-    uniffi_zephyr_core_fn_method_ratelimiter_register(self.uniffiClonePointer(),
+open func register(key: String, maxCalls: UInt32, windowMs: UInt64)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_method_ratelimiter_register(
+            self.uniffiCloneHandle(),
         FfiConverterString.lower(key),
         FfiConverterUInt32.lower(maxCalls),
-        FfiConverterUInt64.lower(windowMs),$0
+        FfiConverterUInt64.lower(windowMs),uniffiCallStatus
     )
 }
 }
     
 
+    
 }
+
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
 public struct FfiConverterTypeRateLimiter: FfiConverter {
-
-    typealias FfiType = UnsafeMutableRawPointer
+    typealias FfiType = UInt64
     typealias SwiftType = RateLimiter
 
-    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> RateLimiter {
-        return RateLimiter(unsafeFromRawPointer: pointer)
+    public static func lift(_ handle: UInt64) throws -> RateLimiter {
+        return RateLimiter(unsafeFromHandle: handle)
     }
 
-    public static func lower(_ value: RateLimiter) -> UnsafeMutableRawPointer {
-        return value.uniffiClonePointer()
+    public static func lower(_ value: RateLimiter) -> UInt64 {
+        return value.uniffiCloneHandle()
     }
 
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RateLimiter {
-        let v: UInt64 = try readInt(&buf)
-        // The Rust code won't compile if a pointer won't fit in a UInt64.
-        // We have to go via `UInt` because that's the thing that's the size of a pointer.
-        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
-        if (ptr == nil) {
-            throw UniffiInternalError.unexpectedNullPointer
-        }
-        return try lift(ptr!)
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
     }
 
     public static func write(_ value: RateLimiter, into buf: inout [UInt8]) {
-        // This fiddling is because `Int` is the thing that's the same size as a pointer.
-        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
-        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+        writeInt(&buf, lower(value))
     }
 }
 
 
-
-
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeRateLimiter_lift(_ pointer: UnsafeMutableRawPointer) throws -> RateLimiter {
-    return try FfiConverterTypeRateLimiter.lift(pointer)
+public func FfiConverterTypeRateLimiter_lift(_ handle: UInt64) throws -> RateLimiter {
+    return try FfiConverterTypeRateLimiter.lift(handle)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeRateLimiter_lower(_ value: RateLimiter) -> UnsafeMutableRawPointer {
+@Sendable public func FfiConverterTypeRateLimiter_lower(_ value: RateLimiter) -> UInt64 {
     return FfiConverterTypeRateLimiter.lower(value)
 }
+
+
 
 
 /**
  * Application paths — migrated from `src-tauri/src/core/mod.rs`.
  * `PathBuf` is represented as String for `UniFFI` compatibility.
  */
-public struct AppPaths {
+public struct AppPaths: Equatable, Hashable {
     public var appDataDir: String
     public var coreDir: String
     public var profilesDir: String
@@ -946,31 +1049,15 @@ public struct AppPaths {
         self.coreDir = coreDir
         self.profilesDir = profilesDir
     }
+
+    
+
+    
 }
 
-
-
-extension AppPaths: Equatable, Hashable {
-    public static func ==(lhs: AppPaths, rhs: AppPaths) -> Bool {
-        if lhs.appDataDir != rhs.appDataDir {
-            return false
-        }
-        if lhs.coreDir != rhs.coreDir {
-            return false
-        }
-        if lhs.profilesDir != rhs.profilesDir {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(appDataDir)
-        hasher.combine(coreDir)
-        hasher.combine(profilesDir)
-    }
-}
-
+#if compiler(>=6)
+extension AppPaths: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -1003,7 +1090,7 @@ public func FfiConverterTypeAppPaths_lift(_ buf: RustBuffer) throws -> AppPaths 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeAppPaths_lower(_ value: AppPaths) -> RustBuffer {
+@Sendable public func FfiConverterTypeAppPaths_lower(_ value: AppPaths) -> RustBuffer {
     return FfiConverterTypeAppPaths.lower(value)
 }
 
@@ -1012,7 +1099,7 @@ public func FfiConverterTypeAppPaths_lower(_ value: AppPaths) -> RustBuffer {
  * Input item for batch subscription update.
  * Migrated from `src-tauri/src/core/subscription.rs`.
  */
-public struct BatchUpdateItem {
+public struct BatchUpdateItem: Equatable, Hashable {
     /**
      * If None, the URL is resolved internally from metadata.
      */
@@ -1028,27 +1115,15 @@ public struct BatchUpdateItem {
         self.url = url
         self.name = name
     }
+
+    
+
+    
 }
 
-
-
-extension BatchUpdateItem: Equatable, Hashable {
-    public static func ==(lhs: BatchUpdateItem, rhs: BatchUpdateItem) -> Bool {
-        if lhs.url != rhs.url {
-            return false
-        }
-        if lhs.name != rhs.name {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(url)
-        hasher.combine(name)
-    }
-}
-
+#if compiler(>=6)
+extension BatchUpdateItem: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -1079,7 +1154,7 @@ public func FfiConverterTypeBatchUpdateItem_lift(_ buf: RustBuffer) throws -> Ba
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeBatchUpdateItem_lower(_ value: BatchUpdateItem) -> RustBuffer {
+@Sendable public func FfiConverterTypeBatchUpdateItem_lower(_ value: BatchUpdateItem) -> RustBuffer {
     return FfiConverterTypeBatchUpdateItem.lower(value)
 }
 
@@ -1088,7 +1163,7 @@ public func FfiConverterTypeBatchUpdateItem_lower(_ value: BatchUpdateItem) -> R
  * Batch update result for a single subscription.
  * Migrated from `src-tauri/src/core/subscription.rs`.
  */
-public struct BatchUpdateResult {
+public struct BatchUpdateResult: Equatable, Hashable {
     public var name: String
     public var success: Bool
     public var error: String?
@@ -1100,31 +1175,15 @@ public struct BatchUpdateResult {
         self.success = success
         self.error = error
     }
+
+    
+
+    
 }
 
-
-
-extension BatchUpdateResult: Equatable, Hashable {
-    public static func ==(lhs: BatchUpdateResult, rhs: BatchUpdateResult) -> Bool {
-        if lhs.name != rhs.name {
-            return false
-        }
-        if lhs.success != rhs.success {
-            return false
-        }
-        if lhs.error != rhs.error {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(name)
-        hasher.combine(success)
-        hasher.combine(error)
-    }
-}
-
+#if compiler(>=6)
+extension BatchUpdateResult: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -1157,7 +1216,7 @@ public func FfiConverterTypeBatchUpdateResult_lift(_ buf: RustBuffer) throws -> 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeBatchUpdateResult_lower(_ value: BatchUpdateResult) -> RustBuffer {
+@Sendable public func FfiConverterTypeBatchUpdateResult_lower(_ value: BatchUpdateResult) -> RustBuffer {
     return FfiConverterTypeBatchUpdateResult.lower(value)
 }
 
@@ -1165,7 +1224,7 @@ public func FfiConverterTypeBatchUpdateResult_lower(_ value: BatchUpdateResult) 
 /**
  * Result of selecting the best node.
  */
-public struct BestNodeResult {
+public struct BestNodeResult: Equatable, Hashable {
     public var name: String
     public var score: Double
     public var successRate: Double
@@ -1183,43 +1242,15 @@ public struct BestNodeResult {
         self.stddev = stddev
         self.recordCount = recordCount
     }
+
+    
+
+    
 }
 
-
-
-extension BestNodeResult: Equatable, Hashable {
-    public static func ==(lhs: BestNodeResult, rhs: BestNodeResult) -> Bool {
-        if lhs.name != rhs.name {
-            return false
-        }
-        if lhs.score != rhs.score {
-            return false
-        }
-        if lhs.successRate != rhs.successRate {
-            return false
-        }
-        if lhs.p90Latency != rhs.p90Latency {
-            return false
-        }
-        if lhs.stddev != rhs.stddev {
-            return false
-        }
-        if lhs.recordCount != rhs.recordCount {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(name)
-        hasher.combine(score)
-        hasher.combine(successRate)
-        hasher.combine(p90Latency)
-        hasher.combine(stddev)
-        hasher.combine(recordCount)
-    }
-}
-
+#if compiler(>=6)
+extension BestNodeResult: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -1258,12 +1289,12 @@ public func FfiConverterTypeBestNodeResult_lift(_ buf: RustBuffer) throws -> Bes
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeBestNodeResult_lower(_ value: BestNodeResult) -> RustBuffer {
+@Sendable public func FfiConverterTypeBestNodeResult_lower(_ value: BestNodeResult) -> RustBuffer {
     return FfiConverterTypeBestNodeResult.lower(value)
 }
 
 
-public struct ClientUpdateInfo {
+public struct ClientUpdateInfo: Equatable, Hashable {
     public var version: String
     public var downloadUrl: String
     public var releaseNotes: String
@@ -1277,35 +1308,15 @@ public struct ClientUpdateInfo {
         self.releaseNotes = releaseNotes
         self.downloadDigest = downloadDigest
     }
+
+    
+
+    
 }
 
-
-
-extension ClientUpdateInfo: Equatable, Hashable {
-    public static func ==(lhs: ClientUpdateInfo, rhs: ClientUpdateInfo) -> Bool {
-        if lhs.version != rhs.version {
-            return false
-        }
-        if lhs.downloadUrl != rhs.downloadUrl {
-            return false
-        }
-        if lhs.releaseNotes != rhs.releaseNotes {
-            return false
-        }
-        if lhs.downloadDigest != rhs.downloadDigest {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(version)
-        hasher.combine(downloadUrl)
-        hasher.combine(releaseNotes)
-        hasher.combine(downloadDigest)
-    }
-}
-
+#if compiler(>=6)
+extension ClientUpdateInfo: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -1340,12 +1351,12 @@ public func FfiConverterTypeClientUpdateInfo_lift(_ buf: RustBuffer) throws -> C
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeClientUpdateInfo_lower(_ value: ClientUpdateInfo) -> RustBuffer {
+@Sendable public func FfiConverterTypeClientUpdateInfo_lower(_ value: ClientUpdateInfo) -> RustBuffer {
     return FfiConverterTypeClientUpdateInfo.lower(value)
 }
 
 
-public struct ClientVersions {
+public struct ClientVersions: Equatable, Hashable {
     public var verge: String
     public var mihomoParty: String
     public var flclash: String
@@ -1357,31 +1368,15 @@ public struct ClientVersions {
         self.mihomoParty = mihomoParty
         self.flclash = flclash
     }
+
+    
+
+    
 }
 
-
-
-extension ClientVersions: Equatable, Hashable {
-    public static func ==(lhs: ClientVersions, rhs: ClientVersions) -> Bool {
-        if lhs.verge != rhs.verge {
-            return false
-        }
-        if lhs.mihomoParty != rhs.mihomoParty {
-            return false
-        }
-        if lhs.flclash != rhs.flclash {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(verge)
-        hasher.combine(mihomoParty)
-        hasher.combine(flclash)
-    }
-}
-
+#if compiler(>=6)
+extension ClientVersions: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -1414,7 +1409,7 @@ public func FfiConverterTypeClientVersions_lift(_ buf: RustBuffer) throws -> Cli
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeClientVersions_lower(_ value: ClientVersions) -> RustBuffer {
+@Sendable public func FfiConverterTypeClientVersions_lower(_ value: ClientVersions) -> RustBuffer {
     return FfiConverterTypeClientVersions.lower(value)
 }
 
@@ -1422,7 +1417,7 @@ public func FfiConverterTypeClientVersions_lower(_ value: ClientVersions) -> Rus
 /**
  * Summary info for a config profile shown in the UI.
  */
-public struct ConfigInfo {
+public struct ConfigInfo: Equatable, Hashable {
     public var name: String
     public var url: String?
     public var urlDisplay: String?
@@ -1440,43 +1435,15 @@ public struct ConfigInfo {
         self.lastUpdated = lastUpdated
         self.autoUpdateInterval = autoUpdateInterval
     }
+
+    
+
+    
 }
 
-
-
-extension ConfigInfo: Equatable, Hashable {
-    public static func ==(lhs: ConfigInfo, rhs: ConfigInfo) -> Bool {
-        if lhs.name != rhs.name {
-            return false
-        }
-        if lhs.url != rhs.url {
-            return false
-        }
-        if lhs.urlDisplay != rhs.urlDisplay {
-            return false
-        }
-        if lhs.subInfo != rhs.subInfo {
-            return false
-        }
-        if lhs.lastUpdated != rhs.lastUpdated {
-            return false
-        }
-        if lhs.autoUpdateInterval != rhs.autoUpdateInterval {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(name)
-        hasher.combine(url)
-        hasher.combine(urlDisplay)
-        hasher.combine(subInfo)
-        hasher.combine(lastUpdated)
-        hasher.combine(autoUpdateInterval)
-    }
-}
-
+#if compiler(>=6)
+extension ConfigInfo: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -1515,7 +1482,7 @@ public func FfiConverterTypeConfigInfo_lift(_ buf: RustBuffer) throws -> ConfigI
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeConfigInfo_lower(_ value: ConfigInfo) -> RustBuffer {
+@Sendable public func FfiConverterTypeConfigInfo_lower(_ value: ConfigInfo) -> RustBuffer {
     return FfiConverterTypeConfigInfo.lower(value)
 }
 
@@ -1523,7 +1490,7 @@ public func FfiConverterTypeConfigInfo_lower(_ value: ConfigInfo) -> RustBuffer 
 /**
  * Metadata for a single config profile (subscription URL, update info, etc.)
  */
-public struct ConfigMetadata {
+public struct ConfigMetadata: Equatable, Hashable {
     public var url: String?
     public var subInfo: String?
     public var lastUpdated: UInt64?
@@ -1547,39 +1514,15 @@ public struct ConfigMetadata {
         self.autoUpdateInterval = autoUpdateInterval
         self.userAgent = userAgent
     }
+
+    
+
+    
 }
 
-
-
-extension ConfigMetadata: Equatable, Hashable {
-    public static func ==(lhs: ConfigMetadata, rhs: ConfigMetadata) -> Bool {
-        if lhs.url != rhs.url {
-            return false
-        }
-        if lhs.subInfo != rhs.subInfo {
-            return false
-        }
-        if lhs.lastUpdated != rhs.lastUpdated {
-            return false
-        }
-        if lhs.autoUpdateInterval != rhs.autoUpdateInterval {
-            return false
-        }
-        if lhs.userAgent != rhs.userAgent {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(url)
-        hasher.combine(subInfo)
-        hasher.combine(lastUpdated)
-        hasher.combine(autoUpdateInterval)
-        hasher.combine(userAgent)
-    }
-}
-
+#if compiler(>=6)
+extension ConfigMetadata: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -1616,12 +1559,12 @@ public func FfiConverterTypeConfigMetadata_lift(_ buf: RustBuffer) throws -> Con
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeConfigMetadata_lower(_ value: ConfigMetadata) -> RustBuffer {
+@Sendable public func FfiConverterTypeConfigMetadata_lower(_ value: ConfigMetadata) -> RustBuffer {
     return FfiConverterTypeConfigMetadata.lower(value)
 }
 
 
-public struct CoreDownloadStatus {
+public struct CoreDownloadStatus: Equatable, Hashable {
     public var statusText: String
     public var progress: UInt8
 
@@ -1631,27 +1574,15 @@ public struct CoreDownloadStatus {
         self.statusText = statusText
         self.progress = progress
     }
+
+    
+
+    
 }
 
-
-
-extension CoreDownloadStatus: Equatable, Hashable {
-    public static func ==(lhs: CoreDownloadStatus, rhs: CoreDownloadStatus) -> Bool {
-        if lhs.statusText != rhs.statusText {
-            return false
-        }
-        if lhs.progress != rhs.progress {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(statusText)
-        hasher.combine(progress)
-    }
-}
-
+#if compiler(>=6)
+extension CoreDownloadStatus: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -1682,7 +1613,7 @@ public func FfiConverterTypeCoreDownloadStatus_lift(_ buf: RustBuffer) throws ->
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeCoreDownloadStatus_lower(_ value: CoreDownloadStatus) -> RustBuffer {
+@Sendable public func FfiConverterTypeCoreDownloadStatus_lower(_ value: CoreDownloadStatus) -> RustBuffer {
     return FfiConverterTypeCoreDownloadStatus.lower(value)
 }
 
@@ -1690,7 +1621,7 @@ public func FfiConverterTypeCoreDownloadStatus_lower(_ value: CoreDownloadStatus
 /**
  * A structured event emitted by the core.
  */
-public struct CoreEvent {
+public struct CoreEvent: Equatable, Hashable {
     public var level: EventLevel
     public var module: EventModule
     public var code: UInt16
@@ -1706,39 +1637,15 @@ public struct CoreEvent {
         self.message = message
         self.timestamp = timestamp
     }
+
+    
+
+    
 }
 
-
-
-extension CoreEvent: Equatable, Hashable {
-    public static func ==(lhs: CoreEvent, rhs: CoreEvent) -> Bool {
-        if lhs.level != rhs.level {
-            return false
-        }
-        if lhs.module != rhs.module {
-            return false
-        }
-        if lhs.code != rhs.code {
-            return false
-        }
-        if lhs.message != rhs.message {
-            return false
-        }
-        if lhs.timestamp != rhs.timestamp {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(level)
-        hasher.combine(module)
-        hasher.combine(code)
-        hasher.combine(message)
-        hasher.combine(timestamp)
-    }
-}
-
+#if compiler(>=6)
+extension CoreEvent: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -1775,7 +1682,7 @@ public func FfiConverterTypeCoreEvent_lift(_ buf: RustBuffer) throws -> CoreEven
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeCoreEvent_lower(_ value: CoreEvent) -> RustBuffer {
+@Sendable public func FfiConverterTypeCoreEvent_lower(_ value: CoreEvent) -> RustBuffer {
     return FfiConverterTypeCoreEvent.lower(value)
 }
 
@@ -1783,7 +1690,7 @@ public func FfiConverterTypeCoreEvent_lower(_ value: CoreEvent) -> RustBuffer {
 /**
  * Result of a successful core start.
  */
-public struct CoreStartResult {
+public struct CoreStartResult: Equatable, Hashable {
     /**
      * The port the core API is listening on.
      */
@@ -1821,35 +1728,15 @@ public struct CoreStartResult {
         self.secret = secret
         self.configPath = configPath
     }
+
+    
+
+    
 }
 
-
-
-extension CoreStartResult: Equatable, Hashable {
-    public static func ==(lhs: CoreStartResult, rhs: CoreStartResult) -> Bool {
-        if lhs.apiPort != rhs.apiPort {
-            return false
-        }
-        if lhs.mixedPort != rhs.mixedPort {
-            return false
-        }
-        if lhs.secret != rhs.secret {
-            return false
-        }
-        if lhs.configPath != rhs.configPath {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(apiPort)
-        hasher.combine(mixedPort)
-        hasher.combine(secret)
-        hasher.combine(configPath)
-    }
-}
-
+#if compiler(>=6)
+extension CoreStartResult: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -1884,7 +1771,7 @@ public func FfiConverterTypeCoreStartResult_lift(_ buf: RustBuffer) throws -> Co
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeCoreStartResult_lower(_ value: CoreStartResult) -> RustBuffer {
+@Sendable public func FfiConverterTypeCoreStartResult_lower(_ value: CoreStartResult) -> RustBuffer {
     return FfiConverterTypeCoreStartResult.lower(value)
 }
 
@@ -1892,7 +1779,7 @@ public func FfiConverterTypeCoreStartResult_lower(_ value: CoreStartResult) -> R
 /**
  * Result of a failover report — suggests a switch action.
  */
-public struct FailoverAction {
+public struct FailoverAction: Equatable, Hashable {
     public var failedNode: String
     public var failureCount: UInt32
     public var target: String
@@ -1904,31 +1791,15 @@ public struct FailoverAction {
         self.failureCount = failureCount
         self.target = target
     }
+
+    
+
+    
 }
 
-
-
-extension FailoverAction: Equatable, Hashable {
-    public static func ==(lhs: FailoverAction, rhs: FailoverAction) -> Bool {
-        if lhs.failedNode != rhs.failedNode {
-            return false
-        }
-        if lhs.failureCount != rhs.failureCount {
-            return false
-        }
-        if lhs.target != rhs.target {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(failedNode)
-        hasher.combine(failureCount)
-        hasher.combine(target)
-    }
-}
-
+#if compiler(>=6)
+extension FailoverAction: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -1961,7 +1832,7 @@ public func FfiConverterTypeFailoverAction_lift(_ buf: RustBuffer) throws -> Fai
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeFailoverAction_lower(_ value: FailoverAction) -> RustBuffer {
+@Sendable public func FfiConverterTypeFailoverAction_lower(_ value: FailoverAction) -> RustBuffer {
     return FfiConverterTypeFailoverAction.lower(value)
 }
 
@@ -1971,7 +1842,7 @@ public func FfiConverterTypeFailoverAction_lower(_ value: FailoverAction) -> Rus
  *
  * Migrated from `src-tauri/src/prism/failover_commands.rs`.
  */
-public struct FailoverPolicyConfig {
+public struct FailoverPolicyConfig: Equatable, Hashable {
     public var enabled: Bool
     public var threshold: UInt32
     public var cooldownSecs: UInt64
@@ -1985,35 +1856,15 @@ public struct FailoverPolicyConfig {
         self.cooldownSecs = cooldownSecs
         self.fallbackGroup = fallbackGroup
     }
+
+    
+
+    
 }
 
-
-
-extension FailoverPolicyConfig: Equatable, Hashable {
-    public static func ==(lhs: FailoverPolicyConfig, rhs: FailoverPolicyConfig) -> Bool {
-        if lhs.enabled != rhs.enabled {
-            return false
-        }
-        if lhs.threshold != rhs.threshold {
-            return false
-        }
-        if lhs.cooldownSecs != rhs.cooldownSecs {
-            return false
-        }
-        if lhs.fallbackGroup != rhs.fallbackGroup {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(enabled)
-        hasher.combine(threshold)
-        hasher.combine(cooldownSecs)
-        hasher.combine(fallbackGroup)
-    }
-}
-
+#if compiler(>=6)
+extension FailoverPolicyConfig: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2048,7 +1899,7 @@ public func FfiConverterTypeFailoverPolicyConfig_lift(_ buf: RustBuffer) throws 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeFailoverPolicyConfig_lower(_ value: FailoverPolicyConfig) -> RustBuffer {
+@Sendable public func FfiConverterTypeFailoverPolicyConfig_lower(_ value: FailoverPolicyConfig) -> RustBuffer {
     return FfiConverterTypeFailoverPolicyConfig.lower(value)
 }
 
@@ -2062,7 +1913,7 @@ public func FfiConverterTypeFailoverPolicyConfig_lower(_ value: FailoverPolicyCo
  *
  * Migrated from `src-tauri/src/core/core_process.rs`.
  */
-public struct GlobalPreferences {
+public struct GlobalPreferences: Equatable, Hashable {
     public var mode: String?
     public var tunEnabled: Bool?
     public var mixedPort: UInt16?
@@ -2084,51 +1935,15 @@ public struct GlobalPreferences {
         self.allowLan = allowLan
         self.unifiedDelay = unifiedDelay
     }
+
+    
+
+    
 }
 
-
-
-extension GlobalPreferences: Equatable, Hashable {
-    public static func ==(lhs: GlobalPreferences, rhs: GlobalPreferences) -> Bool {
-        if lhs.mode != rhs.mode {
-            return false
-        }
-        if lhs.tunEnabled != rhs.tunEnabled {
-            return false
-        }
-        if lhs.mixedPort != rhs.mixedPort {
-            return false
-        }
-        if lhs.socksPort != rhs.socksPort {
-            return false
-        }
-        if lhs.httpPort != rhs.httpPort {
-            return false
-        }
-        if lhs.ipv6 != rhs.ipv6 {
-            return false
-        }
-        if lhs.allowLan != rhs.allowLan {
-            return false
-        }
-        if lhs.unifiedDelay != rhs.unifiedDelay {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(mode)
-        hasher.combine(tunEnabled)
-        hasher.combine(mixedPort)
-        hasher.combine(socksPort)
-        hasher.combine(httpPort)
-        hasher.combine(ipv6)
-        hasher.combine(allowLan)
-        hasher.combine(unifiedDelay)
-    }
-}
-
+#if compiler(>=6)
+extension GlobalPreferences: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2171,7 +1986,7 @@ public func FfiConverterTypeGlobalPreferences_lift(_ buf: RustBuffer) throws -> 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeGlobalPreferences_lower(_ value: GlobalPreferences) -> RustBuffer {
+@Sendable public func FfiConverterTypeGlobalPreferences_lower(_ value: GlobalPreferences) -> RustBuffer {
     return FfiConverterTypeGlobalPreferences.lower(value)
 }
 
@@ -2179,7 +1994,7 @@ public func FfiConverterTypeGlobalPreferences_lower(_ value: GlobalPreferences) 
 /**
  * Parsed host and port from a proxy server string.
  */
-public struct HostPort {
+public struct HostPort: Equatable, Hashable {
     public var host: String
     public var port: String
 
@@ -2189,27 +2004,15 @@ public struct HostPort {
         self.host = host
         self.port = port
     }
+
+    
+
+    
 }
 
-
-
-extension HostPort: Equatable, Hashable {
-    public static func ==(lhs: HostPort, rhs: HostPort) -> Bool {
-        if lhs.host != rhs.host {
-            return false
-        }
-        if lhs.port != rhs.port {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(host)
-        hasher.combine(port)
-    }
-}
-
+#if compiler(>=6)
+extension HostPort: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2240,7 +2043,7 @@ public func FfiConverterTypeHostPort_lift(_ buf: RustBuffer) throws -> HostPort 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeHostPort_lower(_ value: HostPort) -> RustBuffer {
+@Sendable public func FfiConverterTypeHostPort_lower(_ value: HostPort) -> RustBuffer {
     return FfiConverterTypeHostPort.lower(value)
 }
 
@@ -2252,7 +2055,7 @@ public func FfiConverterTypeHostPort_lower(_ value: HostPort) -> RustBuffer {
  * The `resolve_pin` field uses a `UrlResolvePin` Record instead of
  * `(String, SocketAddr)` tuple for `UniFFI` compatibility.
  */
-public struct HttpClientConfig {
+public struct HttpClientConfig: Equatable, Hashable {
     public var userAgent: String?
     public var timeoutSecs: UInt64
     public var connectTimeoutSecs: UInt64
@@ -2276,39 +2079,15 @@ public struct HttpClientConfig {
         self.proxyUrl = proxyUrl
         self.resolvePin = resolvePin
     }
+
+    
+
+    
 }
 
-
-
-extension HttpClientConfig: Equatable, Hashable {
-    public static func ==(lhs: HttpClientConfig, rhs: HttpClientConfig) -> Bool {
-        if lhs.userAgent != rhs.userAgent {
-            return false
-        }
-        if lhs.timeoutSecs != rhs.timeoutSecs {
-            return false
-        }
-        if lhs.connectTimeoutSecs != rhs.connectTimeoutSecs {
-            return false
-        }
-        if lhs.proxyUrl != rhs.proxyUrl {
-            return false
-        }
-        if lhs.resolvePin != rhs.resolvePin {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(userAgent)
-        hasher.combine(timeoutSecs)
-        hasher.combine(connectTimeoutSecs)
-        hasher.combine(proxyUrl)
-        hasher.combine(resolvePin)
-    }
-}
-
+#if compiler(>=6)
+extension HttpClientConfig: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2345,12 +2124,12 @@ public func FfiConverterTypeHttpClientConfig_lift(_ buf: RustBuffer) throws -> H
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeHttpClientConfig_lower(_ value: HttpClientConfig) -> RustBuffer {
+@Sendable public func FfiConverterTypeHttpClientConfig_lower(_ value: HttpClientConfig) -> RustBuffer {
     return FfiConverterTypeHttpClientConfig.lower(value)
 }
 
 
-public struct LogEntry {
+public struct LogEntry: Equatable, Hashable {
     public var level: String
     public var message: String
 
@@ -2360,27 +2139,15 @@ public struct LogEntry {
         self.level = level
         self.message = message
     }
+
+    
+
+    
 }
 
-
-
-extension LogEntry: Equatable, Hashable {
-    public static func ==(lhs: LogEntry, rhs: LogEntry) -> Bool {
-        if lhs.level != rhs.level {
-            return false
-        }
-        if lhs.message != rhs.message {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(level)
-        hasher.combine(message)
-    }
-}
-
+#if compiler(>=6)
+extension LogEntry: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2411,7 +2178,7 @@ public func FfiConverterTypeLogEntry_lift(_ buf: RustBuffer) throws -> LogEntry 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeLogEntry_lower(_ value: LogEntry) -> RustBuffer {
+@Sendable public func FfiConverterTypeLogEntry_lower(_ value: LogEntry) -> RustBuffer {
     return FfiConverterTypeLogEntry.lower(value)
 }
 
@@ -2419,7 +2186,7 @@ public func FfiConverterTypeLogEntry_lower(_ value: LogEntry) -> RustBuffer {
 /**
  * Network optimization status — migrated from `src-tauri/src/core/network_optim.rs`.
  */
-public struct NetworkOptimStatus {
+public struct NetworkOptimStatus: Equatable, Hashable {
     public var applied: Bool
     public var details: String
 
@@ -2429,27 +2196,15 @@ public struct NetworkOptimStatus {
         self.applied = applied
         self.details = details
     }
+
+    
+
+    
 }
 
-
-
-extension NetworkOptimStatus: Equatable, Hashable {
-    public static func ==(lhs: NetworkOptimStatus, rhs: NetworkOptimStatus) -> Bool {
-        if lhs.applied != rhs.applied {
-            return false
-        }
-        if lhs.details != rhs.details {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(applied)
-        hasher.combine(details)
-    }
-}
-
+#if compiler(>=6)
+extension NetworkOptimStatus: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2480,7 +2235,7 @@ public func FfiConverterTypeNetworkOptimStatus_lift(_ buf: RustBuffer) throws ->
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeNetworkOptimStatus_lower(_ value: NetworkOptimStatus) -> RustBuffer {
+@Sendable public func FfiConverterTypeNetworkOptimStatus_lower(_ value: NetworkOptimStatus) -> RustBuffer {
     return FfiConverterTypeNetworkOptimStatus.lower(value)
 }
 
@@ -2488,7 +2243,7 @@ public func FfiConverterTypeNetworkOptimStatus_lower(_ value: NetworkOptimStatus
 /**
  * Result of ranking all nodes.
  */
-public struct NodeRankEntry {
+public struct NodeRankEntry: Equatable, Hashable {
     public var name: String
     public var score: Double
     public var rank: UInt32
@@ -2500,31 +2255,15 @@ public struct NodeRankEntry {
         self.score = score
         self.rank = rank
     }
+
+    
+
+    
 }
 
-
-
-extension NodeRankEntry: Equatable, Hashable {
-    public static func ==(lhs: NodeRankEntry, rhs: NodeRankEntry) -> Bool {
-        if lhs.name != rhs.name {
-            return false
-        }
-        if lhs.score != rhs.score {
-            return false
-        }
-        if lhs.rank != rhs.rank {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(name)
-        hasher.combine(score)
-        hasher.combine(rank)
-    }
-}
-
+#if compiler(>=6)
+extension NodeRankEntry: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2557,7 +2296,7 @@ public func FfiConverterTypeNodeRankEntry_lift(_ buf: RustBuffer) throws -> Node
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeNodeRankEntry_lower(_ value: NodeRankEntry) -> RustBuffer {
+@Sendable public func FfiConverterTypeNodeRankEntry_lower(_ value: NodeRankEntry) -> RustBuffer {
     return FfiConverterTypeNodeRankEntry.lower(value)
 }
 
@@ -2565,7 +2304,7 @@ public func FfiConverterTypeNodeRankEntry_lower(_ value: NodeRankEntry) -> RustB
 /**
  * Result of scoring a single node.
  */
-public struct NodeScoreResult {
+public struct NodeScoreResult: Equatable, Hashable {
     public var nodeName: String
     public var score: Double
 
@@ -2575,27 +2314,15 @@ public struct NodeScoreResult {
         self.nodeName = nodeName
         self.score = score
     }
+
+    
+
+    
 }
 
-
-
-extension NodeScoreResult: Equatable, Hashable {
-    public static func ==(lhs: NodeScoreResult, rhs: NodeScoreResult) -> Bool {
-        if lhs.nodeName != rhs.nodeName {
-            return false
-        }
-        if lhs.score != rhs.score {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(nodeName)
-        hasher.combine(score)
-    }
-}
-
+#if compiler(>=6)
+extension NodeScoreResult: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2626,7 +2353,7 @@ public func FfiConverterTypeNodeScoreResult_lift(_ buf: RustBuffer) throws -> No
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeNodeScoreResult_lower(_ value: NodeScoreResult) -> RustBuffer {
+@Sendable public func FfiConverterTypeNodeScoreResult_lower(_ value: NodeScoreResult) -> RustBuffer {
     return FfiConverterTypeNodeScoreResult.lower(value)
 }
 
@@ -2634,7 +2361,7 @@ public func FfiConverterTypeNodeScoreResult_lower(_ value: NodeScoreResult) -> R
 /**
  * A single override item.
  */
-public struct OverrideItem {
+public struct OverrideItem: Equatable, Hashable {
     public var id: String
     public var name: String
     public var type: OverrideType
@@ -2692,63 +2419,15 @@ public struct OverrideItem {
         self.updatedAt = updatedAt
         self.createdAt = createdAt
     }
+
+    
+
+    
 }
 
-
-
-extension OverrideItem: Equatable, Hashable {
-    public static func ==(lhs: OverrideItem, rhs: OverrideItem) -> Bool {
-        if lhs.id != rhs.id {
-            return false
-        }
-        if lhs.name != rhs.name {
-            return false
-        }
-        if lhs.type != rhs.type {
-            return false
-        }
-        if lhs.ext != rhs.ext {
-            return false
-        }
-        if lhs.enabled != rhs.enabled {
-            return false
-        }
-        if lhs.global != rhs.global {
-            return false
-        }
-        if lhs.profileIds != rhs.profileIds {
-            return false
-        }
-        if lhs.url != rhs.url {
-            return false
-        }
-        if lhs.order != rhs.order {
-            return false
-        }
-        if lhs.updatedAt != rhs.updatedAt {
-            return false
-        }
-        if lhs.createdAt != rhs.createdAt {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-        hasher.combine(name)
-        hasher.combine(type)
-        hasher.combine(ext)
-        hasher.combine(enabled)
-        hasher.combine(global)
-        hasher.combine(profileIds)
-        hasher.combine(url)
-        hasher.combine(order)
-        hasher.combine(updatedAt)
-        hasher.combine(createdAt)
-    }
-}
-
+#if compiler(>=6)
+extension OverrideItem: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2797,7 +2476,7 @@ public func FfiConverterTypeOverrideItem_lift(_ buf: RustBuffer) throws -> Overr
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeOverrideItem_lower(_ value: OverrideItem) -> RustBuffer {
+@Sendable public func FfiConverterTypeOverrideItem_lower(_ value: OverrideItem) -> RustBuffer {
     return FfiConverterTypeOverrideItem.lower(value)
 }
 
@@ -2805,7 +2484,7 @@ public func FfiConverterTypeOverrideItem_lower(_ value: OverrideItem) -> RustBuf
 /**
  * Execution log entry for a single override run.
  */
-public struct OverrideLog {
+public struct OverrideLog: Equatable, Hashable {
     public var scriptId: String
     public var scriptName: String
     public var executedAt: Int64
@@ -2827,51 +2506,15 @@ public struct OverrideLog {
         self.error = error
         self.logs = logs
     }
+
+    
+
+    
 }
 
-
-
-extension OverrideLog: Equatable, Hashable {
-    public static func ==(lhs: OverrideLog, rhs: OverrideLog) -> Bool {
-        if lhs.scriptId != rhs.scriptId {
-            return false
-        }
-        if lhs.scriptName != rhs.scriptName {
-            return false
-        }
-        if lhs.executedAt != rhs.executedAt {
-            return false
-        }
-        if lhs.durationUs != rhs.durationUs {
-            return false
-        }
-        if lhs.success != rhs.success {
-            return false
-        }
-        if lhs.configModified != rhs.configModified {
-            return false
-        }
-        if lhs.error != rhs.error {
-            return false
-        }
-        if lhs.logs != rhs.logs {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(scriptId)
-        hasher.combine(scriptName)
-        hasher.combine(executedAt)
-        hasher.combine(durationUs)
-        hasher.combine(success)
-        hasher.combine(configModified)
-        hasher.combine(error)
-        hasher.combine(logs)
-    }
-}
-
+#if compiler(>=6)
+extension OverrideLog: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2914,7 +2557,7 @@ public func FfiConverterTypeOverrideLog_lift(_ buf: RustBuffer) throws -> Overri
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeOverrideLog_lower(_ value: OverrideLog) -> RustBuffer {
+@Sendable public func FfiConverterTypeOverrideLog_lower(_ value: OverrideLog) -> RustBuffer {
     return FfiConverterTypeOverrideLog.lower(value)
 }
 
@@ -2922,7 +2565,7 @@ public func FfiConverterTypeOverrideLog_lower(_ value: OverrideLog) -> RustBuffe
 /**
  * Meta file stored at `overrides/meta.json`.
  */
-public struct OverrideMeta {
+public struct OverrideMeta: Equatable, Hashable {
     /**
      * Override items sorted by `order`.
      */
@@ -2936,23 +2579,15 @@ public struct OverrideMeta {
          */items: [OverrideItem]) {
         self.items = items
     }
+
+    
+
+    
 }
 
-
-
-extension OverrideMeta: Equatable, Hashable {
-    public static func ==(lhs: OverrideMeta, rhs: OverrideMeta) -> Bool {
-        if lhs.items != rhs.items {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(items)
-    }
-}
-
+#if compiler(>=6)
+extension OverrideMeta: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2981,7 +2616,7 @@ public func FfiConverterTypeOverrideMeta_lift(_ buf: RustBuffer) throws -> Overr
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeOverrideMeta_lower(_ value: OverrideMeta) -> RustBuffer {
+@Sendable public func FfiConverterTypeOverrideMeta_lower(_ value: OverrideMeta) -> RustBuffer {
     return FfiConverterTypeOverrideMeta.lower(value)
 }
 
@@ -2991,7 +2626,7 @@ public func FfiConverterTypeOverrideMeta_lower(_ value: OverrideMeta) -> RustBuf
  *
  * Migrated from `src-tauri/src/prism/pipeline.rs`.
  */
-public struct PatchInfo {
+public struct PatchInfo: Equatable, Hashable {
     public var op: String
     public var path: String
 
@@ -3001,27 +2636,15 @@ public struct PatchInfo {
         self.op = op
         self.path = path
     }
+
+    
+
+    
 }
 
-
-
-extension PatchInfo: Equatable, Hashable {
-    public static func ==(lhs: PatchInfo, rhs: PatchInfo) -> Bool {
-        if lhs.op != rhs.op {
-            return false
-        }
-        if lhs.path != rhs.path {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(op)
-        hasher.combine(path)
-    }
-}
-
+#if compiler(>=6)
+extension PatchInfo: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3052,7 +2675,7 @@ public func FfiConverterTypePatchInfo_lift(_ buf: RustBuffer) throws -> PatchInf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypePatchInfo_lower(_ value: PatchInfo) -> RustBuffer {
+@Sendable public func FfiConverterTypePatchInfo_lower(_ value: PatchInfo) -> RustBuffer {
     return FfiConverterTypePatchInfo.lower(value)
 }
 
@@ -3062,7 +2685,7 @@ public func FfiConverterTypePatchInfo_lower(_ value: PatchInfo) -> RustBuffer {
  *
  * Migrated from `src-tauri/src/prism/pipeline.rs`.
  */
-public struct PipelineLogEntry {
+public struct PipelineLogEntry: Equatable, Hashable {
     public var level: String
     public var message: String
 
@@ -3072,27 +2695,15 @@ public struct PipelineLogEntry {
         self.level = level
         self.message = message
     }
+
+    
+
+    
 }
 
-
-
-extension PipelineLogEntry: Equatable, Hashable {
-    public static func ==(lhs: PipelineLogEntry, rhs: PipelineLogEntry) -> Bool {
-        if lhs.level != rhs.level {
-            return false
-        }
-        if lhs.message != rhs.message {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(level)
-        hasher.combine(message)
-    }
-}
-
+#if compiler(>=6)
+extension PipelineLogEntry: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3123,7 +2734,7 @@ public func FfiConverterTypePipelineLogEntry_lift(_ buf: RustBuffer) throws -> P
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypePipelineLogEntry_lower(_ value: PipelineLogEntry) -> RustBuffer {
+@Sendable public func FfiConverterTypePipelineLogEntry_lower(_ value: PipelineLogEntry) -> RustBuffer {
     return FfiConverterTypePipelineLogEntry.lower(value)
 }
 
@@ -3133,7 +2744,7 @@ public func FfiConverterTypePipelineLogEntry_lower(_ value: PipelineLogEntry) ->
  *
  * Migrated from `src-tauri/src/prism/pipeline.rs`.
  */
-public struct PipelineResult {
+public struct PipelineResult: Equatable, Hashable {
     public var success: Bool
     public var error: String?
     public var durationUs: UInt64
@@ -3151,43 +2762,15 @@ public struct PipelineResult {
         self.logs = logs
         self.patches = patches
     }
+
+    
+
+    
 }
 
-
-
-extension PipelineResult: Equatable, Hashable {
-    public static func ==(lhs: PipelineResult, rhs: PipelineResult) -> Bool {
-        if lhs.success != rhs.success {
-            return false
-        }
-        if lhs.error != rhs.error {
-            return false
-        }
-        if lhs.durationUs != rhs.durationUs {
-            return false
-        }
-        if lhs.configModified != rhs.configModified {
-            return false
-        }
-        if lhs.logs != rhs.logs {
-            return false
-        }
-        if lhs.patches != rhs.patches {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(success)
-        hasher.combine(error)
-        hasher.combine(durationUs)
-        hasher.combine(configModified)
-        hasher.combine(logs)
-        hasher.combine(patches)
-    }
-}
-
+#if compiler(>=6)
+extension PipelineResult: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3226,7 +2809,7 @@ public func FfiConverterTypePipelineResult_lift(_ buf: RustBuffer) throws -> Pip
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypePipelineResult_lower(_ value: PipelineResult) -> RustBuffer {
+@Sendable public func FfiConverterTypePipelineResult_lower(_ value: PipelineResult) -> RustBuffer {
     return FfiConverterTypePipelineResult.lower(value)
 }
 
@@ -3234,7 +2817,7 @@ public func FfiConverterTypePipelineResult_lower(_ value: PipelineResult) -> Rus
 /**
  * Platform tags for asset selection.
  */
-public struct PlatformTags {
+public struct PlatformTags: Equatable, Hashable {
     public var osTag: String
     public var archTag: String
 
@@ -3244,27 +2827,15 @@ public struct PlatformTags {
         self.osTag = osTag
         self.archTag = archTag
     }
+
+    
+
+    
 }
 
-
-
-extension PlatformTags: Equatable, Hashable {
-    public static func ==(lhs: PlatformTags, rhs: PlatformTags) -> Bool {
-        if lhs.osTag != rhs.osTag {
-            return false
-        }
-        if lhs.archTag != rhs.archTag {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(osTag)
-        hasher.combine(archTag)
-    }
-}
-
+#if compiler(>=6)
+extension PlatformTags: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3295,12 +2866,12 @@ public func FfiConverterTypePlatformTags_lift(_ buf: RustBuffer) throws -> Platf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypePlatformTags_lower(_ value: PlatformTags) -> RustBuffer {
+@Sendable public func FfiConverterTypePlatformTags_lower(_ value: PlatformTags) -> RustBuffer {
     return FfiConverterTypePlatformTags.lower(value)
 }
 
 
-public struct PrismSettings {
+public struct PrismSettings: Equatable, Hashable {
     public var autoApply: Bool
 
     // Default memberwise initializers are never public by default, so we
@@ -3308,23 +2879,15 @@ public struct PrismSettings {
     public init(autoApply: Bool) {
         self.autoApply = autoApply
     }
+
+    
+
+    
 }
 
-
-
-extension PrismSettings: Equatable, Hashable {
-    public static func ==(lhs: PrismSettings, rhs: PrismSettings) -> Bool {
-        if lhs.autoApply != rhs.autoApply {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(autoApply)
-    }
-}
-
+#if compiler(>=6)
+extension PrismSettings: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3353,7 +2916,7 @@ public func FfiConverterTypePrismSettings_lift(_ buf: RustBuffer) throws -> Pris
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypePrismSettings_lower(_ value: PrismSettings) -> RustBuffer {
+@Sendable public func FfiConverterTypePrismSettings_lower(_ value: PrismSettings) -> RustBuffer {
     return FfiConverterTypePrismSettings.lower(value)
 }
 
@@ -3361,7 +2924,7 @@ public func FfiConverterTypePrismSettings_lower(_ value: PrismSettings) -> RustB
 /**
  * Collection of metadata for all config profiles, stored encrypted on disk.
  */
-public struct ProfilesMetadata {
+public struct ProfilesMetadata: Equatable, Hashable {
     public var configs: [String: ConfigMetadata]
 
     // Default memberwise initializers are never public by default, so we
@@ -3369,23 +2932,15 @@ public struct ProfilesMetadata {
     public init(configs: [String: ConfigMetadata]) {
         self.configs = configs
     }
+
+    
+
+    
 }
 
-
-
-extension ProfilesMetadata: Equatable, Hashable {
-    public static func ==(lhs: ProfilesMetadata, rhs: ProfilesMetadata) -> Bool {
-        if lhs.configs != rhs.configs {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(configs)
-    }
-}
-
+#if compiler(>=6)
+extension ProfilesMetadata: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3414,7 +2969,7 @@ public func FfiConverterTypeProfilesMetadata_lift(_ buf: RustBuffer) throws -> P
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeProfilesMetadata_lower(_ value: ProfilesMetadata) -> RustBuffer {
+@Sendable public func FfiConverterTypeProfilesMetadata_lower(_ value: ProfilesMetadata) -> RustBuffer {
     return FfiConverterTypeProfilesMetadata.lower(value)
 }
 
@@ -3422,7 +2977,7 @@ public func FfiConverterTypeProfilesMetadata_lower(_ value: ProfilesMetadata) ->
 /**
  * Log read result — migrated from `src-tauri/src/core/mod.rs`.
  */
-public struct ReadLogResult {
+public struct ReadLogResult: Equatable, Hashable {
     public var lines: [String]
     public var nextOffset: UInt64
     public var fileSize: UInt64
@@ -3438,39 +2993,15 @@ public struct ReadLogResult {
         self.hasMore = hasMore
         self.rotated = rotated
     }
+
+    
+
+    
 }
 
-
-
-extension ReadLogResult: Equatable, Hashable {
-    public static func ==(lhs: ReadLogResult, rhs: ReadLogResult) -> Bool {
-        if lhs.lines != rhs.lines {
-            return false
-        }
-        if lhs.nextOffset != rhs.nextOffset {
-            return false
-        }
-        if lhs.fileSize != rhs.fileSize {
-            return false
-        }
-        if lhs.hasMore != rhs.hasMore {
-            return false
-        }
-        if lhs.rotated != rhs.rotated {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(lines)
-        hasher.combine(nextOffset)
-        hasher.combine(fileSize)
-        hasher.combine(hasMore)
-        hasher.combine(rotated)
-    }
-}
-
+#if compiler(>=6)
+extension ReadLogResult: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3507,12 +3038,12 @@ public func FfiConverterTypeReadLogResult_lift(_ buf: RustBuffer) throws -> Read
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeReadLogResult_lower(_ value: ReadLogResult) -> RustBuffer {
+@Sendable public func FfiConverterTypeReadLogResult_lower(_ value: ReadLogResult) -> RustBuffer {
     return FfiConverterTypeReadLogResult.lower(value)
 }
 
 
-public struct RuleFileInfo {
+public struct RuleFileInfo: Equatable, Hashable {
     public var filename: String
     public var ruleCount: UInt64
     public var source: String
@@ -3524,31 +3055,15 @@ public struct RuleFileInfo {
         self.ruleCount = ruleCount
         self.source = source
     }
+
+    
+
+    
 }
 
-
-
-extension RuleFileInfo: Equatable, Hashable {
-    public static func ==(lhs: RuleFileInfo, rhs: RuleFileInfo) -> Bool {
-        if lhs.filename != rhs.filename {
-            return false
-        }
-        if lhs.ruleCount != rhs.ruleCount {
-            return false
-        }
-        if lhs.source != rhs.source {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(filename)
-        hasher.combine(ruleCount)
-        hasher.combine(source)
-    }
-}
-
+#if compiler(>=6)
+extension RuleFileInfo: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3581,12 +3096,12 @@ public func FfiConverterTypeRuleFileInfo_lift(_ buf: RustBuffer) throws -> RuleF
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeRuleFileInfo_lower(_ value: RuleFileInfo) -> RustBuffer {
+@Sendable public func FfiConverterTypeRuleFileInfo_lower(_ value: RuleFileInfo) -> RustBuffer {
     return FfiConverterTypeRuleFileInfo.lower(value)
 }
 
 
-public struct RuleGroup {
+public struct RuleGroup: Equatable, Hashable {
     public var name: String
     public var files: [String]
 
@@ -3596,27 +3111,15 @@ public struct RuleGroup {
         self.name = name
         self.files = files
     }
+
+    
+
+    
 }
 
-
-
-extension RuleGroup: Equatable, Hashable {
-    public static func ==(lhs: RuleGroup, rhs: RuleGroup) -> Bool {
-        if lhs.name != rhs.name {
-            return false
-        }
-        if lhs.files != rhs.files {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(name)
-        hasher.combine(files)
-    }
-}
-
+#if compiler(>=6)
+extension RuleGroup: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3647,12 +3150,12 @@ public func FfiConverterTypeRuleGroup_lift(_ buf: RustBuffer) throws -> RuleGrou
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeRuleGroup_lower(_ value: RuleGroup) -> RustBuffer {
+@Sendable public func FfiConverterTypeRuleGroup_lower(_ value: RuleGroup) -> RustBuffer {
     return FfiConverterTypeRuleGroup.lower(value)
 }
 
 
-public struct RuleGroups {
+public struct RuleGroups: Equatable, Hashable {
     public var groups: [RuleGroup]
 
     // Default memberwise initializers are never public by default, so we
@@ -3660,23 +3163,15 @@ public struct RuleGroups {
     public init(groups: [RuleGroup]) {
         self.groups = groups
     }
+
+    
+
+    
 }
 
-
-
-extension RuleGroups: Equatable, Hashable {
-    public static func ==(lhs: RuleGroups, rhs: RuleGroups) -> Bool {
-        if lhs.groups != rhs.groups {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(groups)
-    }
-}
-
+#if compiler(>=6)
+extension RuleGroups: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3705,7 +3200,7 @@ public func FfiConverterTypeRuleGroups_lift(_ buf: RustBuffer) throws -> RuleGro
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeRuleGroups_lower(_ value: RuleGroups) -> RustBuffer {
+@Sendable public func FfiConverterTypeRuleGroups_lower(_ value: RuleGroups) -> RustBuffer {
     return FfiConverterTypeRuleGroups.lower(value)
 }
 
@@ -3713,7 +3208,7 @@ public func FfiConverterTypeRuleGroups_lower(_ value: RuleGroups) -> RustBuffer 
 /**
  * Result of `prepare_runtime_config`: the modified YAML string and the detected API port.
  */
-public struct RuntimeConfigResult {
+public struct RuntimeConfigResult: Equatable, Hashable {
     public var yamlContent: String
     public var apiPort: UInt16
 
@@ -3723,27 +3218,15 @@ public struct RuntimeConfigResult {
         self.yamlContent = yamlContent
         self.apiPort = apiPort
     }
+
+    
+
+    
 }
 
-
-
-extension RuntimeConfigResult: Equatable, Hashable {
-    public static func ==(lhs: RuntimeConfigResult, rhs: RuntimeConfigResult) -> Bool {
-        if lhs.yamlContent != rhs.yamlContent {
-            return false
-        }
-        if lhs.apiPort != rhs.apiPort {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(yamlContent)
-        hasher.combine(apiPort)
-    }
-}
-
+#if compiler(>=6)
+extension RuntimeConfigResult: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3774,7 +3257,7 @@ public func FfiConverterTypeRuntimeConfigResult_lift(_ buf: RustBuffer) throws -
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeRuntimeConfigResult_lower(_ value: RuntimeConfigResult) -> RustBuffer {
+@Sendable public func FfiConverterTypeRuntimeConfigResult_lower(_ value: RuntimeConfigResult) -> RustBuffer {
     return FfiConverterTypeRuntimeConfigResult.lower(value)
 }
 
@@ -3782,7 +3265,7 @@ public func FfiConverterTypeRuntimeConfigResult_lower(_ value: RuntimeConfigResu
 /**
  * Security-critical settings that must be preserved across config updates.
  */
-public struct SecuritySettings {
+public struct SecuritySettings: Equatable, Hashable {
     public var externalController: String?
     public var secret: String?
     public var tunEnabled: Bool
@@ -3794,31 +3277,15 @@ public struct SecuritySettings {
         self.secret = secret
         self.tunEnabled = tunEnabled
     }
+
+    
+
+    
 }
 
-
-
-extension SecuritySettings: Equatable, Hashable {
-    public static func ==(lhs: SecuritySettings, rhs: SecuritySettings) -> Bool {
-        if lhs.externalController != rhs.externalController {
-            return false
-        }
-        if lhs.secret != rhs.secret {
-            return false
-        }
-        if lhs.tunEnabled != rhs.tunEnabled {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(externalController)
-        hasher.combine(secret)
-        hasher.combine(tunEnabled)
-    }
-}
-
+#if compiler(>=6)
+extension SecuritySettings: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3851,7 +3318,7 @@ public func FfiConverterTypeSecuritySettings_lift(_ buf: RustBuffer) throws -> S
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSecuritySettings_lower(_ value: SecuritySettings) -> RustBuffer {
+@Sendable public func FfiConverterTypeSecuritySettings_lower(_ value: SecuritySettings) -> RustBuffer {
     return FfiConverterTypeSecuritySettings.lower(value)
 }
 
@@ -3859,7 +3326,7 @@ public func FfiConverterTypeSecuritySettings_lower(_ value: SecuritySettings) ->
 /**
  * Decay factor for EMA scoring.
  */
-public struct SmartDecayConfig {
+public struct SmartDecayConfig: Equatable, Hashable {
     public var halfLifeHours: Double
 
     // Default memberwise initializers are never public by default, so we
@@ -3867,23 +3334,15 @@ public struct SmartDecayConfig {
     public init(halfLifeHours: Double) {
         self.halfLifeHours = halfLifeHours
     }
+
+    
+
+    
 }
 
-
-
-extension SmartDecayConfig: Equatable, Hashable {
-    public static func ==(lhs: SmartDecayConfig, rhs: SmartDecayConfig) -> Bool {
-        if lhs.halfLifeHours != rhs.halfLifeHours {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(halfLifeHours)
-    }
-}
-
+#if compiler(>=6)
+extension SmartDecayConfig: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3912,7 +3371,7 @@ public func FfiConverterTypeSmartDecayConfig_lift(_ buf: RustBuffer) throws -> S
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSmartDecayConfig_lower(_ value: SmartDecayConfig) -> RustBuffer {
+@Sendable public func FfiConverterTypeSmartDecayConfig_lower(_ value: SmartDecayConfig) -> RustBuffer {
     return FfiConverterTypeSmartDecayConfig.lower(value)
 }
 
@@ -3920,7 +3379,7 @@ public func FfiConverterTypeSmartDecayConfig_lower(_ value: SmartDecayConfig) ->
 /**
  * Score weights for the smart selector.
  */
-public struct SmartScoreWeights {
+public struct SmartScoreWeights: Equatable, Hashable {
     public var latencyP90: Double
     public var successRate: Double
     public var stability: Double
@@ -3932,31 +3391,15 @@ public struct SmartScoreWeights {
         self.successRate = successRate
         self.stability = stability
     }
+
+    
+
+    
 }
 
-
-
-extension SmartScoreWeights: Equatable, Hashable {
-    public static func ==(lhs: SmartScoreWeights, rhs: SmartScoreWeights) -> Bool {
-        if lhs.latencyP90 != rhs.latencyP90 {
-            return false
-        }
-        if lhs.successRate != rhs.successRate {
-            return false
-        }
-        if lhs.stability != rhs.stability {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(latencyP90)
-        hasher.combine(successRate)
-        hasher.combine(stability)
-    }
-}
-
+#if compiler(>=6)
+extension SmartScoreWeights: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -3989,7 +3432,7 @@ public func FfiConverterTypeSmartScoreWeights_lift(_ buf: RustBuffer) throws -> 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSmartScoreWeights_lower(_ value: SmartScoreWeights) -> RustBuffer {
+@Sendable public func FfiConverterTypeSmartScoreWeights_lower(_ value: SmartScoreWeights) -> RustBuffer {
     return FfiConverterTypeSmartScoreWeights.lower(value)
 }
 
@@ -3997,7 +3440,7 @@ public func FfiConverterTypeSmartScoreWeights_lower(_ value: SmartScoreWeights) 
 /**
  * Configuration for smart state persistence — migrated from `src-tauri/src/prism/smart_state.rs`.
  */
-public struct SmartStateConfig {
+public struct SmartStateConfig: Equatable, Hashable {
     /**
      * Trigger threshold for main file flush.
      */
@@ -4027,31 +3470,15 @@ public struct SmartStateConfig {
         self.walPath = walPath
         self.dataPath = dataPath
     }
+
+    
+
+    
 }
 
-
-
-extension SmartStateConfig: Equatable, Hashable {
-    public static func ==(lhs: SmartStateConfig, rhs: SmartStateConfig) -> Bool {
-        if lhs.flushThreshold != rhs.flushThreshold {
-            return false
-        }
-        if lhs.walPath != rhs.walPath {
-            return false
-        }
-        if lhs.dataPath != rhs.dataPath {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(flushThreshold)
-        hasher.combine(walPath)
-        hasher.combine(dataPath)
-    }
-}
-
+#if compiler(>=6)
+extension SmartStateConfig: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4084,12 +3511,12 @@ public func FfiConverterTypeSmartStateConfig_lift(_ buf: RustBuffer) throws -> S
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSmartStateConfig_lower(_ value: SmartStateConfig) -> RustBuffer {
+@Sendable public func FfiConverterTypeSmartStateConfig_lower(_ value: SmartStateConfig) -> RustBuffer {
     return FfiConverterTypeSmartStateConfig.lower(value)
 }
 
 
-public struct UpdateInfo {
+public struct UpdateInfo: Equatable, Hashable {
     public var version: String
     public var downloadUrl: String
 
@@ -4099,27 +3526,15 @@ public struct UpdateInfo {
         self.version = version
         self.downloadUrl = downloadUrl
     }
+
+    
+
+    
 }
 
-
-
-extension UpdateInfo: Equatable, Hashable {
-    public static func ==(lhs: UpdateInfo, rhs: UpdateInfo) -> Bool {
-        if lhs.version != rhs.version {
-            return false
-        }
-        if lhs.downloadUrl != rhs.downloadUrl {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(version)
-        hasher.combine(downloadUrl)
-    }
-}
-
+#if compiler(>=6)
+extension UpdateInfo: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4150,7 +3565,7 @@ public func FfiConverterTypeUpdateInfo_lift(_ buf: RustBuffer) throws -> UpdateI
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeUpdateInfo_lower(_ value: UpdateInfo) -> RustBuffer {
+@Sendable public func FfiConverterTypeUpdateInfo_lower(_ value: UpdateInfo) -> RustBuffer {
     return FfiConverterTypeUpdateInfo.lower(value)
 }
 
@@ -4158,7 +3573,7 @@ public func FfiConverterTypeUpdateInfo_lower(_ value: UpdateInfo) -> RustBuffer 
 /**
  * DNS resolution pin entry for HTTP client.
  */
-public struct UrlResolvePin {
+public struct UrlResolvePin: Equatable, Hashable {
     public var host: String
     public var addr: String
 
@@ -4168,27 +3583,15 @@ public struct UrlResolvePin {
         self.host = host
         self.addr = addr
     }
+
+    
+
+    
 }
 
-
-
-extension UrlResolvePin: Equatable, Hashable {
-    public static func ==(lhs: UrlResolvePin, rhs: UrlResolvePin) -> Bool {
-        if lhs.host != rhs.host {
-            return false
-        }
-        if lhs.addr != rhs.addr {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(host)
-        hasher.combine(addr)
-    }
-}
-
+#if compiler(>=6)
+extension UrlResolvePin: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4219,7 +3622,7 @@ public func FfiConverterTypeUrlResolvePin_lift(_ buf: RustBuffer) throws -> UrlR
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeUrlResolvePin_lower(_ value: UrlResolvePin) -> RustBuffer {
+@Sendable public func FfiConverterTypeUrlResolvePin_lower(_ value: UrlResolvePin) -> RustBuffer {
     return FfiConverterTypeUrlResolvePin.lower(value)
 }
 
@@ -4227,7 +3630,7 @@ public func FfiConverterTypeUrlResolvePin_lower(_ value: UrlResolvePin) -> RustB
 /**
  * Result of basic URL validation.
  */
-public struct UrlValidationResult {
+public struct UrlValidationResult: Equatable, Hashable {
     public var host: String
     public var port: UInt16
     public var userEnteredPrivate: Bool
@@ -4239,31 +3642,15 @@ public struct UrlValidationResult {
         self.port = port
         self.userEnteredPrivate = userEnteredPrivate
     }
+
+    
+
+    
 }
 
-
-
-extension UrlValidationResult: Equatable, Hashable {
-    public static func ==(lhs: UrlValidationResult, rhs: UrlValidationResult) -> Bool {
-        if lhs.host != rhs.host {
-            return false
-        }
-        if lhs.port != rhs.port {
-            return false
-        }
-        if lhs.userEnteredPrivate != rhs.userEnteredPrivate {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(host)
-        hasher.combine(port)
-        hasher.combine(userEnteredPrivate)
-    }
-}
-
+#if compiler(>=6)
+extension UrlValidationResult: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4296,7 +3683,7 @@ public func FfiConverterTypeUrlValidationResult_lift(_ buf: RustBuffer) throws -
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeUrlValidationResult_lower(_ value: UrlValidationResult) -> RustBuffer {
+@Sendable public func FfiConverterTypeUrlValidationResult_lower(_ value: UrlValidationResult) -> RustBuffer {
     return FfiConverterTypeUrlValidationResult.lower(value)
 }
 
@@ -4305,7 +3692,8 @@ public func FfiConverterTypeUrlValidationResult_lower(_ value: UrlValidationResu
  * Unified error type for Zephyr core library.
  * All FFI boundary errors use this type for cross-platform compatibility.
  */
-public enum AppError {
+public 
+enum AppError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
     
     
@@ -4322,8 +3710,21 @@ public enum AppError {
     )
     case UnknownError(String
     )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
 }
 
+#if compiler(>=6)
+extension AppError: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4407,27 +3808,40 @@ public struct FfiConverterTypeAppError: FfiConverterRustBuffer {
 }
 
 
-extension AppError: Equatable, Hashable {}
-
-extension AppError: Foundation.LocalizedError {
-    public var errorDescription: String? {
-        String(reflecting: self)
-    }
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAppError_lift(_ buf: RustBuffer) throws -> AppError {
+    return try FfiConverterTypeAppError.lift(buf)
 }
 
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAppError_lower(_ value: AppError) -> RustBuffer {
+    return FfiConverterTypeAppError.lower(value)
+}
+
+
 /**
  * WAL change record for smart state persistence.
  */
 
-public enum ChangeRecord {
+public enum ChangeRecord: Equatable, Hashable {
     
     case update(nodeName: String, latencyMs: Double, success: Bool, timestamp: Int64
     )
     case clear
+
+
+
+
+
 }
 
+#if compiler(>=6)
+extension ChangeRecord: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4478,30 +3892,32 @@ public func FfiConverterTypeChangeRecord_lift(_ buf: RustBuffer) throws -> Chang
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeChangeRecord_lower(_ value: ChangeRecord) -> RustBuffer {
+@Sendable public func FfiConverterTypeChangeRecord_lower(_ value: ChangeRecord) -> RustBuffer {
     return FfiConverterTypeChangeRecord.lower(value)
 }
 
 
 
-extension ChangeRecord: Equatable, Hashable {}
-
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * Event severity level.
  */
 
-public enum EventLevel {
+public enum EventLevel: Equatable, Hashable {
     
     case fatal
     case error
     case warn
     case info
+
+
+
+
+
 }
 
+#if compiler(>=6)
+extension EventLevel: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4559,23 +3975,17 @@ public func FfiConverterTypeEventLevel_lift(_ buf: RustBuffer) throws -> EventLe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeEventLevel_lower(_ value: EventLevel) -> RustBuffer {
+@Sendable public func FfiConverterTypeEventLevel_lower(_ value: EventLevel) -> RustBuffer {
     return FfiConverterTypeEventLevel.lower(value)
 }
 
 
 
-extension EventLevel: Equatable, Hashable {}
-
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * Module that originated the event.
  */
 
-public enum EventModule {
+public enum EventModule: Equatable, Hashable {
     
     case core
     case subscription
@@ -4587,8 +3997,16 @@ public enum EventModule {
     case override
     case rule
     case smart
+
+
+
+
+
 }
 
+#if compiler(>=6)
+extension EventModule: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4682,28 +4100,30 @@ public func FfiConverterTypeEventModule_lift(_ buf: RustBuffer) throws -> EventM
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeEventModule_lower(_ value: EventModule) -> RustBuffer {
+@Sendable public func FfiConverterTypeEventModule_lower(_ value: EventModule) -> RustBuffer {
     return FfiConverterTypeEventModule.lower(value)
 }
 
 
 
-extension EventModule: Equatable, Hashable {}
-
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * Extension format of an override script.
  */
 
-public enum OverrideExt {
+public enum OverrideExt: Equatable, Hashable {
     
     case js
     case prismYaml
+
+
+
+
+
 }
 
+#if compiler(>=6)
+extension OverrideExt: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4749,28 +4169,30 @@ public func FfiConverterTypeOverrideExt_lift(_ buf: RustBuffer) throws -> Overri
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeOverrideExt_lower(_ value: OverrideExt) -> RustBuffer {
+@Sendable public func FfiConverterTypeOverrideExt_lower(_ value: OverrideExt) -> RustBuffer {
     return FfiConverterTypeOverrideExt.lower(value)
 }
 
 
 
-extension OverrideExt: Equatable, Hashable {}
-
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * Source type of an override.
  */
 
-public enum OverrideType {
+public enum OverrideType: Equatable, Hashable {
     
     case local
     case remote
+
+
+
+
+
 }
 
+#if compiler(>=6)
+extension OverrideType: Sendable {}
+#endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -4816,14 +4238,9 @@ public func FfiConverterTypeOverrideType_lift(_ buf: RustBuffer) throws -> Overr
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeOverrideType_lower(_ value: OverrideType) -> RustBuffer {
+@Sendable public func FfiConverterTypeOverrideType_lower(_ value: OverrideType) -> RustBuffer {
     return FfiConverterTypeOverrideType.lower(value)
 }
-
-
-
-extension OverrideType: Equatable, Hashable {}
-
 
 
 
@@ -4837,39 +4254,50 @@ extension OverrideType: Equatable, Hashable {}
  * - **Android**: Forwards to Kotlin coroutine channel / `StateFlow`
  * - **iOS**: Forwards to Swift `NotificationCenter` / async stream
  */
-public protocol CoreEventCallback : AnyObject {
+public protocol CoreEventCallback: AnyObject, Sendable {
     
     func onEvent(event: CoreEvent) 
     
 }
 
-// Magic number for the Rust proxy to call using the same mechanism as every other method,
-// to free the callback once it's dropped by Rust.
-private let IDX_CALLBACK_FREE: Int32 = 0
-// Callback return codes
-private let UNIFFI_CALLBACK_SUCCESS: Int32 = 0
-private let UNIFFI_CALLBACK_ERROR: Int32 = 1
-private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 
 // Put the implementation in a struct so we don't pollute the top-level namespace
 fileprivate struct UniffiCallbackInterfaceCoreEventCallback {
 
     // Create the VTable using a series of closures.
     // Swift automatically converts these into C callback functions.
-    static var vtable: UniffiVTableCallbackInterfaceCoreEventCallback = UniffiVTableCallbackInterfaceCoreEventCallback(
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceCoreEventCallback = UniffiVTableCallbackInterfaceCoreEventCallback(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterCallbackInterfaceCoreEventCallback.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface CoreEventCallback: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterCallbackInterfaceCoreEventCallback.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface CoreEventCallback: handle missing in uniffiClone")
+            }
+        },
         onEvent: { (
             uniffiHandle: UInt64,
             event: RustBuffer,
             uniffiOutReturn: UnsafeMutableRawPointer,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            let makeCall = {
+            nonisolated(unsafe) let event = event
+
+            let makeCall: @Sendable () throws -> () = {
                 () throws -> () in
                 guard let uniffiObj = try? FfiConverterCallbackInterfaceCoreEventCallback.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
                 }
                 return uniffiObj.onEvent(
-                     event: try FfiConverterTypeCoreEvent.lift(event)
+                     event: try FfiConverterTypeCoreEvent_lift(event)
                 )
             }
 
@@ -4880,18 +4308,24 @@ fileprivate struct UniffiCallbackInterfaceCoreEventCallback {
                 makeCall: makeCall,
                 writeReturn: writeReturn
             )
-        },
-        uniffiFree: { (uniffiHandle: UInt64) -> () in
-            let result = try? FfiConverterCallbackInterfaceCoreEventCallback.handleMap.remove(handle: uniffiHandle)
-            if result == nil {
-                print("Uniffi callback interface CoreEventCallback: handle missing in uniffiFree")
-            }
         }
     )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceCoreEventCallback> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceCoreEventCallback>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
 }
 
 private func uniffiCallbackInitCoreEventCallback() {
-    uniffi_zephyr_core_fn_init_callback_vtable_coreeventcallback(&UniffiCallbackInterfaceCoreEventCallback.vtable)
+    uniffi_zephyr_core_fn_init_callback_vtable_coreeventcallback(UniffiCallbackInterfaceCoreEventCallback.vtablePtr)
 }
 
 // FfiConverter protocol for callback interfaces
@@ -4899,7 +4333,7 @@ private func uniffiCallbackInitCoreEventCallback() {
 @_documentation(visibility: private)
 #endif
 fileprivate struct FfiConverterCallbackInterfaceCoreEventCallback {
-    fileprivate static var handleMap = UniffiHandleMap<CoreEventCallback>()
+    fileprivate static let handleMap = UniffiHandleMap<CoreEventCallback>()
 }
 
 #if swift(>=5.8)
@@ -4940,6 +4374,21 @@ extension FfiConverterCallbackInterfaceCoreEventCallback : FfiConverter {
 }
 
 
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfaceCoreEventCallback_lift(_ handle: UInt64) throws -> CoreEventCallback {
+    return try FfiConverterCallbackInterfaceCoreEventCallback.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterCallbackInterfaceCoreEventCallback_lower(_ v: CoreEventCallback) -> UInt64 {
+    return FfiConverterCallbackInterfaceCoreEventCallback.lower(v)
+}
+
+
 
 
 /**
@@ -4950,7 +4399,7 @@ extension FfiConverterCallbackInterfaceCoreEventCallback : FfiConverter {
  * - **Android**: Manages mihomo through a foreground service / JNI
  * - **iOS**: Manages mihomo through a bundled executable
  */
-public protocol ProcessManager : AnyObject {
+public protocol ProcessManager: AnyObject, Sendable {
     
     /**
      * Start the core process with the given config path.
@@ -4980,20 +4429,37 @@ public protocol ProcessManager : AnyObject {
 }
 
 
-
 // Put the implementation in a struct so we don't pollute the top-level namespace
 fileprivate struct UniffiCallbackInterfaceProcessManager {
 
     // Create the VTable using a series of closures.
     // Swift automatically converts these into C callback functions.
-    static var vtable: UniffiVTableCallbackInterfaceProcessManager = UniffiVTableCallbackInterfaceProcessManager(
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceProcessManager = UniffiVTableCallbackInterfaceProcessManager(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterCallbackInterfaceProcessManager.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface ProcessManager: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterCallbackInterfaceProcessManager.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface ProcessManager: handle missing in uniffiClone")
+            }
+        },
         startCore: { (
             uniffiHandle: UInt64,
             configPath: RustBuffer,
             uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            let makeCall = {
+            nonisolated(unsafe) let configPath = configPath
+
+            let makeCall: @Sendable () throws -> CoreStartResult = {
                 () throws -> CoreStartResult in
                 guard let uniffiObj = try? FfiConverterCallbackInterfaceProcessManager.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
@@ -5004,12 +4470,12 @@ fileprivate struct UniffiCallbackInterfaceProcessManager {
             }
 
             
-            let writeReturn = { uniffiOutReturn.pointee = FfiConverterTypeCoreStartResult.lower($0) }
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterTypeCoreStartResult_lower($0) }
             uniffiTraitInterfaceCallWithError(
                 callStatus: uniffiCallStatus,
                 makeCall: makeCall,
                 writeReturn: writeReturn,
-                lowerError: FfiConverterTypeAppError.lower
+                lowerError: FfiConverterTypeAppError_lower
             )
         },
         stopCore: { (
@@ -5017,7 +4483,8 @@ fileprivate struct UniffiCallbackInterfaceProcessManager {
             uniffiOutReturn: UnsafeMutableRawPointer,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            let makeCall = {
+
+            let makeCall: @Sendable () throws -> () = {
                 () throws -> () in
                 guard let uniffiObj = try? FfiConverterCallbackInterfaceProcessManager.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
@@ -5032,7 +4499,7 @@ fileprivate struct UniffiCallbackInterfaceProcessManager {
                 callStatus: uniffiCallStatus,
                 makeCall: makeCall,
                 writeReturn: writeReturn,
-                lowerError: FfiConverterTypeAppError.lower
+                lowerError: FfiConverterTypeAppError_lower
             )
         },
         isRunning: { (
@@ -5040,7 +4507,8 @@ fileprivate struct UniffiCallbackInterfaceProcessManager {
             uniffiOutReturn: UnsafeMutablePointer<Int8>,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            let makeCall = {
+
+            let makeCall: @Sendable () throws -> Bool = {
                 () throws -> Bool in
                 guard let uniffiObj = try? FfiConverterCallbackInterfaceProcessManager.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
@@ -5062,7 +4530,8 @@ fileprivate struct UniffiCallbackInterfaceProcessManager {
             uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            let makeCall = {
+
+            let makeCall: @Sendable () throws -> String = {
                 () throws -> String in
                 guard let uniffiObj = try? FfiConverterCallbackInterfaceProcessManager.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
@@ -5077,7 +4546,7 @@ fileprivate struct UniffiCallbackInterfaceProcessManager {
                 callStatus: uniffiCallStatus,
                 makeCall: makeCall,
                 writeReturn: writeReturn,
-                lowerError: FfiConverterTypeAppError.lower
+                lowerError: FfiConverterTypeAppError_lower
             )
         },
         killAll: { (
@@ -5085,7 +4554,8 @@ fileprivate struct UniffiCallbackInterfaceProcessManager {
             uniffiOutReturn: UnsafeMutableRawPointer,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            let makeCall = {
+
+            let makeCall: @Sendable () throws -> () = {
                 () throws -> () in
                 guard let uniffiObj = try? FfiConverterCallbackInterfaceProcessManager.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
@@ -5100,20 +4570,26 @@ fileprivate struct UniffiCallbackInterfaceProcessManager {
                 callStatus: uniffiCallStatus,
                 makeCall: makeCall,
                 writeReturn: writeReturn,
-                lowerError: FfiConverterTypeAppError.lower
+                lowerError: FfiConverterTypeAppError_lower
             )
-        },
-        uniffiFree: { (uniffiHandle: UInt64) -> () in
-            let result = try? FfiConverterCallbackInterfaceProcessManager.handleMap.remove(handle: uniffiHandle)
-            if result == nil {
-                print("Uniffi callback interface ProcessManager: handle missing in uniffiFree")
-            }
         }
     )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceProcessManager> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceProcessManager>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
 }
 
 private func uniffiCallbackInitProcessManager() {
-    uniffi_zephyr_core_fn_init_callback_vtable_processmanager(&UniffiCallbackInterfaceProcessManager.vtable)
+    uniffi_zephyr_core_fn_init_callback_vtable_processmanager(UniffiCallbackInterfaceProcessManager.vtablePtr)
 }
 
 // FfiConverter protocol for callback interfaces
@@ -5121,7 +4597,7 @@ private func uniffiCallbackInitProcessManager() {
 @_documentation(visibility: private)
 #endif
 fileprivate struct FfiConverterCallbackInterfaceProcessManager {
-    fileprivate static var handleMap = UniffiHandleMap<ProcessManager>()
+    fileprivate static let handleMap = UniffiHandleMap<ProcessManager>()
 }
 
 #if swift(>=5.8)
@@ -5159,6 +4635,21 @@ extension FfiConverterCallbackInterfaceProcessManager : FfiConverter {
     public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
         writeInt(&buf, lower(v))
     }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfaceProcessManager_lift(_ handle: UInt64) throws -> ProcessManager {
+    return try FfiConverterCallbackInterfaceProcessManager.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterCallbackInterfaceProcessManager_lower(_ v: ProcessManager) -> UInt64 {
+    return FfiConverterCallbackInterfaceProcessManager.lower(v)
 }
 
 #if swift(>=5.8)
@@ -5677,38 +5168,225 @@ fileprivate struct FfiConverterDictionaryStringTypeConfigMetadata: FfiConverterR
         return dict
     }
 }
-/**
- * Build the download URL for a GitHub release asset.
- */
-public func buildAssetDownloadUrl(version: String, assetName: String) -> String {
+public func greet(name: String) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_build_asset_download_url(
-        FfiConverterString.lower(version),
-        FfiConverterString.lower(assetName),$0
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_greet(
+        FfiConverterString.lower(name),uniffiCallStatus
     )
 })
 }
 /**
- * Build a minimal runtime config string as fallback.
+ * Format a host:port string, handling IPv6 bracket notation.
  *
- * Migrated from `src-tauri/src/core/core_process.rs`.
+ * Migrated from `src-tauri/src/core/fetch_util.rs`.
  */
-public func buildMinimalRuntimeConfig(secret: String) -> RuntimeConfigResult {
-    return try!  FfiConverterTypeRuntimeConfigResult.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_build_minimal_runtime_config(
-        FfiConverterString.lower(secret),$0
+public func formatHostPort(host: String, port: UInt16) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_format_host_port(
+        FfiConverterString.lower(host),
+        FfiConverterUInt16.lower(port),uniffiCallStatus
+    )
+})
+}
+/**
+ * Validate that resolved addresses for a public host are all public IPs.
+ *
+ * Returns the first valid address as a string "ip:port" for `UniFFI` compatibility.
+ *
+ * Uses the built-in default fake-IP ranges. Callers that can read the active
+ * core configuration should use [`validate_public_host_addrs_str_with_ranges`],
+ * otherwise a profile with a custom `dns.fake-ip-range` can have a synthetic
+ * address mistaken for a real one.
+ *
+ * Migrated from `src-tauri/src/core/fetch_util.rs`.
+ */
+public func validatePublicHostAddrsStr(host: String, addrs: [String])throws  -> UrlResolvePin  {
+    return try  FfiConverterTypeUrlResolvePin_lift(try rustCallWithError(FfiConverterTypeAppError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_validate_public_host_addrs_str(
+        FfiConverterString.lower(host),
+        FfiConverterSequenceString.lower(addrs),uniffiCallStatus
+    )
+})
+}
+/**
+ * Basic URL validation without DNS resolution.
+ *
+ * Returns host, port, and whether the user entered a private address.
+ * Uses `url::Url` instead of `reqwest::Url` for core crate compatibility.
+ *
+ * Migrated from `src-tauri/src/core/fetch_util.rs`.
+ */
+public func validateUrlBasic(url: String)throws  -> UrlValidationResult  {
+    return try  FfiConverterTypeUrlValidationResult_lift(try rustCallWithError(FfiConverterTypeAppError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_validate_url_basic(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * Mask URL for safe display in UI (hide sensitive host, path, and query parts)
+ */
+public func maskUrl(url: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_mask_url(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * Convert a `PipelineResult` to a JSON string.
+ *
+ * Migrated from `src-tauri/src/prism/pipeline.rs`.
+ */
+public func pipelineResultToJson(result: PipelineResult)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAppError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_pipeline_result_to_json(
+        FfiConverterTypePipelineResult_lower(result),uniffiCallStatus
     )
 })
 }
 /**
  * Reject inputs that exceed `MAX_INPUT_SIZE`.
  */
-public func checkInputSize(input: String, label: String)throws  {try rustCallWithError(FfiConverterTypeAppError.lift) {
+public func checkInputSize(input: String, label: String)throws   {try rustCallWithError(FfiConverterTypeAppError_lift) {
+        uniffiCallStatus in
     uniffi_zephyr_core_fn_func_check_input_size(
         FfiConverterString.lower(input),
-        FfiConverterString.lower(label),$0
+        FfiConverterString.lower(label),uniffiCallStatus
     )
 }
+}
+/**
+ * Count rule lines in a .prism.yaml content string.
+ */
+public func countRules(content: String) -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_count_rules(
+        FfiConverterString.lower(content),uniffiCallStatus
+    )
+})
+}
+/**
+ * Detect the source format of rule text.
+ */
+public func detectSource(content: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_detect_source(
+        FfiConverterString.lower(content),uniffiCallStatus
+    )
+})
+}
+/**
+ * Ensure the filename ends with `.prism.yaml`.
+ */
+public func ensurePrismExt(name: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_ensure_prism_ext(
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+/**
+ * Convert raw rule text (Surge/S-R or Clash format) into .prism.yaml content.
+ */
+public func normalizeToPrismYaml(raw: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_normalize_to_prism_yaml(
+        FfiConverterString.lower(raw),uniffiCallStatus
+    )
+})
+}
+/**
+ * Sanitize a user-supplied filename to prevent path traversal and injection attacks.
+ */
+public func sanitizeFilename(name: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAppError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_sanitize_filename(
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+/**
+ * Validate that a plugin ID is a simple name (no path traversal).
+ */
+public func validatePluginId(pluginId: String)throws   {try rustCallWithError(FfiConverterTypeAppError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_validate_plugin_id(
+        FfiConverterString.lower(pluginId),uniffiCallStatus
+    )
+}
+}
+/**
+ * Parse host and port from a proxy server string.
+ * Handles formats: "host:port", "[ipv6]:port", "localhost:port"
+ */
+public func parseHostPort(server: String)throws  -> HostPort  {
+    return try  FfiConverterTypeHostPort_lift(try rustCallWithError(FfiConverterTypeAppError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_parse_host_port(
+        FfiConverterString.lower(server),uniffiCallStatus
+    )
+})
+}
+/**
+ * Validates that the proxy server address is a valid local address.
+ * This prevents proxy hijacking by ensuring only loopback addresses are allowed.
+ */
+public func validateProxyServer(server: String)throws   {try rustCallWithError(FfiConverterTypeAppError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_validate_proxy_server(
+        FfiConverterString.lower(server),uniffiCallStatus
+    )
+}
+}
+/**
+ * Recursively remove dangerous keys from YAML structure to prevent code execution.
+ * This function is security-critical and used by both production code and tests.
+ * Automatically limits recursion depth to prevent Billion Laughs attacks.
+ */
+public func removeDangerousKeys(valueJson: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAppError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_remove_dangerous_keys(
+        FfiConverterString.lower(valueJson),uniffiCallStatus
+    )
+})
+}
+/**
+ * Common base filename sanitization shared by config and prism file handlers.
+ *
+ * Performs URL decoding, null byte removal, control character removal,
+ * path traversal rejection, directory separator rejection, and length check.
+ */
+public func sanitizeBaseFilename(raw: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAppError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_sanitize_base_filename(
+        FfiConverterString.lower(raw),uniffiCallStatus
+    )
+})
+}
+/**
+ * Sanitize configuration file name with comprehensive security checks
+ */
+public func sanitizeConfigFileName(configPath: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAppError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_sanitize_config_file_name(
+        FfiConverterString.lower(configPath),uniffiCallStatus
+    )
+})
 }
 /**
  * Determine the appropriate error code based on the error message content.
@@ -5730,88 +5408,95 @@ public func checkInputSize(input: String, label: String)throws  {try rustCallWit
  *
  * Migrated from `src-tauri/src/core/subscription.rs`.
  */
-public func classifySubError(e: String) -> UInt16 {
+public func classifySubError(e: String) -> UInt16  {
     return try!  FfiConverterUInt16.lift(try! rustCall() {
+        uniffiCallStatus in
     uniffi_zephyr_core_fn_func_classify_sub_error(
-        FfiConverterString.lower(e),$0
+        FfiConverterString.lower(e),uniffiCallStatus
     )
 })
 }
 /**
- * Calculate the next adaptive test interval based on network quality.
+ * Strip query parameters, username, and password from any http(s) URL in a string.
  *
- * Migrated from `src-tauri/src/prism/smart_commands.rs::smart_next_interval()`.
- */
-public func computeNextInterval(networkQuality: Double, minIntervalSecs: UInt64, maxIntervalSecs: UInt64, baseIntervalSecs: UInt64) -> UInt64 {
-    return try!  FfiConverterUInt64.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_compute_next_interval(
-        FfiConverterDouble.lower(networkQuality),
-        FfiConverterUInt64.lower(minIntervalSecs),
-        FfiConverterUInt64.lower(maxIntervalSecs),
-        FfiConverterUInt64.lower(baseIntervalSecs),$0
-    )
-})
-}
-/**
- * Rank multiple nodes by their smart score.
+ * This prevents leaking subscription tokens to logs and frontend.
+ * Migrated from `src-tauri/src/core/subscription.rs`.
  *
- * Migrated from `src-tauri/src/prism/smart_commands.rs::smart_rank()`.
+ * Optimization:
+ * - Streams masked output directly into pre-allocated `result` buffer via `format_masked_url_to`.
+ * - Avoids `to_owned()` intermediate heap allocations for URL strings and parts.
+ * - Parses the URL slice directly instead of allocating temporary `String`s.
  */
-public func computeSmartRank(weights: SmartScoreWeights, decay: SmartDecayConfig, nodeNames: [String], nodeLatencyRecords: [[Double]], nodeSuccessRecords: [[Bool]]) -> [NodeRankEntry] {
-    return try!  FfiConverterSequenceTypeNodeRankEntry.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_compute_smart_rank(
-        FfiConverterTypeSmartScoreWeights.lower(weights),
-        FfiConverterTypeSmartDecayConfig.lower(decay),
-        FfiConverterSequenceString.lower(nodeNames),
-        FfiConverterSequenceSequenceDouble.lower(nodeLatencyRecords),
-        FfiConverterSequenceSequenceBool.lower(nodeSuccessRecords),$0
-    )
-})
-}
-/**
- * Score a node given its latency history data.
- *
- * This is the pure computation part of `smart_score` from src-tauri.
- * The platform layer is responsible for persisting the result.
- */
-public func computeSmartScore(weights: SmartScoreWeights, decay: SmartDecayConfig, latencyRecords: [Double], successRecords: [Bool]) -> Double {
-    return try!  FfiConverterDouble.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_compute_smart_score(
-        FfiConverterTypeSmartScoreWeights.lower(weights),
-        FfiConverterTypeSmartDecayConfig.lower(decay),
-        FfiConverterSequenceDouble.lower(latencyRecords),
-        FfiConverterSequenceBool.lower(successRecords),$0
-    )
-})
-}
-/**
- * Return the platform-specific core binary name.
- */
-public func coreBinaryName() -> String {
+public func redactUrlInString(s: String) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_core_binary_name($0
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_redact_url_in_string(
+        FfiConverterString.lower(s),uniffiCallStatus
     )
 })
 }
 /**
- * Count rule lines in a .prism.yaml content string.
+ * Validate User-Agent string length and characters to prevent HTTP header injection and settings bloat.
  */
-public func countRules(content: String) -> UInt64 {
-    return try!  FfiConverterUInt64.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_count_rules(
-        FfiConverterString.lower(content),$0
+public func validateUserAgent(ua: String)throws   {try rustCallWithError(FfiConverterTypeAppError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_validate_user_agent(
+        FfiConverterString.lower(ua),uniffiCallStatus
+    )
+}
+}
+/**
+ * Extract secret from YAML config content using the YAML parser.
+ * This avoids issues with line-by-line parsing (multi-line strings, comments, etc.).
+ */
+public func extractSecretFromYaml(content: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_extract_secret_from_yaml(
+        FfiConverterString.lower(content),uniffiCallStatus
     )
 })
 }
 /**
- * Get the current platform tags for asset selection.
+ * Extract TUN enable status from YAML config content using `serde_yaml`.
+ */
+public func extractTunEnabledFromYaml(content: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_extract_tun_enabled_from_yaml(
+        FfiConverterString.lower(content),uniffiCallStatus
+    )
+})
+}
+/**
+ * Inject TUN file descriptor into YAML config content for Android VPN Service.
  *
- * Supports desktop (windows/macos/linux) and mobile (android/ios) platforms.
- * Mihomo releases use naming convention: `mihomo-{os_tag}-{arch_tag}`
+ * On Android, mihomo cannot create its own TUN device (netlink is banned).
+ * Instead, Android `VpnService` creates the TUN interface and passes the fd
+ * to mihomo via the `tun.fd` config field. This function reliably injects
+ * the fd using `serde_yaml` (not regex), and enables `auto-route` and
+ * `auto-detect-interface` since VPN Service requires mihomo to handle routing
+ * through the TUN interface.
  */
-public func currentPlatformTags()throws  -> PlatformTags {
-    return try  FfiConverterTypePlatformTags.lift(try rustCallWithError(FfiConverterTypeAppError.lift) {
-    uniffi_zephyr_core_fn_func_current_platform_tags($0
+public func injectTunFd(content: String, fd: Int32)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAppError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_inject_tun_fd(
+        FfiConverterString.lower(content),
+        FfiConverterInt32.lower(fd),uniffiCallStatus
+    )
+})
+}
+/**
+ * Update TUN enable setting in YAML config content using `serde_yaml`.
+ * Returns updated content with TUN block modified or appended.
+ */
+public func updateTunInYaml(content: String, enable: Bool)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAppError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_update_tun_in_yaml(
+        FfiConverterString.lower(content),
+        FfiConverterBool.lower(enable),uniffiCallStatus
     )
 })
 }
@@ -5819,49 +5504,12 @@ public func currentPlatformTags()throws  -> PlatformTags {
  * Decrypt a string encrypted with AES-256-GCM.
  * Expects base64-encoded ciphertext with "v2:" prefix.
  */
-public func decryptWithKey(key: Data, ciphertext: String)throws  -> String {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAppError.lift) {
+public func decryptWithKey(key: Data, ciphertext: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAppError_lift) {
+        uniffiCallStatus in
     uniffi_zephyr_core_fn_func_decrypt_with_key(
         FfiConverterData.lower(key),
-        FfiConverterString.lower(ciphertext),$0
-    )
-})
-}
-/**
- * Get the default API port (9090).
- */
-public func defaultApiPort() -> UInt16 {
-    return try!  FfiConverterUInt16.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_default_api_port($0
-    )
-})
-}
-/**
- * Get the default mixed proxy port (7890).
- */
-public func defaultMixedPort() -> UInt16 {
-    return try!  FfiConverterUInt16.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_default_mixed_port($0
-    )
-})
-}
-/**
- * Detect whether a core log indicates a cache/lock issue that warrants retry.
- */
-public func detectCacheLockIssue(log: String) -> Bool {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_detect_cache_lock_issue(
-        FfiConverterString.lower(log),$0
-    )
-})
-}
-/**
- * Detect the source format of rule text.
- */
-public func detectSource(content: String) -> String {
-    return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_detect_source(
-        FfiConverterString.lower(content),$0
+        FfiConverterString.lower(ciphertext),uniffiCallStatus
     )
 })
 }
@@ -5874,21 +5522,99 @@ public func detectSource(content: String) -> String {
  * - Android: Android Keystore
  * - iOS: Keychain
  */
-public func encryptWithKey(key: Data, plaintext: String)throws  -> String {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAppError.lift) {
+public func encryptWithKey(key: Data, plaintext: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAppError_lift) {
+        uniffiCallStatus in
     uniffi_zephyr_core_fn_func_encrypt_with_key(
         FfiConverterData.lower(key),
-        FfiConverterString.lower(plaintext),$0
+        FfiConverterString.lower(plaintext),uniffiCallStatus
     )
 })
 }
 /**
- * Ensure the filename ends with `.prism.yaml`.
+ * Initialize redaction paths. Call once after app storage is set up.
  */
-public func ensurePrismExt(name: String) -> String {
+public func initRedactPaths(coreDir: String, profilesDir: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_init_redact_paths(
+        FfiConverterString.lower(coreDir),
+        FfiConverterString.lower(profilesDir),uniffiCallStatus
+    )
+}
+}
+/**
+ * UniFFI-accessible wrapper for initializing the event dispatcher.
+ * Mobile platforms call this to register their native callback.
+ */
+public func setEventCallback(callback: CoreEventCallback)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_set_event_callback(
+        FfiConverterCallbackInterfaceCoreEventCallback_lower(callback),uniffiCallStatus
+    )
+}
+}
+/**
+ * Validate failover policy configuration.
+ */
+public func validateFailoverPolicy(config: FailoverPolicyConfig) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_validate_failover_policy(
+        FfiConverterTypeFailoverPolicyConfig_lower(config),uniffiCallStatus
+    )
+})
+}
+/**
+ * Build a minimal runtime config string as fallback.
+ *
+ * Migrated from `src-tauri/src/core/core_process.rs`.
+ */
+public func buildMinimalRuntimeConfig(secret: String) -> RuntimeConfigResult  {
+    return try!  FfiConverterTypeRuntimeConfigResult_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_build_minimal_runtime_config(
+        FfiConverterString.lower(secret),uniffiCallStatus
+    )
+})
+}
+/**
+ * Return the platform-specific core binary name.
+ */
+public func coreBinaryName() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_ensure_prism_ext(
-        FfiConverterString.lower(name),$0
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_core_binary_name(uniffiCallStatus
+    )
+})
+}
+/**
+ * Get the default API port (9090).
+ */
+public func defaultApiPort() -> UInt16  {
+    return try!  FfiConverterUInt16.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_default_api_port(uniffiCallStatus
+    )
+})
+}
+/**
+ * Get the default mixed proxy port (7890).
+ */
+public func defaultMixedPort() -> UInt16  {
+    return try!  FfiConverterUInt16.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_default_mixed_port(uniffiCallStatus
+    )
+})
+}
+/**
+ * Detect whether a core log indicates a cache/lock issue that warrants retry.
+ */
+public func detectCacheLockIssue(log: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_detect_cache_lock_issue(
+        FfiConverterString.lower(log),uniffiCallStatus
     )
 })
 }
@@ -5897,128 +5623,32 @@ public func ensurePrismExt(name: String) -> String {
  *
  * Returns the default mixed port (7890) if not found or invalid.
  */
-public func extractMixedPortFromYaml(yamlStr: String) -> UInt16 {
+public func extractMixedPortFromYaml(yamlStr: String) -> UInt16  {
     return try!  FfiConverterUInt16.lift(try! rustCall() {
+        uniffiCallStatus in
     uniffi_zephyr_core_fn_func_extract_mixed_port_from_yaml(
-        FfiConverterString.lower(yamlStr),$0
-    )
-})
-}
-/**
- * Extract secret from YAML config content using the YAML parser.
- * This avoids issues with line-by-line parsing (multi-line strings, comments, etc.).
- */
-public func extractSecretFromYaml(content: String) -> String? {
-    return try!  FfiConverterOptionString.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_extract_secret_from_yaml(
-        FfiConverterString.lower(content),$0
-    )
-})
-}
-/**
- * Extract TUN enable status from YAML config content using `serde_yaml`.
- */
-public func extractTunEnabledFromYaml(content: String) -> Bool {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_extract_tun_enabled_from_yaml(
-        FfiConverterString.lower(content),$0
+        FfiConverterString.lower(yamlStr),uniffiCallStatus
     )
 })
 }
 /**
  * Pure function: find an available port starting from the given port.
  */
-public func findAvailablePort(startPort: UInt16)throws  -> UInt16 {
-    return try  FfiConverterUInt16.lift(try rustCallWithError(FfiConverterTypeAppError.lift) {
+public func findAvailablePort(startPort: UInt16)throws  -> UInt16  {
+    return try  FfiConverterUInt16.lift(try rustCallWithError(FfiConverterTypeAppError_lift) {
+        uniffiCallStatus in
     uniffi_zephyr_core_fn_func_find_available_port(
-        FfiConverterUInt16.lower(startPort),$0
-    )
-})
-}
-/**
- * Format a host:port string, handling IPv6 bracket notation.
- *
- * Migrated from `src-tauri/src/core/fetch_util.rs`.
- */
-public func formatHostPort(host: String, port: UInt16) -> String {
-    return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_format_host_port(
-        FfiConverterString.lower(host),
-        FfiConverterUInt16.lower(port),$0
+        FfiConverterUInt16.lower(startPort),uniffiCallStatus
     )
 })
 }
 /**
  * Generate a random 32-character hex secret.
  */
-public func generateSecret()throws  -> String {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAppError.lift) {
-    uniffi_zephyr_core_fn_func_generate_secret($0
-    )
-})
-}
-public func greet(name: String) -> String {
-    return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_greet(
-        FfiConverterString.lower(name),$0
-    )
-})
-}
-/**
- * Initialize redaction paths. Call once after app storage is set up.
- */
-public func initRedactPaths(coreDir: String, profilesDir: String) {try! rustCall() {
-    uniffi_zephyr_core_fn_func_init_redact_paths(
-        FfiConverterString.lower(coreDir),
-        FfiConverterString.lower(profilesDir),$0
-    )
-}
-}
-/**
- * Inject TUN file descriptor into YAML config content for Android VPN Service.
- *
- * On Android, mihomo cannot create its own TUN device (netlink is banned).
- * Instead, Android `VpnService` creates the TUN interface and passes the fd
- * to mihomo via the `tun.fd` config field. This function reliably injects
- * the fd using `serde_yaml` (not regex), and enables `auto-route` and
- * `auto-detect-interface` since VPN Service requires mihomo to handle routing
- * through the TUN interface.
- */
-public func injectTunFd(content: String, fd: Int32)throws  -> String {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAppError.lift) {
-    uniffi_zephyr_core_fn_func_inject_tun_fd(
-        FfiConverterString.lower(content),
-        FfiConverterInt32.lower(fd),$0
-    )
-})
-}
-/**
- * Check if a URL points to a trusted update host over HTTPS.
- */
-public func isTrustedUpdateUrl(url: String) -> Bool {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_is_trusted_update_url(
-        FfiConverterString.lower(url),$0
-    )
-})
-}
-/**
- * Mask URL for safe display in UI (hide sensitive host, path, and query parts)
- */
-public func maskUrl(url: String) -> String {
-    return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_mask_url(
-        FfiConverterString.lower(url),$0
-    )
-})
-}
-/**
- * Convert raw rule text (Surge/S-R or Clash format) into .prism.yaml content.
- */
-public func normalizeToPrismYaml(raw: String) -> String {
-    return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_normalize_to_prism_yaml(
-        FfiConverterString.lower(raw),$0
+public func generateSecret()throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAppError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_generate_secret(uniffiCallStatus
     )
 })
 }
@@ -6027,63 +5657,22 @@ public func normalizeToPrismYaml(raw: String) -> String {
  *
  * Migrated from `src-tauri/src/core/core_process.rs`.
  */
-public func parseExternalControllerPort(yamlStr: String) -> UInt16 {
+public func parseExternalControllerPort(yamlStr: String) -> UInt16  {
     return try!  FfiConverterUInt16.lift(try! rustCall() {
+        uniffiCallStatus in
     uniffi_zephyr_core_fn_func_parse_external_controller_port(
-        FfiConverterString.lower(yamlStr),$0
-    )
-})
-}
-/**
- * Parse a GitHub release download URL to extract version and asset name.
- * Only allows official MetaCubeX/mihomo GitHub releases over HTTPS.
- */
-public func parseGithubReleaseInfo(url: String) -> [String]? {
-    return try!  FfiConverterOptionSequenceString.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_parse_github_release_info(
-        FfiConverterString.lower(url),$0
-    )
-})
-}
-/**
- * Parse host and port from a proxy server string.
- * Handles formats: "host:port", "[ipv6]:port", "localhost:port"
- */
-public func parseHostPort(server: String)throws  -> HostPort {
-    return try  FfiConverterTypeHostPort.lift(try rustCallWithError(FfiConverterTypeAppError.lift) {
-    uniffi_zephyr_core_fn_func_parse_host_port(
-        FfiConverterString.lower(server),$0
+        FfiConverterString.lower(yamlStr),uniffiCallStatus
     )
 })
 }
 /**
  * Parse the version string from `mihomo -v` stdout.
  */
-public func parseVersionOutput(stdout: String) -> String {
+public func parseVersionOutput(stdout: String) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
     uniffi_zephyr_core_fn_func_parse_version_output(
-        FfiConverterString.lower(stdout),$0
-    )
-})
-}
-/**
- * Convert a `PipelineResult` to a JSON string.
- *
- * Migrated from `src-tauri/src/prism/pipeline.rs`.
- */
-public func pipelineResultToJson(result: PipelineResult)throws  -> String {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAppError.lift) {
-    uniffi_zephyr_core_fn_func_pipeline_result_to_json(
-        FfiConverterTypePipelineResult.lower(result),$0
-    )
-})
-}
-/**
- * Determine the expected asset extension for the current platform.
- */
-public func platformAssetExtensions() -> [String] {
-    return try!  FfiConverterSequenceString.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_platform_asset_extensions($0
+        FfiConverterString.lower(stdout),uniffiCallStatus
     )
 })
 }
@@ -6105,107 +5694,13 @@ public func platformAssetExtensions() -> [String] {
  *
  * Returns `None` if the YAML is invalid or not a mapping.
  */
-public func prepareRuntimeConfig(content: String, secret: String, prefs: GlobalPreferences?) -> RuntimeConfigResult? {
+public func prepareRuntimeConfig(content: String, secret: String, prefs: GlobalPreferences?) -> RuntimeConfigResult?  {
     return try!  FfiConverterOptionTypeRuntimeConfigResult.lift(try! rustCall() {
+        uniffiCallStatus in
     uniffi_zephyr_core_fn_func_prepare_runtime_config(
         FfiConverterString.lower(content),
         FfiConverterString.lower(secret),
-        FfiConverterOptionTypeGlobalPreferences.lower(prefs),$0
-    )
-})
-}
-/**
- * Strip query parameters, username, and password from any http(s) URL in a string.
- *
- * This prevents leaking subscription tokens to logs and frontend.
- * Migrated from `src-tauri/src/core/subscription.rs`.
- *
- * Optimization:
- * - Streams masked output directly into pre-allocated `result` buffer via `format_masked_url_to`.
- * - Avoids `to_owned()` intermediate heap allocations for URL strings and parts.
- * - Parses the URL slice directly instead of allocating temporary `String`s.
- */
-public func redactUrlInString(s: String) -> String {
-    return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_redact_url_in_string(
-        FfiConverterString.lower(s),$0
-    )
-})
-}
-/**
- * Recursively remove dangerous keys from YAML structure to prevent code execution.
- * This function is security-critical and used by both production code and tests.
- * Automatically limits recursion depth to prevent Billion Laughs attacks.
- */
-public func removeDangerousKeys(valueJson: String)throws  -> String {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAppError.lift) {
-    uniffi_zephyr_core_fn_func_remove_dangerous_keys(
-        FfiConverterString.lower(valueJson),$0
-    )
-})
-}
-/**
- * Common base filename sanitization shared by config and prism file handlers.
- *
- * Performs URL decoding, null byte removal, control character removal,
- * path traversal rejection, directory separator rejection, and length check.
- */
-public func sanitizeBaseFilename(raw: String)throws  -> String {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAppError.lift) {
-    uniffi_zephyr_core_fn_func_sanitize_base_filename(
-        FfiConverterString.lower(raw),$0
-    )
-})
-}
-/**
- * Sanitize configuration file name with comprehensive security checks
- */
-public func sanitizeConfigFileName(configPath: String)throws  -> String {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAppError.lift) {
-    uniffi_zephyr_core_fn_func_sanitize_config_file_name(
-        FfiConverterString.lower(configPath),$0
-    )
-})
-}
-/**
- * Sanitize a user-supplied filename to prevent path traversal and injection attacks.
- */
-public func sanitizeFilename(name: String)throws  -> String {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAppError.lift) {
-    uniffi_zephyr_core_fn_func_sanitize_filename(
-        FfiConverterString.lower(name),$0
-    )
-})
-}
-/**
- * UniFFI-accessible wrapper for initializing the event dispatcher.
- * Mobile platforms call this to register their native callback.
- */
-public func setEventCallback(callback: CoreEventCallback) {try! rustCall() {
-    uniffi_zephyr_core_fn_func_set_event_callback(
-        FfiConverterCallbackInterfaceCoreEventCallback.lower(callback),$0
-    )
-}
-}
-/**
- * Strip a leading 'v' or 'V' prefix from a version tag.
- */
-public func stripVersionPrefix(tag: String) -> String {
-    return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_strip_version_prefix(
-        FfiConverterString.lower(tag),$0
-    )
-})
-}
-/**
- * Update TUN enable setting in YAML config content using `serde_yaml`.
- * Returns updated content with TUN block modified or appended.
- */
-public func updateTunInYaml(content: String, enable: Bool)throws  -> String {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAppError.lift) {
-    uniffi_zephyr_core_fn_func_update_tun_in_yaml(
-        FfiConverterString.lower(content),
-        FfiConverterBool.lower(enable),$0
+        FfiConverterOptionTypeGlobalPreferences.lower(prefs),uniffiCallStatus
     )
 })
 }
@@ -6217,59 +5712,61 @@ public func updateTunInYaml(content: String, enable: Bool)throws  -> String {
  *
  * Migrated from `src-tauri/src/core/core_process.rs`.
  */
-public func validateCustomArgs(customArgs: [String])throws  -> [String] {
-    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeAppError.lift) {
+public func validateCustomArgs(customArgs: [String])throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeAppError_lift) {
+        uniffiCallStatus in
     uniffi_zephyr_core_fn_func_validate_custom_args(
-        FfiConverterSequenceString.lower(customArgs),$0
+        FfiConverterSequenceString.lower(customArgs),uniffiCallStatus
     )
 })
 }
 /**
- * Validate failover policy configuration.
+ * Calculate the next adaptive test interval based on network quality.
+ *
+ * Migrated from `src-tauri/src/prism/smart_commands.rs::smart_next_interval()`.
  */
-public func validateFailoverPolicy(config: FailoverPolicyConfig) -> [String] {
-    return try!  FfiConverterSequenceString.lift(try! rustCall() {
-    uniffi_zephyr_core_fn_func_validate_failover_policy(
-        FfiConverterTypeFailoverPolicyConfig.lower(config),$0
+public func computeNextInterval(networkQuality: Double, minIntervalSecs: UInt64, maxIntervalSecs: UInt64, baseIntervalSecs: UInt64) -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_compute_next_interval(
+        FfiConverterDouble.lower(networkQuality),
+        FfiConverterUInt64.lower(minIntervalSecs),
+        FfiConverterUInt64.lower(maxIntervalSecs),
+        FfiConverterUInt64.lower(baseIntervalSecs),uniffiCallStatus
     )
 })
 }
 /**
- * Validate that a plugin ID is a simple name (no path traversal).
+ * Rank multiple nodes by their smart score.
+ *
+ * Migrated from `src-tauri/src/prism/smart_commands.rs::smart_rank()`.
  */
-public func validatePluginId(pluginId: String)throws  {try rustCallWithError(FfiConverterTypeAppError.lift) {
-    uniffi_zephyr_core_fn_func_validate_plugin_id(
-        FfiConverterString.lower(pluginId),$0
+public func computeSmartRank(weights: SmartScoreWeights, decay: SmartDecayConfig, nodeNames: [String], nodeLatencyRecords: [[Double]], nodeSuccessRecords: [[Bool]]) -> [NodeRankEntry]  {
+    return try!  FfiConverterSequenceTypeNodeRankEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_compute_smart_rank(
+        FfiConverterTypeSmartScoreWeights_lower(weights),
+        FfiConverterTypeSmartDecayConfig_lower(decay),
+        FfiConverterSequenceString.lower(nodeNames),
+        FfiConverterSequenceSequenceDouble.lower(nodeLatencyRecords),
+        FfiConverterSequenceSequenceBool.lower(nodeSuccessRecords),uniffiCallStatus
     )
-}
+})
 }
 /**
- * Validates that the proxy server address is a valid local address.
- * This prevents proxy hijacking by ensuring only loopback addresses are allowed.
+ * Score a node given its latency history data.
+ *
+ * This is the pure computation part of `smart_score` from src-tauri.
+ * The platform layer is responsible for persisting the result.
  */
-public func validateProxyServer(server: String)throws  {try rustCallWithError(FfiConverterTypeAppError.lift) {
-    uniffi_zephyr_core_fn_func_validate_proxy_server(
-        FfiConverterString.lower(server),$0
-    )
-}
-}
-/**
- * Validate that resolved addresses for a public host are all public IPs.
- *
- * Returns the first valid address as a string "ip:port" for `UniFFI` compatibility.
- *
- * Uses the built-in default fake-IP ranges. Callers that can read the active
- * core configuration should use [`validate_public_host_addrs_str_with_ranges`],
- * otherwise a profile with a custom `dns.fake-ip-range` can have a synthetic
- * address mistaken for a real one.
- *
- * Migrated from `src-tauri/src/core/fetch_util.rs`.
- */
-public func validatePublicHostAddrsStr(host: String, addrs: [String])throws  -> UrlResolvePin {
-    return try  FfiConverterTypeUrlResolvePin.lift(try rustCallWithError(FfiConverterTypeAppError.lift) {
-    uniffi_zephyr_core_fn_func_validate_public_host_addrs_str(
-        FfiConverterString.lower(host),
-        FfiConverterSequenceString.lower(addrs),$0
+public func computeSmartScore(weights: SmartScoreWeights, decay: SmartDecayConfig, latencyRecords: [Double], successRecords: [Bool]) -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_compute_smart_score(
+        FfiConverterTypeSmartScoreWeights_lower(weights),
+        FfiConverterTypeSmartDecayConfig_lower(decay),
+        FfiConverterSequenceDouble.lower(latencyRecords),
+        FfiConverterSequenceBool.lower(successRecords),uniffiCallStatus
     )
 })
 }
@@ -6278,36 +5775,92 @@ public func validatePublicHostAddrsStr(host: String, addrs: [String])throws  -> 
  *
  * Migrated from `src-tauri/src/prism/smart_commands.rs::smart_validate_config()`.
  */
-public func validateSmartConfig(weights: SmartScoreWeights, decay: SmartDecayConfig) -> [String] {
+public func validateSmartConfig(weights: SmartScoreWeights, decay: SmartDecayConfig) -> [String]  {
     return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
     uniffi_zephyr_core_fn_func_validate_smart_config(
-        FfiConverterTypeSmartScoreWeights.lower(weights),
-        FfiConverterTypeSmartDecayConfig.lower(decay),$0
+        FfiConverterTypeSmartScoreWeights_lower(weights),
+        FfiConverterTypeSmartDecayConfig_lower(decay),uniffiCallStatus
     )
 })
 }
 /**
- * Basic URL validation without DNS resolution.
- *
- * Returns host, port, and whether the user entered a private address.
- * Uses `url::Url` instead of `reqwest::Url` for core crate compatibility.
- *
- * Migrated from `src-tauri/src/core/fetch_util.rs`.
+ * Build the download URL for a GitHub release asset.
  */
-public func validateUrlBasic(url: String)throws  -> UrlValidationResult {
-    return try  FfiConverterTypeUrlValidationResult.lift(try rustCallWithError(FfiConverterTypeAppError.lift) {
-    uniffi_zephyr_core_fn_func_validate_url_basic(
-        FfiConverterString.lower(url),$0
+public func buildAssetDownloadUrl(version: String, assetName: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_build_asset_download_url(
+        FfiConverterString.lower(version),
+        FfiConverterString.lower(assetName),uniffiCallStatus
+    )
+})
+}
+/**
+ * Get the current platform tags for asset selection.
+ *
+ * Supports desktop (windows/macos/linux) and mobile (android/ios) platforms.
+ * Mihomo releases use naming convention: `mihomo-{os_tag}-{arch_tag}`
+ */
+public func currentPlatformTags()throws  -> PlatformTags  {
+    return try  FfiConverterTypePlatformTags_lift(try rustCallWithError(FfiConverterTypeAppError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_current_platform_tags(uniffiCallStatus
+    )
+})
+}
+/**
+ * Check if a URL points to a trusted update host over HTTPS.
+ */
+public func isTrustedUpdateUrl(url: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_is_trusted_update_url(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * Parse a GitHub release download URL to extract version and asset name.
+ * Only allows official MetaCubeX/mihomo GitHub releases over HTTPS.
+ */
+public func parseGithubReleaseInfo(url: String) -> [String]?  {
+    return try!  FfiConverterOptionSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_parse_github_release_info(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * Determine the expected asset extension for the current platform.
+ */
+public func platformAssetExtensions() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_platform_asset_extensions(uniffiCallStatus
+    )
+})
+}
+/**
+ * Strip a leading 'v' or 'V' prefix from a version tag.
+ */
+public func stripVersionPrefix(tag: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_core_fn_func_strip_version_prefix(
+        FfiConverterString.lower(tag),uniffiCallStatus
     )
 })
 }
 /**
  * Validates that a version string follows the semantic versioning pattern.
  */
-public func validateVersionFormat(version: String) -> Bool {
+public func validateVersionFormat(version: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
     uniffi_zephyr_core_fn_func_validate_version_format(
-        FfiConverterString.lower(version),$0
+        FfiConverterString.lower(version),uniffiCallStatus
     )
 })
 }
@@ -6319,210 +5872,213 @@ private enum InitializationResult {
 }
 // Use a global variable to perform the versioning checks. Swift ensures that
 // the code inside is only computed once.
-private var initializationResult: InitializationResult = {
+private let initializationResult: InitializationResult = {
     // Get the bindings contract version from our ComponentInterface
-    let bindings_contract_version = 26
+    let bindings_contract_version = 33
     // Get the scaffolding contract version by calling the into the dylib
     let scaffolding_contract_version = ffi_zephyr_core_uniffi_contract_version()
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_build_asset_download_url() != 64746) {
+    if (uniffi_zephyr_core_checksum_func_greet() != 30580) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_build_minimal_runtime_config() != 25791) {
+    if (uniffi_zephyr_core_checksum_func_format_host_port() != 47021) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_check_input_size() != 38796) {
+    if (uniffi_zephyr_core_checksum_func_validate_public_host_addrs_str() != 23401) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_classify_sub_error() != 34676) {
+    if (uniffi_zephyr_core_checksum_func_validate_url_basic() != 11694) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_compute_next_interval() != 42065) {
+    if (uniffi_zephyr_core_checksum_func_mask_url() != 43759) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_compute_smart_rank() != 24136) {
+    if (uniffi_zephyr_core_checksum_func_pipeline_result_to_json() != 28005) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_compute_smart_score() != 33161) {
+    if (uniffi_zephyr_core_checksum_func_check_input_size() != 56116) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_core_binary_name() != 6240) {
+    if (uniffi_zephyr_core_checksum_func_count_rules() != 12522) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_count_rules() != 12442) {
+    if (uniffi_zephyr_core_checksum_func_detect_source() != 61527) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_current_platform_tags() != 38061) {
+    if (uniffi_zephyr_core_checksum_func_ensure_prism_ext() != 12562) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_decrypt_with_key() != 51317) {
+    if (uniffi_zephyr_core_checksum_func_normalize_to_prism_yaml() != 65089) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_default_api_port() != 17908) {
+    if (uniffi_zephyr_core_checksum_func_sanitize_filename() != 43337) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_default_mixed_port() != 46209) {
+    if (uniffi_zephyr_core_checksum_func_validate_plugin_id() != 43861) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_detect_cache_lock_issue() != 16294) {
+    if (uniffi_zephyr_core_checksum_func_parse_host_port() != 20982) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_detect_source() != 10267) {
+    if (uniffi_zephyr_core_checksum_func_validate_proxy_server() != 18571) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_encrypt_with_key() != 37198) {
+    if (uniffi_zephyr_core_checksum_func_remove_dangerous_keys() != 22535) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_ensure_prism_ext() != 58876) {
+    if (uniffi_zephyr_core_checksum_func_sanitize_base_filename() != 21629) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_extract_mixed_port_from_yaml() != 40737) {
+    if (uniffi_zephyr_core_checksum_func_sanitize_config_file_name() != 46003) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_extract_secret_from_yaml() != 48496) {
+    if (uniffi_zephyr_core_checksum_func_classify_sub_error() != 36338) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_extract_tun_enabled_from_yaml() != 53747) {
+    if (uniffi_zephyr_core_checksum_func_redact_url_in_string() != 22820) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_find_available_port() != 32974) {
+    if (uniffi_zephyr_core_checksum_func_validate_user_agent() != 6279) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_format_host_port() != 7204) {
+    if (uniffi_zephyr_core_checksum_func_extract_secret_from_yaml() != 36122) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_generate_secret() != 55996) {
+    if (uniffi_zephyr_core_checksum_func_extract_tun_enabled_from_yaml() != 335) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_greet() != 26682) {
+    if (uniffi_zephyr_core_checksum_func_inject_tun_fd() != 45751) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_init_redact_paths() != 6378) {
+    if (uniffi_zephyr_core_checksum_func_update_tun_in_yaml() != 5355) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_inject_tun_fd() != 38707) {
+    if (uniffi_zephyr_core_checksum_func_decrypt_with_key() != 27548) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_is_trusted_update_url() != 34093) {
+    if (uniffi_zephyr_core_checksum_func_encrypt_with_key() != 62119) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_mask_url() != 15827) {
+    if (uniffi_zephyr_core_checksum_func_init_redact_paths() != 48441) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_normalize_to_prism_yaml() != 55503) {
+    if (uniffi_zephyr_core_checksum_func_set_event_callback() != 23967) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_parse_external_controller_port() != 39625) {
+    if (uniffi_zephyr_core_checksum_func_validate_failover_policy() != 5696) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_parse_github_release_info() != 26015) {
+    if (uniffi_zephyr_core_checksum_func_build_minimal_runtime_config() != 35592) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_parse_host_port() != 64470) {
+    if (uniffi_zephyr_core_checksum_func_core_binary_name() != 45836) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_parse_version_output() != 35362) {
+    if (uniffi_zephyr_core_checksum_func_default_api_port() != 48780) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_pipeline_result_to_json() != 5016) {
+    if (uniffi_zephyr_core_checksum_func_default_mixed_port() != 46390) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_platform_asset_extensions() != 11858) {
+    if (uniffi_zephyr_core_checksum_func_detect_cache_lock_issue() != 21804) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_prepare_runtime_config() != 14909) {
+    if (uniffi_zephyr_core_checksum_func_extract_mixed_port_from_yaml() != 4640) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_redact_url_in_string() != 6207) {
+    if (uniffi_zephyr_core_checksum_func_find_available_port() != 16808) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_remove_dangerous_keys() != 47197) {
+    if (uniffi_zephyr_core_checksum_func_generate_secret() != 9373) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_sanitize_base_filename() != 10605) {
+    if (uniffi_zephyr_core_checksum_func_parse_external_controller_port() != 58742) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_sanitize_config_file_name() != 54553) {
+    if (uniffi_zephyr_core_checksum_func_parse_version_output() != 46456) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_sanitize_filename() != 12417) {
+    if (uniffi_zephyr_core_checksum_func_prepare_runtime_config() != 1233) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_set_event_callback() != 46303) {
+    if (uniffi_zephyr_core_checksum_func_validate_custom_args() != 52840) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_strip_version_prefix() != 6059) {
+    if (uniffi_zephyr_core_checksum_func_compute_next_interval() != 29963) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_update_tun_in_yaml() != 64097) {
+    if (uniffi_zephyr_core_checksum_func_compute_smart_rank() != 58755) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_validate_custom_args() != 57617) {
+    if (uniffi_zephyr_core_checksum_func_compute_smart_score() != 23725) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_validate_failover_policy() != 45576) {
+    if (uniffi_zephyr_core_checksum_func_validate_smart_config() != 61084) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_validate_plugin_id() != 35476) {
+    if (uniffi_zephyr_core_checksum_func_build_asset_download_url() != 46572) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_validate_proxy_server() != 8820) {
+    if (uniffi_zephyr_core_checksum_func_current_platform_tags() != 41611) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_validate_public_host_addrs_str() != 6663) {
+    if (uniffi_zephyr_core_checksum_func_is_trusted_update_url() != 48951) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_validate_smart_config() != 37047) {
+    if (uniffi_zephyr_core_checksum_func_parse_github_release_info() != 32469) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_validate_url_basic() != 9153) {
+    if (uniffi_zephyr_core_checksum_func_platform_asset_extensions() != 35335) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_validate_version_format() != 30972) {
+    if (uniffi_zephyr_core_checksum_func_strip_version_prefix() != 38175) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_method_appstore_get_active_profile() != 5640) {
+    if (uniffi_zephyr_core_checksum_func_validate_version_format() != 58827) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_method_appstore_is_core_running() != 58714) {
+    if (uniffi_zephyr_core_checksum_method_ratelimiter_check() != 44651) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_method_appstore_set_active_profile() != 65069) {
+    if (uniffi_zephyr_core_checksum_method_ratelimiter_register() != 58277) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_method_appstore_set_core_running() != 37409) {
+    if (uniffi_zephyr_core_checksum_method_appstore_get_active_profile() != 55180) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_method_ratelimiter_check() != 21979) {
+    if (uniffi_zephyr_core_checksum_method_appstore_is_core_running() != 61169) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_method_ratelimiter_register() != 6733) {
+    if (uniffi_zephyr_core_checksum_method_appstore_set_active_profile() != 48739) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_constructor_appstore_new() != 54396) {
+    if (uniffi_zephyr_core_checksum_method_appstore_set_core_running() != 6147) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_constructor_ratelimiter_new() != 56782) {
+    if (uniffi_zephyr_core_checksum_constructor_ratelimiter_new() != 32781) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_method_coreeventcallback_on_event() != 25565) {
+    if (uniffi_zephyr_core_checksum_constructor_appstore_new() != 15214) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_method_processmanager_start_core() != 48926) {
+    if (uniffi_zephyr_core_checksum_method_coreeventcallback_on_event() != 60012) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_method_processmanager_stop_core() != 13687) {
+    if (uniffi_zephyr_core_checksum_method_processmanager_start_core() != 33631) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_method_processmanager_is_running() != 19227) {
+    if (uniffi_zephyr_core_checksum_method_processmanager_stop_core() != 49408) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_method_processmanager_get_version() != 37499) {
+    if (uniffi_zephyr_core_checksum_method_processmanager_is_running() != 4006) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_method_processmanager_kill_all() != 1075) {
+    if (uniffi_zephyr_core_checksum_method_processmanager_get_version() != 41647) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_core_checksum_method_processmanager_kill_all() != 22605) {
         return InitializationResult.apiChecksumMismatch
     }
 
@@ -6531,7 +6087,9 @@ private var initializationResult: InitializationResult = {
     return InitializationResult.ok
 }()
 
-private func uniffiEnsureInitialized() {
+// Make the ensure init function public so that other modules which have external type references to
+// our types can call it.
+public func uniffiEnsureZephyrCoreInitialized() {
     switch initializationResult {
     case .ok:
         break

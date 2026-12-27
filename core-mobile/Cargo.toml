@@ -13,7 +13,7 @@ name = "zephyr_mobile_core"
 zephyr-core = { path = "../vendor/zephyr/crates/core" }
 clash-prism-core = "0.1.5"
 # 可选：默认开启（iOS / Android 的 UniFFI 绑定照旧）；鸿蒙 core-ohos 用 default-features = false，不导出 UniFFI 符号
-uniffi = { version = "0.28", features = ["cli"], optional = true }
+uniffi = { version = "0.33", features = ["cli"], optional = true }
 thiserror = "1"
 roaring = "0.10"
 aho-corasick = "1"
