@@ -1,0 +1,29 @@
+[package]
+name = "mihomo-ohos"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "HarmonyOS（OpenHarmony）napi 薄层：dlopen libzmihomo.so（mihomo-mobile 的 zm_* C ABI），给 VPN 扩展的 MihomoNative 用。产物 libmihomo_ohos.so。"
+
+# 独立 workspace，同 core-ohos。
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+name = "mihomo_ohos"
+
+[dependencies]
+# 不要 tokio：阻塞调用（zm_start / zm_reload / zm_url_test）走 napi_async_work（AsyncTask）。
+napi-ohos = { version = "1", default-features = false, features = ["napi8"] }
+napi-derive-ohos = "1"
+
+[build-dependencies]
+napi-build-ohos = "1"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
+strip = "symbols"
+panic = "abort"
