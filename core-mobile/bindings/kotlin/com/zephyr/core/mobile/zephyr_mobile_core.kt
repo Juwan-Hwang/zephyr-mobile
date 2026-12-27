@@ -765,6 +765,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_func_parse_import_payload(
     ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_func_unlock_catalog(
+    ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_cached_latencies(
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_compile_rule_layer(
@@ -897,6 +899,12 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_storage_info(
     ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_unlock(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_unlock_probe_definition(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_unlock_results(
+    ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_active_connections(
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_close_all_connections(
@@ -921,9 +929,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mihomoclient_version(
     ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_unlockrunner_cancel(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_unlockrunner_run(
+    ): Int
     external fun uniffi_zephyr_mobile_core_checksum_constructor_mobilecore_new(
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_constructor_mihomoclient_new(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_constructor_unlockrunner_new(
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_buildprogress_on_progress(
     ): Int
@@ -1087,6 +1101,12 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_storage_info(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_record_unlock(`ptr`: Long,`nodeId`: Long,`results`: RustBuffer.ByValue,`nowMillis`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_unlock_probe_definition(`ptr`: Long,`nodeId`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_unlock_results(`ptr`: Long,`nodeId`: Long,`maxAgeMillis`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_zephyr_mobile_core_fn_clone_mihomoclient(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_zephyr_mobile_core_fn_free_mihomoclient(`handle`: Long,uniffi_out_err: Pointer, 
@@ -1117,6 +1137,16 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_zephyr_mobile_core_fn_method_mihomoclient_version(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_clone_unlockrunner(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_zephyr_mobile_core_fn_free_unlockrunner(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_constructor_unlockrunner_new(uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_zephyr_mobile_core_fn_method_unlockrunner_cancel(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_zephyr_mobile_core_fn_method_unlockrunner_run(`ptr`: Long,`proxyUrl`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,`perCheckMs`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_zephyr_mobile_core_fn_init_callback_vtable_buildprogress(`vtable`: UniffiVTableCallbackInterfaceBuildProgress,
     ): Unit
     external fun uniffi_zephyr_mobile_core_fn_func_redact_diagnostic(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1128,6 +1158,8 @@ internal object UniffiLib {
     external fun uniffi_zephyr_mobile_core_fn_func_is_public_fetch_address(`ip`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_zephyr_mobile_core_fn_func_parse_import_payload(`payload`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_func_unlock_catalog(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_zephyr_mobile_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1261,6 +1293,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_func_parse_import_payload() and 0xFFFF) != 9072) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_func_unlock_catalog() and 0xFFFF) != 1319) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_cached_latencies() and 0xFFFF) != 51708) {
@@ -1461,6 +1496,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_storage_info() and 0xFFFF) != 64872) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_unlock() and 0xFFFF) != 51917) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_unlock_probe_definition() and 0xFFFF) != 60933) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_unlock_results() and 0xFFFF) != 53605) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_active_connections() and 0xFFFF) != 4940) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1497,10 +1541,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_mihomoclient_version() and 0xFFFF) != 945) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_unlockrunner_cancel() and 0xFFFF) != 10009) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_unlockrunner_run() and 0xFFFF) != 52596) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_zephyr_mobile_core_checksum_constructor_mobilecore_new() and 0xFFFF) != 15789) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_constructor_mihomoclient_new() and 0xFFFF) != 26630) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_constructor_unlockrunner_new() and 0xFFFF) != 20706) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_buildprogress_on_progress() and 0xFFFF) != 65244) {
@@ -2837,6 +2890,23 @@ public interface MobileCoreInterface {
     
     fun `storageInfo`(): StorageInfo
     
+    /**
+     * 记下某节点的一次检测结果（覆盖旧的；与旧结果合并由平台决定，只跑了部分 id 时平台先合并再记）。
+     * 落盘到数据目录，最多保留 256 个节点。
+     */
+    fun `recordUnlock`(`nodeId`: kotlin.ULong, `results`: List<UnlockResult>, `nowMillis`: kotlin.Long)
+    
+    /**
+     * 单节点代理定义（JSON 数组，一项，name = id 十六进制；与 latencyTestBatch 同格式），交给 zm_probe_listener_open。
+     * 节点不存在或订阅里找不到定义 → not_found。
+     */
+    fun `unlockProbeDefinition`(`nodeId`: kotlin.ULong): kotlin.String
+    
+    /**
+     * 某节点最近一次检测结果；从未检测或超过 max_age_millis（≤0 = 不限）→ 空数组。
+     */
+    fun `unlockResults`(`nodeId`: kotlin.ULong, `maxAgeMillis`: kotlin.Long): List<UnlockResult>
+    
     companion object
 }
 
@@ -4136,6 +4206,62 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface
     
 
     
+    /**
+     * 记下某节点的一次检测结果（覆盖旧的；与旧结果合并由平台决定，只跑了部分 id 时平台先合并再记）。
+     * 落盘到数据目录，最多保留 256 个节点。
+     */override fun `recordUnlock`(`nodeId`: kotlin.ULong, `results`: List<UnlockResult>, `nowMillis`: kotlin.Long)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_record_unlock(
+        it,
+        
+        FfiConverterULong.lower(`nodeId`),
+        FfiConverterSequenceTypeUnlockResult.lower(`results`),
+        FfiConverterLong.lower(`nowMillis`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * 单节点代理定义（JSON 数组，一项，name = id 十六进制；与 latencyTestBatch 同格式），交给 zm_probe_listener_open。
+     * 节点不存在或订阅里找不到定义 → not_found。
+     */
+    @Throws(MobileException::class)override fun `unlockProbeDefinition`(`nodeId`: kotlin.ULong): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_unlock_probe_definition(
+        it,
+        
+        FfiConverterULong.lower(`nodeId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 某节点最近一次检测结果；从未检测或超过 max_age_millis（≤0 = 不限）→ 空数组。
+     */override fun `unlockResults`(`nodeId`: kotlin.ULong, `maxAgeMillis`: kotlin.Long): List<UnlockResult> {
+            return FfiConverterSequenceTypeUnlockResult.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_unlock_results(
+        it,
+        
+        FfiConverterULong.lower(`nodeId`),
+        FfiConverterLong.lower(`maxAgeMillis`),_status)
+}
+    }
+    )
+    }
+    
+
+    
 
     
 
@@ -4169,6 +4295,310 @@ public object FfiConverterTypeMobileCore: FfiConverter<MobileCore, Long> {
     override fun allocationSize(value: MobileCore) = 8UL
 
     override fun write(value: MobileCore, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * 一次解锁检测。阻塞调用，平台放后台线程；`cancel()` 让进行中的（以及之后的）`run` 返回 `cancelled`。
+ * 一个 runner 对应一次检测：取消后不再复用，下次检测新建一个。
+ */
+public interface UnlockRunnerInterface {
+    
+    fun `cancel`()
+    
+    /**
+     * proxy_url：`socks5h://user:pass@127.0.0.1:port`（zm_probe_listener_open 的返回拼成；socks5h 让域名在节点出口解析）。
+     * ids：要跑的检测 id（`unlockCatalog` 的 id），空 = 全部；未知 id 忽略。per_check_ms：每项时限，0 = 45000，限制在 1000–120000。
+     * 结果按目录顺序。同一个 runner 同时只能跑一次（否则 invalid）。
+     */
+    fun `run`(`proxyUrl`: kotlin.String, `ids`: List<kotlin.String>, `perCheckMs`: kotlin.UInt): List<UnlockResult>
+    
+    companion object
+}
+
+/**
+ * 一次解锁检测。阻塞调用，平台放后台线程；`cancel()` 让进行中的（以及之后的）`run` 返回 `cancelled`。
+ * 一个 runner 对应一次检测：取消后不再复用，下次检测新建一个。
+ */
+open class UnlockRunner: Disposable, AutoCloseable, UnlockRunnerInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor() :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_constructor_unlockrunner_new(
+    
+        _status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_zephyr_mobile_core_fn_free_unlockrunner(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_zephyr_mobile_core_fn_clone_unlockrunner(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    override fun `cancel`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_unlockrunner_cancel(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * proxy_url：`socks5h://user:pass@127.0.0.1:port`（zm_probe_listener_open 的返回拼成；socks5h 让域名在节点出口解析）。
+     * ids：要跑的检测 id（`unlockCatalog` 的 id），空 = 全部；未知 id 忽略。per_check_ms：每项时限，0 = 45000，限制在 1000–120000。
+     * 结果按目录顺序。同一个 runner 同时只能跑一次（否则 invalid）。
+     */
+    @Throws(MobileException::class)override fun `run`(`proxyUrl`: kotlin.String, `ids`: List<kotlin.String>, `perCheckMs`: kotlin.UInt): List<UnlockResult> {
+            return FfiConverterSequenceTypeUnlockResult.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_unlockrunner_run(
+        it,
+        
+        FfiConverterString.lower(`proxyUrl`),
+        FfiConverterSequenceString.lower(`ids`),
+        FfiConverterUInt.lower(`perCheckMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUnlockRunner: FfiConverter<UnlockRunner, Long> {
+    override fun lower(value: UnlockRunner): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): UnlockRunner {
+        return UnlockRunner(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): UnlockRunner {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: UnlockRunner) = 8UL
+
+    override fun write(value: UnlockRunner, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -6766,6 +7196,195 @@ public object FfiConverterTypeTunConfig: FfiConverterRustBuffer<TunConfig> {
 
 
 
+data class UnlockEvidence (
+    var `request`: kotlin.String
+    , 
+    var `observed`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUnlockEvidence: FfiConverterRustBuffer<UnlockEvidence> {
+    override fun read(buf: ByteBuffer): UnlockEvidence {
+        return UnlockEvidence(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: UnlockEvidence) = (
+            FfiConverterString.allocationSize(value.`request`) +
+            FfiConverterString.allocationSize(value.`observed`)
+    )
+
+    override fun write(value: UnlockEvidence, buf: ByteBuffer) {
+            FfiConverterString.write(value.`request`, buf)
+            FfiConverterString.write(value.`observed`, buf)
+    }
+}
+
+
+
+/**
+ * 一项检测的结果。字段与桌面 `CheckResult` 的 JSON 一一对应（snake_case → camelCase），
+ * 不带英文 `note`（平台按 `noteKey` 翻译，键与桌面 i18n 相同）与 `verification`。
+ */
+data class UnlockResult (
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `category`: UnlockCategory
+    , 
+    var `surface`: UnlockSurface
+    , 
+    var `verdict`: UnlockVerdict
+    , 
+    var `basis`: UnlockBasis
+    , 
+    /**
+     * ISO 3166-1 alpha-2
+     */
+    var `region`: kotlin.String?
+    , 
+    var `reason`: kotlin.String?
+    , 
+    var `noteKey`: kotlin.String?
+    , 
+    var `evidence`: List<UnlockEvidence>
+    , 
+    var `elapsedMs`: kotlin.ULong
+    , 
+    /**
+     * `YYYY-MM-DD`
+     */
+    var `verifiedAt`: kotlin.String
+    , 
+    var `ruleStale`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUnlockResult: FfiConverterRustBuffer<UnlockResult> {
+    override fun read(buf: ByteBuffer): UnlockResult {
+        return UnlockResult(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeUnlockCategory.read(buf),
+            FfiConverterTypeUnlockSurface.read(buf),
+            FfiConverterTypeUnlockVerdict.read(buf),
+            FfiConverterTypeUnlockBasis.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceTypeUnlockEvidence.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: UnlockResult) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterTypeUnlockCategory.allocationSize(value.`category`) +
+            FfiConverterTypeUnlockSurface.allocationSize(value.`surface`) +
+            FfiConverterTypeUnlockVerdict.allocationSize(value.`verdict`) +
+            FfiConverterTypeUnlockBasis.allocationSize(value.`basis`) +
+            FfiConverterOptionalString.allocationSize(value.`region`) +
+            FfiConverterOptionalString.allocationSize(value.`reason`) +
+            FfiConverterOptionalString.allocationSize(value.`noteKey`) +
+            FfiConverterSequenceTypeUnlockEvidence.allocationSize(value.`evidence`) +
+            FfiConverterULong.allocationSize(value.`elapsedMs`) +
+            FfiConverterString.allocationSize(value.`verifiedAt`) +
+            FfiConverterBoolean.allocationSize(value.`ruleStale`)
+    )
+
+    override fun write(value: UnlockResult, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterTypeUnlockCategory.write(value.`category`, buf)
+            FfiConverterTypeUnlockSurface.write(value.`surface`, buf)
+            FfiConverterTypeUnlockVerdict.write(value.`verdict`, buf)
+            FfiConverterTypeUnlockBasis.write(value.`basis`, buf)
+            FfiConverterOptionalString.write(value.`region`, buf)
+            FfiConverterOptionalString.write(value.`reason`, buf)
+            FfiConverterOptionalString.write(value.`noteKey`, buf)
+            FfiConverterSequenceTypeUnlockEvidence.write(value.`evidence`, buf)
+            FfiConverterULong.write(value.`elapsedMs`, buf)
+            FfiConverterString.write(value.`verifiedAt`, buf)
+            FfiConverterBoolean.write(value.`ruleStale`, buf)
+    }
+}
+
+
+
+data class UnlockSpec (
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `category`: UnlockCategory
+    , 
+    var `surface`: UnlockSurface
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUnlockSpec: FfiConverterRustBuffer<UnlockSpec> {
+    override fun read(buf: ByteBuffer): UnlockSpec {
+        return UnlockSpec(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeUnlockCategory.read(buf),
+            FfiConverterTypeUnlockSurface.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: UnlockSpec) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterTypeUnlockCategory.allocationSize(value.`category`) +
+            FfiConverterTypeUnlockSurface.allocationSize(value.`surface`)
+    )
+
+    override fun write(value: UnlockSpec, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterTypeUnlockCategory.write(value.`category`, buf)
+            FfiConverterTypeUnlockSurface.write(value.`surface`, buf)
+    }
+}
+
+
+
 /**
  * 流式建库：push 时立即压成 24 B 记录 + 名称字节，不保留 NodeInput。
  * 1310 万节点峰值内存 ≈ 记录 315 MB + 名称 ~330 MB + 去重临时 210 MB（原实现 2.7 GB 会被 OOM 杀掉）。
@@ -7451,6 +8070,150 @@ public object FfiConverterTypeTunStackKind: FfiConverterRustBuffer<TunStackKind>
     override fun allocationSize(value: TunStackKind) = 4UL
 
     override fun write(value: TunStackKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class UnlockBasis {
+    
+    SERVICE_RESPONSE,
+    OFFICIAL_LIST,
+    INFERRED,
+    NONE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUnlockBasis: FfiConverterRustBuffer<UnlockBasis> {
+    override fun read(buf: ByteBuffer) = try {
+        UnlockBasis.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: UnlockBasis) = 4UL
+
+    override fun write(value: UnlockBasis, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class UnlockCategory {
+    
+    AI,
+    STREAMING;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUnlockCategory: FfiConverterRustBuffer<UnlockCategory> {
+    override fun read(buf: ByteBuffer) = try {
+        UnlockCategory.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: UnlockCategory) = 4UL
+
+    override fun write(value: UnlockCategory, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class UnlockSurface {
+    
+    WEB,
+    APP,
+    API,
+    CLI,
+    IDE,
+    STREAM;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUnlockSurface: FfiConverterRustBuffer<UnlockSurface> {
+    override fun read(buf: ByteBuffer) = try {
+        UnlockSurface.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: UnlockSurface) = 4UL
+
+    override fun write(value: UnlockSurface, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class UnlockVerdict {
+    
+    AVAILABLE,
+    RESTRICTED,
+    PARTIAL,
+    UNDETERMINED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUnlockVerdict: FfiConverterRustBuffer<UnlockVerdict> {
+    override fun read(buf: ByteBuffer) = try {
+        UnlockVerdict.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: UnlockVerdict) = 4UL
+
+    override fun write(value: UnlockVerdict, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -8596,6 +9359,90 @@ public object FfiConverterSequenceTypeTcpTarget: FfiConverterRustBuffer<List<Tcp
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeUnlockEvidence: FfiConverterRustBuffer<List<UnlockEvidence>> {
+    override fun read(buf: ByteBuffer): List<UnlockEvidence> {
+        val len = buf.getInt()
+        return List<UnlockEvidence>(len) {
+            FfiConverterTypeUnlockEvidence.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<UnlockEvidence>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeUnlockEvidence.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<UnlockEvidence>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeUnlockEvidence.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeUnlockResult: FfiConverterRustBuffer<List<UnlockResult>> {
+    override fun read(buf: ByteBuffer): List<UnlockResult> {
+        val len = buf.getInt()
+        return List<UnlockResult>(len) {
+            FfiConverterTypeUnlockResult.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<UnlockResult>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeUnlockResult.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<UnlockResult>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeUnlockResult.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeUnlockSpec: FfiConverterRustBuffer<List<UnlockSpec>> {
+    override fun read(buf: ByteBuffer): List<UnlockSpec> {
+        val len = buf.getInt()
+        return List<UnlockSpec>(len) {
+            FfiConverterTypeUnlockSpec.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<UnlockSpec>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeUnlockSpec.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<UnlockSpec>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeUnlockSpec.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceOptionalInt: FfiConverterRustBuffer<List<kotlin.Int?>> {
     override fun read(buf: ByteBuffer): List<kotlin.Int?> {
         val len = buf.getInt()
@@ -8723,6 +9570,19 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
         
         FfiConverterString.lower(`payload`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * 全部检测项，按展示顺序。
+         */ fun `unlockCatalog`(): List<UnlockSpec> {
+            return FfiConverterSequenceTypeUnlockSpec.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_func_unlock_catalog(
+    
+        _status)
 }
     )
     }
