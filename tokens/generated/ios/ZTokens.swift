@@ -9,8 +9,8 @@ public enum ZTokens {
     public enum Colors {
         public static let textPrimary = ZDynamicColor.make(dark: UIColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.95), light: UIColor(red: 0.0941, green: 0.0941, blue: 0.1098, alpha: 0.95))
         public static let textSecondary = ZDynamicColor.make(dark: UIColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.6), light: UIColor(red: 0.0941, green: 0.0941, blue: 0.1098, alpha: 0.65))
-        public static let textTertiary = ZDynamicColor.make(dark: UIColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.4), light: UIColor(red: 0.0941, green: 0.0941, blue: 0.1098, alpha: 0.4))
-        public static let textMuted = ZDynamicColor.make(dark: UIColor(red: 0.4431, green: 0.4431, blue: 0.4784, alpha: 1.0), light: UIColor(red: 0.4431, green: 0.4431, blue: 0.4784, alpha: 1.0))
+        public static let textTertiary = ZDynamicColor.make(dark: UIColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.52), light: UIColor(red: 0.0941, green: 0.0941, blue: 0.1098, alpha: 0.64))
+        public static let textMuted = ZDynamicColor.make(dark: UIColor(red: 0.5569, green: 0.5569, blue: 0.5961, alpha: 1.0), light: UIColor(red: 0.3569, green: 0.3569, blue: 0.3961, alpha: 1.0))
         public static let textDanger = ZDynamicColor.make(dark: UIColor(red: 0.9373, green: 0.2667, blue: 0.2667, alpha: 1.0), light: UIColor(red: 0.8627, green: 0.149, blue: 0.149, alpha: 1.0))
         public static let textWarning = ZDynamicColor.make(dark: UIColor(red: 0.9608, green: 0.6196, blue: 0.0431, alpha: 1.0), light: UIColor(red: 0.851, green: 0.4667, blue: 0.0235, alpha: 1.0))
         public static let textSuccess = ZDynamicColor.make(dark: UIColor(red: 0.2902, green: 0.8706, blue: 0.502, alpha: 1.0), light: UIColor(red: 0.0863, green: 0.6392, blue: 0.2902, alpha: 1.0))
