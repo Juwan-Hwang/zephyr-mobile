@@ -89,7 +89,14 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
     this.stopped = true;
     const gen = this.generation;
     this.teardown().finally(() => {
-      this.report(gen, VpnPhase.IDLE, undefined, undefined, Date.now());
+      // 启动失败时 FAILED 已写入同一 generation：不要用 IDLE 覆盖，UI 才能看到失败原因。
+      const cur = this.status === undefined ? undefined : this.status.read();
+      if (cur !== undefined && cur.generation === gen && cur.phase === VpnPhase.FAILED) {
+        return;
+      }
+      // stop 会先把 generation +1 再 STOPPING：用最新意图的 generation 确认，控制器才不用等 5 s 超时。
+      const latest = this.intents === undefined ? gen : Math.max(gen, this.intents.generation());
+      this.report(latest, VpnPhase.IDLE, undefined, undefined, Date.now());
     });
   }
 
