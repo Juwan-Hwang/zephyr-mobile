@@ -1278,6 +1278,23 @@ public protocol MobileCoreProtocol: AnyObject, Sendable {
     
     func storageInfo()  -> StorageInfo
     
+    /**
+     * 记下某节点的一次检测结果（覆盖旧的；与旧结果合并由平台决定，只跑了部分 id 时平台先合并再记）。
+     * 落盘到数据目录，最多保留 256 个节点。
+     */
+    func recordUnlock(nodeId: UInt64, results: [UnlockResult], nowMillis: Int64) 
+    
+    /**
+     * 单节点代理定义（JSON 数组，一项，name = id 十六进制；与 latencyTestBatch 同格式），交给 zm_probe_listener_open。
+     * 节点不存在或订阅里找不到定义 → not_found。
+     */
+    func unlockProbeDefinition(nodeId: UInt64) throws  -> String
+    
+    /**
+     * 某节点最近一次检测结果；从未检测或超过 max_age_millis（≤0 = 不限）→ 空数组。
+     */
+    func unlockResults(nodeId: UInt64, maxAgeMillis: Int64)  -> [UnlockResult]
+    
 }
 open class MobileCore: MobileCoreProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -2206,6 +2223,49 @@ open func storageInfo() -> StorageInfo  {
 })
 }
     
+    /**
+     * 记下某节点的一次检测结果（覆盖旧的；与旧结果合并由平台决定，只跑了部分 id 时平台先合并再记）。
+     * 落盘到数据目录，最多保留 256 个节点。
+     */
+open func recordUnlock(nodeId: UInt64, results: [UnlockResult], nowMillis: Int64)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_record_unlock(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(nodeId),
+        FfiConverterSequenceTypeUnlockResult.lower(results),
+        FfiConverterInt64.lower(nowMillis),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * 单节点代理定义（JSON 数组，一项，name = id 十六进制；与 latencyTestBatch 同格式），交给 zm_probe_listener_open。
+     * 节点不存在或订阅里找不到定义 → not_found。
+     */
+open func unlockProbeDefinition(nodeId: UInt64)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_unlock_probe_definition(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(nodeId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 某节点最近一次检测结果；从未检测或超过 max_age_millis（≤0 = 不限）→ 空数组。
+     */
+open func unlockResults(nodeId: UInt64, maxAgeMillis: Int64) -> [UnlockResult]  {
+    return try!  FfiConverterSequenceTypeUnlockResult.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_unlock_results(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(nodeId),
+        FfiConverterInt64.lower(maxAgeMillis),uniffiCallStatus
+    )
+})
+}
+    
 
     
 }
@@ -2249,6 +2309,162 @@ public func FfiConverterTypeMobileCore_lift(_ handle: UInt64) throws -> MobileCo
 #endif
 @Sendable public func FfiConverterTypeMobileCore_lower(_ value: MobileCore) -> UInt64 {
     return FfiConverterTypeMobileCore.lower(value)
+}
+
+
+
+
+
+
+/**
+ * 一次解锁检测。阻塞调用，平台放后台线程；`cancel()` 让进行中的（以及之后的）`run` 返回 `cancelled`。
+ * 一个 runner 对应一次检测：取消后不再复用，下次检测新建一个。
+ */
+public protocol UnlockRunnerProtocol: AnyObject, Sendable {
+    
+    func cancel() 
+    
+    /**
+     * proxy_url：`socks5h://user:pass@127.0.0.1:port`（zm_probe_listener_open 的返回拼成；socks5h 让域名在节点出口解析）。
+     * ids：要跑的检测 id（`unlockCatalog` 的 id），空 = 全部；未知 id 忽略。per_check_ms：每项时限，0 = 45000，限制在 1000–120000。
+     * 结果按目录顺序。同一个 runner 同时只能跑一次（否则 invalid）。
+     */
+    func run(proxyUrl: String, ids: [String], perCheckMs: UInt32) throws  -> [UnlockResult]
+    
+}
+/**
+ * 一次解锁检测。阻塞调用，平台放后台线程；`cancel()` 让进行中的（以及之后的）`run` 返回 `cancelled`。
+ * 一个 runner 对应一次检测：取消后不再复用，下次检测新建一个。
+ */
+open class UnlockRunner: UnlockRunnerProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_zephyr_mobile_core_fn_clone_unlockrunner(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_constructor_unlockrunner_new(uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_zephyr_mobile_core_fn_free_unlockrunner(handle, $0) }
+    }
+
+    
+
+    
+open func cancel()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_unlockrunner_cancel(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * proxy_url：`socks5h://user:pass@127.0.0.1:port`（zm_probe_listener_open 的返回拼成；socks5h 让域名在节点出口解析）。
+     * ids：要跑的检测 id（`unlockCatalog` 的 id），空 = 全部；未知 id 忽略。per_check_ms：每项时限，0 = 45000，限制在 1000–120000。
+     * 结果按目录顺序。同一个 runner 同时只能跑一次（否则 invalid）。
+     */
+open func run(proxyUrl: String, ids: [String], perCheckMs: UInt32)throws  -> [UnlockResult]  {
+    return try  FfiConverterSequenceTypeUnlockResult.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_unlockrunner_run(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(proxyUrl),
+        FfiConverterSequenceString.lower(ids),
+        FfiConverterUInt32.lower(perCheckMs),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUnlockRunner: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = UnlockRunner
+
+    public static func lift(_ handle: UInt64) throws -> UnlockRunner {
+        return UnlockRunner(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: UnlockRunner) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UnlockRunner {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: UnlockRunner, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnlockRunner_lift(_ handle: UInt64) throws -> UnlockRunner {
+    return try FfiConverterTypeUnlockRunner.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeUnlockRunner_lower(_ value: UnlockRunner) -> UInt64 {
+    return FfiConverterTypeUnlockRunner.lower(value)
 }
 
 
@@ -5626,6 +5842,236 @@ public func FfiConverterTypeTunConfig_lift(_ buf: RustBuffer) throws -> TunConfi
 }
 
 
+public struct UnlockEvidence: Equatable, Hashable {
+    public var request: String
+    public var observed: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(request: String, observed: String) {
+        self.request = request
+        self.observed = observed
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension UnlockEvidence: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUnlockEvidence: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UnlockEvidence {
+        return
+            try UnlockEvidence(
+                request: FfiConverterString.read(from: &buf), 
+                observed: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: UnlockEvidence, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.request, into: &buf)
+        FfiConverterString.write(value.observed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnlockEvidence_lift(_ buf: RustBuffer) throws -> UnlockEvidence {
+    return try FfiConverterTypeUnlockEvidence.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeUnlockEvidence_lower(_ value: UnlockEvidence) -> RustBuffer {
+    return FfiConverterTypeUnlockEvidence.lower(value)
+}
+
+
+/**
+ * 一项检测的结果。字段与桌面 `CheckResult` 的 JSON 一一对应（snake_case → camelCase），
+ * 不带英文 `note`（平台按 `noteKey` 翻译，键与桌面 i18n 相同）与 `verification`。
+ */
+public struct UnlockResult: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    public var category: UnlockCategory
+    public var surface: UnlockSurface
+    public var verdict: UnlockVerdict
+    public var basis: UnlockBasis
+    /**
+     * ISO 3166-1 alpha-2
+     */
+    public var region: String?
+    public var reason: String?
+    public var noteKey: String?
+    public var evidence: [UnlockEvidence]
+    public var elapsedMs: UInt64
+    /**
+     * `YYYY-MM-DD`
+     */
+    public var verifiedAt: String
+    public var ruleStale: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, category: UnlockCategory, surface: UnlockSurface, verdict: UnlockVerdict, basis: UnlockBasis, 
+        /**
+         * ISO 3166-1 alpha-2
+         */region: String?, reason: String?, noteKey: String?, evidence: [UnlockEvidence], elapsedMs: UInt64, 
+        /**
+         * `YYYY-MM-DD`
+         */verifiedAt: String, ruleStale: Bool) {
+        self.id = id
+        self.name = name
+        self.category = category
+        self.surface = surface
+        self.verdict = verdict
+        self.basis = basis
+        self.region = region
+        self.reason = reason
+        self.noteKey = noteKey
+        self.evidence = evidence
+        self.elapsedMs = elapsedMs
+        self.verifiedAt = verifiedAt
+        self.ruleStale = ruleStale
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension UnlockResult: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUnlockResult: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UnlockResult {
+        return
+            try UnlockResult(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                category: FfiConverterTypeUnlockCategory.read(from: &buf), 
+                surface: FfiConverterTypeUnlockSurface.read(from: &buf), 
+                verdict: FfiConverterTypeUnlockVerdict.read(from: &buf), 
+                basis: FfiConverterTypeUnlockBasis.read(from: &buf), 
+                region: FfiConverterOptionString.read(from: &buf), 
+                reason: FfiConverterOptionString.read(from: &buf), 
+                noteKey: FfiConverterOptionString.read(from: &buf), 
+                evidence: FfiConverterSequenceTypeUnlockEvidence.read(from: &buf), 
+                elapsedMs: FfiConverterUInt64.read(from: &buf), 
+                verifiedAt: FfiConverterString.read(from: &buf), 
+                ruleStale: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: UnlockResult, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterTypeUnlockCategory.write(value.category, into: &buf)
+        FfiConverterTypeUnlockSurface.write(value.surface, into: &buf)
+        FfiConverterTypeUnlockVerdict.write(value.verdict, into: &buf)
+        FfiConverterTypeUnlockBasis.write(value.basis, into: &buf)
+        FfiConverterOptionString.write(value.region, into: &buf)
+        FfiConverterOptionString.write(value.reason, into: &buf)
+        FfiConverterOptionString.write(value.noteKey, into: &buf)
+        FfiConverterSequenceTypeUnlockEvidence.write(value.evidence, into: &buf)
+        FfiConverterUInt64.write(value.elapsedMs, into: &buf)
+        FfiConverterString.write(value.verifiedAt, into: &buf)
+        FfiConverterBool.write(value.ruleStale, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnlockResult_lift(_ buf: RustBuffer) throws -> UnlockResult {
+    return try FfiConverterTypeUnlockResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeUnlockResult_lower(_ value: UnlockResult) -> RustBuffer {
+    return FfiConverterTypeUnlockResult.lower(value)
+}
+
+
+public struct UnlockSpec: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    public var category: UnlockCategory
+    public var surface: UnlockSurface
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, category: UnlockCategory, surface: UnlockSurface) {
+        self.id = id
+        self.name = name
+        self.category = category
+        self.surface = surface
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension UnlockSpec: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUnlockSpec: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UnlockSpec {
+        return
+            try UnlockSpec(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                category: FfiConverterTypeUnlockCategory.read(from: &buf), 
+                surface: FfiConverterTypeUnlockSurface.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: UnlockSpec, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterTypeUnlockCategory.write(value.category, into: &buf)
+        FfiConverterTypeUnlockSurface.write(value.surface, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnlockSpec_lift(_ buf: RustBuffer) throws -> UnlockSpec {
+    return try FfiConverterTypeUnlockSpec.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeUnlockSpec_lower(_ value: UnlockSpec) -> RustBuffer {
+    return FfiConverterTypeUnlockSpec.lower(value)
+}
+
+
 /**
  * 流式建库：push 时立即压成 24 B 记录 + 名称字节，不保留 NodeInput。
  * 1310 万节点峰值内存 ≈ 记录 315 MB + 名称 ~330 MB + 去重临时 210 MB（原实现 2.7 GB 会被 OOM 杀掉）。
@@ -6644,6 +7090,326 @@ public func FfiConverterTypeTunStackKind_lift(_ buf: RustBuffer) throws -> TunSt
 #endif
 @Sendable public func FfiConverterTypeTunStackKind_lower(_ value: TunStackKind) -> RustBuffer {
     return FfiConverterTypeTunStackKind.lower(value)
+}
+
+
+
+
+public enum UnlockBasis: Equatable, Hashable {
+    
+    case serviceResponse
+    case officialList
+    case inferred
+    case none
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension UnlockBasis: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUnlockBasis: FfiConverterRustBuffer {
+    typealias SwiftType = UnlockBasis
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UnlockBasis {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .serviceResponse
+        
+        case 2: return .officialList
+        
+        case 3: return .inferred
+        
+        case 4: return .none
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: UnlockBasis, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .serviceResponse:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .officialList:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .inferred:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .none:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnlockBasis_lift(_ buf: RustBuffer) throws -> UnlockBasis {
+    return try FfiConverterTypeUnlockBasis.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeUnlockBasis_lower(_ value: UnlockBasis) -> RustBuffer {
+    return FfiConverterTypeUnlockBasis.lower(value)
+}
+
+
+
+
+public enum UnlockCategory: Equatable, Hashable {
+    
+    case ai
+    case streaming
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension UnlockCategory: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUnlockCategory: FfiConverterRustBuffer {
+    typealias SwiftType = UnlockCategory
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UnlockCategory {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .ai
+        
+        case 2: return .streaming
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: UnlockCategory, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .ai:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .streaming:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnlockCategory_lift(_ buf: RustBuffer) throws -> UnlockCategory {
+    return try FfiConverterTypeUnlockCategory.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeUnlockCategory_lower(_ value: UnlockCategory) -> RustBuffer {
+    return FfiConverterTypeUnlockCategory.lower(value)
+}
+
+
+
+
+public enum UnlockSurface: Equatable, Hashable {
+    
+    case web
+    case app
+    case api
+    case cli
+    case ide
+    case stream
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension UnlockSurface: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUnlockSurface: FfiConverterRustBuffer {
+    typealias SwiftType = UnlockSurface
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UnlockSurface {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .web
+        
+        case 2: return .app
+        
+        case 3: return .api
+        
+        case 4: return .cli
+        
+        case 5: return .ide
+        
+        case 6: return .stream
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: UnlockSurface, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .web:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .app:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .api:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .cli:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .ide:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .stream:
+            writeInt(&buf, Int32(6))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnlockSurface_lift(_ buf: RustBuffer) throws -> UnlockSurface {
+    return try FfiConverterTypeUnlockSurface.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeUnlockSurface_lower(_ value: UnlockSurface) -> RustBuffer {
+    return FfiConverterTypeUnlockSurface.lower(value)
+}
+
+
+
+
+public enum UnlockVerdict: Equatable, Hashable {
+    
+    case available
+    case restricted
+    case partial
+    case undetermined
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension UnlockVerdict: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUnlockVerdict: FfiConverterRustBuffer {
+    typealias SwiftType = UnlockVerdict
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UnlockVerdict {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .available
+        
+        case 2: return .restricted
+        
+        case 3: return .partial
+        
+        case 4: return .undetermined
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: UnlockVerdict, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .available:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .restricted:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .partial:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .undetermined:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnlockVerdict_lift(_ buf: RustBuffer) throws -> UnlockVerdict {
+    return try FfiConverterTypeUnlockVerdict.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeUnlockVerdict_lower(_ value: UnlockVerdict) -> RustBuffer {
+    return FfiConverterTypeUnlockVerdict.lower(value)
 }
 
 
@@ -7679,6 +8445,81 @@ fileprivate struct FfiConverterSequenceTypeTcpTarget: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeUnlockEvidence: FfiConverterRustBuffer {
+    typealias SwiftType = [UnlockEvidence]
+
+    public static func write(_ value: [UnlockEvidence], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeUnlockEvidence.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UnlockEvidence] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UnlockEvidence]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeUnlockEvidence.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeUnlockResult: FfiConverterRustBuffer {
+    typealias SwiftType = [UnlockResult]
+
+    public static func write(_ value: [UnlockResult], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeUnlockResult.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UnlockResult] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UnlockResult]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeUnlockResult.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeUnlockSpec: FfiConverterRustBuffer {
+    typealias SwiftType = [UnlockSpec]
+
+    public static func write(_ value: [UnlockSpec], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeUnlockSpec.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UnlockSpec] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UnlockSpec]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeUnlockSpec.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceOptionInt32: FfiConverterRustBuffer {
     typealias SwiftType = [Int32?]
 
@@ -7781,6 +8622,16 @@ public func parseImportPayload(payload: String)throws  -> ImportPayload  {
     )
 })
 }
+/**
+ * 全部检测项，按展示顺序。
+ */
+public func unlockCatalog() -> [UnlockSpec]  {
+    return try!  FfiConverterSequenceTypeUnlockSpec.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_func_unlock_catalog(uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -7810,6 +8661,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_func_parse_import_payload() != 9072) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_func_unlock_catalog() != 1319) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_cached_latencies() != 51708) {
@@ -8010,6 +8864,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_storage_info() != 64872) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_unlock() != 51917) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_unlock_probe_definition() != 60933) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_unlock_results() != 53605) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_active_connections() != 4940) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8046,10 +8909,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_zephyr_mobile_core_checksum_method_mihomoclient_version() != 945) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_zephyr_mobile_core_checksum_method_unlockrunner_cancel() != 10009) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_method_unlockrunner_run() != 52596) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_zephyr_mobile_core_checksum_constructor_mobilecore_new() != 15789) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_constructor_mihomoclient_new() != 26630) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_constructor_unlockrunner_new() != 20706) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_method_buildprogress_on_progress() != 65244) {
