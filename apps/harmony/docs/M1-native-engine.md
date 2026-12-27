@@ -31,12 +31,9 @@ storage（核心 + `statfs`）、测速有效期（`setLatencyTtlHours`）、命
 已连接时经 `MihomoClient` 转发：`setMode`、`setGlobalNode` / 场景切换的热切（`selectInGroup`，`needsReload=false` 时）、
 `testGroup`、`closeConnection`、`closeAll`、`setLogLevel`。
 
-### 仍是桩（`internal "not implemented: …"` 或空流）
+### 仍是桩
 
-需要运行中的 mihomo（下文 §2）：`traffic` / `recentTraffic` / `usageToday`、`activeConnections` / `recentHosts`、`logs`、
-`policyGroups` 流 / `groupMembers` / `selectInGroup`、`connectionTrace`、`testLatency`（§14.u 未连接走 TCP 握手、
-连接时走 `zm_url_test`）、`retestScene`、扫描进度。另外：`localProxyCredential`（需要 CSPRNG + 落盘）、
-`needsReload` 的重载与设置 / 订阅变更后的热重载（§16.b③、§16.f E33、E15）、`Corrupt` 时先 `rebuildFromSubscriptions`。
+`sceneFailovers`（场景故障探测，§17.c E21 待真机定后台能力）、`Corrupt` 时先 `rebuildFromSubscriptions`。其余运行中内核接口见下文 §3（M1c）。
 
 ### 测试
 
@@ -107,5 +104,52 @@ storage（核心 + `statfs`）、测速有效期（`setLatencyTtlHours`）、命
 3. **控制口**：UI 进程能否连上扩展进程的 `filesDir/mihomo/ctl.sock`（同沙箱不同进程）；NativeEngine 的运行中接口（traffic / 连接 /
    日志 / 策略组 / 测速）仍是桩，下一步接 `MihomoClient`。
 4. **地理数据**：规则要 geoip / geosite 时 zm_start 前会下载（默认 15 s 上限，走钩子 protect）；可改为核心 `seedKernelGeodata`。
-5. `localProxyCredential`、热重载（`zm_reload` 已有绑定，调用方未接）、x86_64 模拟器目标。
+5. ~~`localProxyCredential`、热重载~~（M1c 已接，见 §3）；x86_64 模拟器目标。
 6. `tools/build-mihomo.sh`（A 的）无需改动：`OUT=$PWD/apps/harmony/native/out`（绝对路径，脚本会 cd）可直接产出到打包目录。
+
+## 3. 运行中内核（M1c，2026-12-28）
+
+libzmihomo.so 只在 VPN 扩展进程里加载；UI 进程的 NativeEngine 分两路拿运行中数据：
+
+| 数据 | 通道 | 说明 |
+|---|---|---|
+| 策略组 / 组成员 / 选择 / 测组、活动连接、最近主机、连接轨迹、关连接、模式、日志级别 | `MihomoClient`（core-ohos，`filesDir/mihomo/ctl.sock`） | 有订阅者且已连接时轮询：连接 / 主机 1 s，策略组 3 s（内容变了才推）。运行中成员 id = `LiveNames.idOf`（64 位 FNV-1a 取负，与库行 id 不相交），`selectInGroup` / `setGlobalNode` 按名字反查。轨迹 `via` = 链去掉首尾，DIRECT → 无节点。未连接：组成员空页、轨迹 `not_running`。 |
+| 流量、今日用量、最近速率 | 扩展写 `filesDir/vpn/live.json`（1 Hz）/ `usage.json`（≤ 5 s + 停止时） | MihomoClient 没有流量接口；契约 §17.c 也定了鸿蒙记账在扩展。`vpn/LiveChannel.ets`：`UsageLedger`（同 Android / iOS：24 小时桶、在线时长、计数变小 = 内核重启、跨天清零、`tunnelStarted` 后首个读数全算）、`TrafficHistory`（300 s，#208 回填）。UI：`traffic()` 只推 3 s 内的新样本；`recentTraffic` = 扩展的最近速率 + 本进程刚读到的；`usageToday` 账本空 = 真实的 0（不造数），regions = 场景 + 全局出口的不同地区，fastest = 有效期内最快。 |
+| 日志 | 扩展把 `zm_logs` 增量 + 自己的行追加到 `vpn/kernel-log.jsonl` | 每行 `{b, n, t, l, m}`（写方启动时刻 + 行号）；> 256 KB 改写为最后 500 行且 ≤ 128 KB。UI 按字节偏移尾读（inode 变 / 变短 → 从头读，只要比上次新的 (b, n)），首次只回放最后 200 行。启动失败时扩展先 drain 内核行再写 `start failed: <code> <message>`，日志页看得到原因。 |
+| 测速 | 本进程 | §14.u 未连接：`tcpPingTargets` → `TcpPinger`（DNS 后 `TCPSocket.connect`，3 s 超时 -1，进程级 32 并发）→ `recordLatencies`。§14.w 已连接：`latencyTestBatch` → **UI 进程**动态加载 MihomoLoader 后 `zm_url_test`（不依赖 zm_start；整个 bundle 在 `blockedApplications`，测速出站不进隧道）→ `recordUrlTest`；加载不了内核或 urlTest 抛错 → 该批退回握手。负 id（运行中成员）跳过。 |
+| 场景重测 | 本进程 | 同 Android：已连接测场景组 + 按 `scanQuery` 扫池（≤ 512、64 一批，`scanProgress`）。 |
+
+### 热重载（§16.b③ / E15 / E33 / §22.a）
+
+- 协议：UI `VpnController.reload(onlyIfChanged)` 写 `vpn/reload.json`（`{generation, seq, onlyIfChanged}`，seq 递增）→ 扩展 `LiveSampler` 4 Hz 读，只认本实例 generation 且比启动时更新的 seq → `ZephyrVpnExtAbility.reloadWith`：重读意图（UI 已 `StartIntentStore.amend` 热生效字段：模式 / DNS / 本地代理，generation 不变；MTU / IPv6 / TUN 栈需重连不改）→ 重读凭据 → `CoreRuntimeConfig.provider` → `NativeTunBridge.reload`（同一 tun fd，`configFingerprint` 不变且 onlyIfChanged → 跳过）→ `zm_reload` → `vpn/reload-result.json`。UI 等 25 s，100 ms 轮询；扩展停了 / 超时 → `core_crashed`。
+- 码：写请求失败按 §16.b① Io（`storage_full` / `internal`）；扩展生成配置失败按 §16.b①；`zm_reload` 失败 `core_crashed`。
+- NativeEngine.`reloadIfRunning`：未连接不做；VPN STARTING → `PendingReload` 排队（合并，有一个强制就强制），`connect()` 后补一次（失败只记日志）；已连接 → amend + reload。断开 / 连接失败丢弃排队。
+- 调用方（同 Android CoreEngine）：`applySceneChange`（不需重载 → 热切，需要 → 重载；失败 `applySceneChange(previous)`）、`setGlobalNode`（needsReload 先重载，然后总是 `selectInGroup("GLOBAL")`；失败恢复原出口；负 id 先按名字换库行）、`overrideHost`（恢复原覆写或 unchanged）、`setSceneException`（恢复原节点或 null）、`setSceneSource`（auto 换点需重载时恢复来源 + 节点）、`setSceneNodeFilter`（恢复原过滤）、`updateSubscription` / `updateAll`（合并一次、onlyIfChanged，更新本身不回滚）、`setActiveSubscription`（顺序变了才重载，不回滚）、`updateSettings`（DNS / 本地代理变了才重载；失败恢复设置、有效期、各订阅间隔并抛错，SettingsStore 不写盘）、`resetLocalProxyCredential`（本地代理开 + 要密码时重载，失败放回旧密码）。`setMode` 热切后也 amend 意图（扩展重启仍是该模式）。
+- `updateSettings` 顺带补了 §16.c / §16.g②：改“自动更新间隔”时对每个 `autoUpdateHours > 0` 的订阅 `setSubscriptionAutoUpdate`。
+
+### 本地代理凭据（§16.g①）
+
+`vpn/LocalProxyCredentials.ets`：`zephyr:<24>`，字母表去掉 0 O 1 l I，`cryptoFramework.createRandom` 拒绝采样（字节 < 224）。存 `@kit.AssetStoreKit`（alias `zephyr.local-proxy-credential`，`DEVICE_FIRST_UNLOCKED`，不进备份），UI 与扩展同一应用身份。只在 UI 进程生成：连接前（`ConnectionCoordinator.ensureCredential`）与运行中打开“需要密码”时先 `get()`；扩展只 `peek()`，读不到 → 本地代理不开并警告，**从不**退回无密码。E12 的私有探测端口鸿蒙未做（§17.c 待定）。
+
+### 地理数据（§20.d）
+
+core-ohos 导出了 `seedKernelGeodata`（index.d.ts），所以三步都做：
+1. `tools/build-hmos.sh` 2d：仓库根 `tools/fetch-geodata.sh`（`tools/geodata.lock` sha256）→ `rawfile/geodata/{geoip.metadb, GeoSite.dat}`（约 12.8 MB，不入库；`GEODATA=0` 关，拉取失败只警告）。
+2. 扩展每次 zm_start 前 `prepareGeodata`：`BundledGeodata.install`（`getRawFdSync` 按 offset/length 分块拷到 `filesDir/mihomo/<name>.<t>.zgtmp` → fsync → 改名；已有不覆盖；残留临时文件清掉）→ `seedKernelGeodata(home)` → 快照齐全 `zm_set_geodata_timeout(0)`，否则 -1（默认 15 s）。都不阻断启动。
+3. `geodata missing:` 原样进内核日志 / 错误详情（扩展写 FAILED 与 `start failed:` 行）。
+另：zm_start 成功后最多等 1.5 s 认 TUN 结论（`TunStartCheck`，同 Android：`Start TUN listening error:` → 停内核、报 `tun start failed: …`）。
+
+### 测试
+
+- `tests/node/cases/live.mjs`（不需要 .so）：TrafficHistory、UsageLedger（重启 / 跨天 / 在线）、usage 编解码、内核日志追加 / 尾读 / 多字节偏移 / 半行 / 轮转不重复 / 新 boot、配置指纹、LiveSampler（live.json、usage 落盘、旧请求与别的 generation 忽略、reload 结果、日志行）、`amend`、凭据（拒绝采样格式、peek / reset / restore、写失败抛、Asset 替身跨实例）、LiveNames、PendingReload、TcpPinger 并发 ≤ 32、geodata 挑选、TUN 结论、`NativeTunBridge.reload`（未运行 / 跳过 / 失败 / 生成配置失败）。
+- `cases/nativeengine.mjs` 的 “nativeengine live” 段（`CORE_OHOS_NODE`）：真实核心 + 假 RuntimeHooks：未连接不重载、连接中排队且 connect 补一次、场景 / 例外 / 设置 / 换密码失败回滚、MTU 不重载、live.json / usage.json / 内核日志进流、控制口不在时报错不造数、握手测速记 -1 并进缓存、retestScene、断开后空页 / `not_running`。
+- 沙箱另一个代理也在同一 worktree 跑 `tests/node/run.sh` 时 `.out/` 会互相删；可把 `tests/node` 拷到 /tmp 用 `REPO=<仓库> sh run.sh` 跑（`model/licenses.mjs` 需要在仓库里跑）。
+
+### 真机待核实（M1c 新增）
+
+1. UI 进程连扩展进程的 `ctl.sock`（同沙箱不同进程，MihomoClient）；连不上时组 / 连接 / 轨迹都只报错，不影响隧道。
+2. UI 进程 dlopen libzmihomo.so 做 `zm_url_test`：Go 运行时在 UI 进程里的内存（应只在已连接测速时加载一次）；出站确实绕过隧道（bundle 在 blockedApplications）。
+3. VPN 扩展进程能否用 `@kit.AssetStoreKit`（扩展 API 白名单）；不能时本地代理按失败关闭不开，需改为 UI 经意图传递或别的安全存储。
+4. `context.resourceManager.getRawFdSync` 在扩展进程可用；13 MB 拷贝耗时（首次启动）。
+5. 扩展每秒原子改写 live.json 的开销 / 闪存写入（必要时降到 2 s 或只在 UI 前台时写）；UI 退后台被冻结后回前台读 usage.json 是否连续。
+6. `zm_reload` 后 ctl.sock 是否重建、NativeEngine 缓存的 MihomoClient 下一次调用能否照常连上。
