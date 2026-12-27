@@ -77,6 +77,8 @@ export class NativeEngine implements ZephyrEngine {
     this.coreDir = NativeEngine.coreDirOf(filesDir);
     this.controllerSocket = filesDir + '/mihomo/ctl.sock';
     const initial: ConnectionState = { status: ConnectionStatus.DISCONNECTED, mode: ProxyMode.RULE };
+    // 重启后恢复核心里已存的全局出口，避免未连接时切全局看不到当前出口
+    initial.globalNodeId = this.globalNodeId();
     this.connection = new StateStream<ConnectionState>(initial);
     if (core !== undefined) {
       this.applyTtl(this.settingsState.value);

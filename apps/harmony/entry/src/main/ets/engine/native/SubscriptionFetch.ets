@@ -159,6 +159,22 @@ export class SubscriptionFetch {
     if (base.length === 0) {
       return undefined;
     }
-    return base.length > SubscriptionFetch.NAME_MAX_CHARS ? base.substring(0, SubscriptionFetch.NAME_MAX_CHARS) : base;
+    return SubscriptionFetch.clipUtf8(base, SubscriptionFetch.NAME_MAX_CHARS);
+  }
+
+  /** 按 UTF-8 字节数截断（不拆码点），§16.i②。 */
+  static clipUtf8(s: string, maxBytes: number): string {
+    let bytes = 0;
+    let out = '';
+    for (const ch of s) {
+      const cp = ch.codePointAt(0) as number;
+      const n = cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+      if (bytes + n > maxBytes) {
+        break;
+      }
+      bytes += n;
+      out += ch;
+    }
+    return out;
   }
 }
