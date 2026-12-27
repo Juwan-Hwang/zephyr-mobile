@@ -98,9 +98,11 @@ private func zGlassCompare(_ image: UIImage, named name: String, file: StaticStr
 /// 偏白（主图）与偏透（备用图，main 上 ios26 run 45630351111 / 45644865763 / 45649070477 / 45658286420
 /// 四次失败拍出的图逐字节相同）。两态在悬浮条上差 ΔE94 最高 ≈21、ΔE>2 的像素约占全图 7%，放宽精度要到 precision≈0.92
 /// 或 perceptualPrecision≈0.79 才能过，等于不再校验悬浮条；改为两张都按默认 0.995 / 0.98 比，任一匹配即过。
+/// floating-bar-dark：同一现象的深色版——悬浮条偏深蓝紫（主图）与偏透（备用图，main 5c0b350 上 ios26 run 45966995680
+/// 失败产物里的实际渲染图；与主图只在悬浮条区域 y≈1506–1613 不同，perceptual 最低 ≈0.824）。同样两张都按默认精度比，任一匹配即过。
 /// 录制模式（.all）只重录主图，备用图需从 CI 失败产物里取出、审过后手动更新。
 enum ZGlassAlternates {
-    static let names: Set<String> = ["floating-bar-light"]
+    static let names: Set<String> = ["floating-bar-light", "floating-bar-dark"]
 
     static func name(for name: String) -> String? {
         names.contains(name) ? "\(name)-alt" : nil
