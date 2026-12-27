@@ -8,7 +8,9 @@
  *   每个 await 之后核对 generation：UI 又写了新意图（断开 / 重连）就放弃本轮。
  * - onDestroy：停 bridge → destroy 连接（回收 fd；fd 系统所有，本进程从不 close）→ 回报 idle + destroyedAt。
  *
- * 待办（需真机 / 内核）：运行时配置（core-ohos runtimeConfig）未实现，所以目前 TunBridges.pick 总是 Simulated；
+ * 运行时配置：真实引擎（intent.allowSimulated = false）或内核胶水可用时，在本进程打开核心（CoreRuntimeConfig）
+ * 并用 runtimeConfig(fd) 生成配置；mihomo 的 NAPI 胶水还没有时走 ConfigProbeTunBridge（建 tun、生成配置后失败关闭）。
+ * 待办（需真机 / 内核）：
  * 按需连接、受信任 Wi‑Fi、网络切换 closeAll、通知同步都还没接（Android 在 ZephyrVpnService 里）。
  * 服务卡片：RUNNING 期间每 CARD_LIVE_REFRESH_MS 读快照推一次卡片（§17.c / #297），teardown 时停。
  */
@@ -24,6 +26,7 @@ import {
 } from './StartIntent';
 import { RuntimeConfigProvider, SimulatedTunBridge, TunBridge, TunBridges } from './TunBridge';
 import { buildVpnConfig } from './VpnConfigBuilder';
+import { CoreRuntimeConfig } from './CoreRuntimeConfig';
 import { CARD_LIVE_REFRESH_MS } from '../widget/CardSnapshot';
 import { CardPush } from '../widget/CardPush';
 
@@ -55,7 +58,7 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
   private simulated: boolean = false;
   private cardTimer: number = -1;
 
-  /** 运行时配置来源（core-ohos runtimeConfig）。TODO：core-ohos 导出后在此接上；undefined → Simulated。 */
+  /** 运行时配置来源（core-ohos runtimeConfig，见 CoreRuntimeConfig）；undefined → Simulated / 失败。 */
   private configProvider: RuntimeConfigProvider | undefined = undefined;
 
   onCreate(want: Want): void {
@@ -105,7 +108,16 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
     this.check(intent.generation);
 
     const filesDir = this.context.filesDir;
-    this.bridge = TunBridges.pick(Mihomo.get(), TunBridges.homeDir(filesDir), this.configProvider);
+    const mihomo = Mihomo.get();
+    // Mock 引擎（允许模拟）且没有内核时不必打开核心（千万级节点库的 mmap 不白占扩展进程内存）。
+    if (!intent.allowSimulated || mihomo.available) {
+      const core = await CoreRuntimeConfig.load(filesDir);
+      this.check(intent.generation);
+      this.configProvider = core !== undefined ? CoreRuntimeConfig.provider(core, intent) : undefined;
+    }
+    this.bridge = TunBridges.pick(mihomo, TunBridges.homeDir(filesDir), this.configProvider, intent.allowSimulated);
+    hilog.info(DOMAIN, TAG, 'bridge %{public}s (mihomo napi %{public}s)', this.bridge.name,
+      mihomo.available ? 'available' : 'missing');
     if (!this.bridge.createsTun) {
       if (!intent.allowSimulated) {
         // Release 不装：没有隧道就不能显示“已连接”而流量直连。

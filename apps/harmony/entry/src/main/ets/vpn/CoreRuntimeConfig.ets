@@ -1,0 +1,124 @@
+/*
+ * VPN 扩展进程里的运行时配置来源（Android CoreEngine.runtimeConfig 的等价物）：在扩展进程里打开与 UI 同一个核心目录
+ * （filesDir/core），取生效订阅（列表第一个），按启动意图 + tun fd 组 RuntimeOptions，调 core-ohos runtimeConfig。
+ * 每次生成前按 §23.c 打一行 runtimeConfigNotes（info，只有键名）。
+ *
+ * 只经 CoreOhos.ets 动态 import libcore_ohos.so：.so 没打包时 load() 返回 undefined，扩展照旧走 Simulated / 失败分支。
+ *
+ * 待补（docs/M1-native-engine.md）：启动意图 v1 只带 mode / mtu / ipv6，DNS、TUN 栈、本地代理用 §16.c 默认值；
+ * 需要把这些设置写进意图（或让扩展读 preferences）后才与设置页一致。
+ */
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { defaultSettings, Settings, TunStack } from '../engine/Model';
+import { Diagnostics } from '../engine/Diagnostics';
+import { CoreCall, CoreErrors } from '../engine/CoreErrors';
+import { CoreBindings, coreDirOf } from '../engine/native/CoreBindings';
+import { StartIntent } from './StartIntent';
+import { RuntimeConfigProvider, TunBridges } from './TunBridge';
+import type {
+  MobileCore, ProxyMode as CoreProxyMode, RuntimeOptions, TunStackKind
+} from 'libcore_ohos.so';
+
+const DOMAIN: number = 0x5A50;
+const TAG: string = 'ZephyrVpnExt';
+
+export class CoreRuntimeConfig {
+  /** mihomo 启动日志级别（§16.h：默认 info，日志页选 debug 时由 MihomoClient 临时调高）。 */
+  static readonly LOG_LEVEL: string = 'info';
+
+  static coreMode(mode: string): CoreProxyMode {
+    if (mode === 'global') {
+      return 'global';
+    }
+    if (mode === 'direct') {
+      return 'direct';
+    }
+    return 'rule';
+  }
+
+  static stack(s: TunStack): TunStackKind {
+    if (s === TunStack.SYSTEM) {
+      return 'system';
+    }
+    if (s === TunStack.MIXED) {
+      return 'mixed';
+    }
+    return 'gvisor';
+  }
+
+  /** 纯函数（node 侧对拍）：意图 + 设置 + tun fd → RuntimeOptions。fd < 0 → 不带 fileDescriptor（仅本地代理，调试用）。 */
+  static options(intent: StartIntent, settings: Settings, tunFd: number, controllerSocket: string): RuntimeOptions {
+    const o: RuntimeOptions = {
+      dns: {
+        fakeIp: settings.dns.fakeIp,
+        nameservers: settings.dns.nameservers.slice(),
+        fallback: settings.dns.fallback.slice(),
+        ipv6: intent.ipv6
+      },
+      tun: {
+        stack: CoreRuntimeConfig.stack(settings.tun.stack),
+        mtu: TunBridges.clampMtu(intent.mtu),
+        ipv6: intent.ipv6,
+        // §16.a⑦：移动端 strict-route 无效，由系统 VPN 框架管路由。
+        strictRoute: false,
+        fileDescriptor: tunFd >= 0 ? tunFd : undefined
+      },
+      mode: CoreRuntimeConfig.coreMode(intent.mode),
+      controllerSocket: controllerSocket,
+      // 鸿蒙不给扩展进程识别连接所属应用的能力。
+      findProcess: false,
+      logLevel: CoreRuntimeConfig.LOG_LEVEL,
+      localProxy: undefined
+    };
+    return o;
+  }
+
+  /** 加载 core-ohos 并打开核心目录；.so 未打包 / 打不开 → undefined（只记日志）。 */
+  static async load(filesDir: string): Promise<MobileCore | undefined> {
+    let b: CoreBindings | undefined = undefined;
+    try {
+      const m = await import('../engine/native/CoreOhos');
+      b = m.coreBindings();
+    } catch (e) {
+      b = undefined;
+    }
+    if (b === undefined) {
+      hilog.warn(DOMAIN, TAG, 'libcore_ohos.so not packaged; no runtime config');
+      return undefined;
+    }
+    try {
+      return b.openCore(coreDirOf(filesDir));
+    } catch (e) {
+      hilog.error(DOMAIN, TAG, 'open core failed: %{public}s', CoreErrors.from(e as Object, CoreCall.OTHER).message);
+      return undefined;
+    }
+  }
+
+  /** RuntimeConfigProvider：resolve undefined = 没有订阅；失败抛 ZephyrError（§16.b①）。 */
+  static provider(core: MobileCore, intent: StartIntent): RuntimeConfigProvider {
+    return async (tunFd: number, controllerUnix: string): Promise<string | undefined> => {
+      let subId = '';
+      try {
+        const subs = core.subscriptions();
+        if (subs.length === 0) {
+          return undefined;
+        }
+        subId = subs[0].id;
+        const line = Diagnostics.runtimeNotesLine(core.runtimeConfigNotes(subId));
+        if (line !== undefined) {
+          hilog.info(DOMAIN, TAG, '%{public}s', line);
+        }
+      } catch (e) {
+        throw CoreErrors.from(e as Object, CoreCall.OTHER);
+      }
+      const opts = CoreRuntimeConfig.options(intent, defaultSettings(), tunFd, controllerUnix);
+      try {
+        const yaml = await core.runtimeConfig(subId, opts);
+        hilog.info(DOMAIN, TAG, 'runtime config built: %{public}d bytes, tun fd %{public}d', yaml.length, tunFd);
+        return yaml;
+      } catch (e) {
+        throw CoreErrors.from(e as Object, CoreCall.OTHER);
+      }
+    };
+  }
+}
