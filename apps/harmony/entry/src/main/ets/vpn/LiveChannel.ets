@@ -379,7 +379,7 @@ export class KernelLogCodec {
   }
 }
 
-/** 扩展进程：追加写。超过 maxBytes 时原子改写为最后 keep 行。 */
+/** 扩展进程：追加写。超过 MAX_BYTES 时原子改写为最后 KEEP 行（且 ≤ MAX_BYTES / 2）。 */
 export class KernelLogWriter {
   static readonly MAX_BYTES: number = 256 * 1024;
   static readonly KEEP: number = 500;
@@ -439,7 +439,18 @@ export class KernelLogWriter {
       return;
     }
     const lines = KernelLogCodec.complete(text);
-    const keep = lines.slice(Math.max(0, lines.length - KernelLogWriter.KEEP));
+    // 最后 KEEP 行，且不超过 MAX_BYTES 的一半（长行时不至于每次追加都改写）。
+    const keep: string[] = [];
+    let bytes = 0;
+    for (let i = lines.length - 1; i >= 0 && keep.length < KernelLogWriter.KEEP; i--) {
+      const b = utf8Bytes(lines[i]) + 1;
+      if (bytes + b > KernelLogWriter.MAX_BYTES / 2 && keep.length > 0) {
+        break;
+      }
+      keep.push(lines[i]);
+      bytes += b;
+    }
+    keep.reverse();
     const body = keep.length > 0 ? keep.join('\n') + '\n' : '';
     writeFileAtomic(this.dir, KERNEL_LOG_FILE, body);
     this.bytes = utf8Bytes(body);
