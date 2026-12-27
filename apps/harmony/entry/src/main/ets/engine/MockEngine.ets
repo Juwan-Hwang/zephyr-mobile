@@ -6,6 +6,7 @@ import {
   SubscriptionDiff, SubscriptionsSummary, TraceOverride, TraceTarget, TrafficSample, UsageSummary, copySettings
 } from './Model';
 import { delay, EventStream, StateStream } from './Stream';
+import { Diagnostics } from './Diagnostics';
 import { ZephyrEngine, ZephyrError } from './ZephyrEngine';
 import { ImportPayloadError, ImportPayloads } from './mock/ImportPayloads';
 import { MockCatalog } from './mock/MockCatalog';
@@ -36,6 +37,8 @@ const DISCONNECT_DELAY_MS: number = 250;
 const TODAY_BYTES: number = 1800000000;
 const BASE_TESTED: number = 41280;
 const FUNNEL_SOURCES: number = 2;
+/** §23.c：mock 订阅 nebula 被运行配置原样保留的键（只有键名与开关）。 */
+const MOCK_RETAINED_KEYS: string[] = ['dns.nameserver-policy', 'hosts', 'sniffer(enable=true)'];
 const FUNNEL_POOL: number = 512;
 const MAX_QUERIES: number = 16;
 
@@ -197,6 +200,7 @@ export class MockEngine implements ZephyrEngine {
       c.status = ConnectionStatus.CONNECTING;
       c.error = undefined;
     });
+    this.logRuntimeNotes(this.subscriptionState.value[0].id); // §23.c：start 前一次
     await delay(this.scaled(CONNECT_DELAY_MS));
     this.patchConnection((c: ConnectionState) => {
       c.status = ConnectionStatus.CONNECTED;
@@ -913,6 +917,49 @@ export class MockEngine implements ZephyrEngine {
       throw new ZephyrError(ErrorCode.SUBSCRIPTION_NOT_FOUND, id);
     }
     this.subscriptionState.value = list.filter((s: Subscription) => s.id !== id);
+  }
+
+  /** §22.a，同核心：移到第一位，其余相对顺序不变；已是第一位不改。运行中且顺序变了 → 模拟热加载（写日志）。 */
+  async setActiveSubscription(id: string): Promise<Subscription[]> {
+    const list = this.subscriptionState.value;
+    const i = list.findIndex((s: Subscription) => s.id === id);
+    if (i < 0) {
+      throw new ZephyrError(ErrorCode.SUBSCRIPTION_NOT_FOUND, 'no subscription ' + id);
+    }
+    if (i === 0) {
+      return list.slice();
+    }
+    const next = [list[i]].concat(list.filter((s: Subscription, j: number) => j !== i));
+    this.subscriptionState.value = next;
+    if (this.connection.value.status === ConnectionStatus.CONNECTED) {
+      this.logRuntimeNotes(id); // §23.c：reloadConfig 前一次
+      this.emitLog(LogLevel.INFO, '[Config] reloaded: active subscription ' + next[0].name);
+    }
+    return next.slice();
+  }
+
+  /** §23.c：mock 订阅保留的键名（nebula 自带 nameserver-policy / hosts / sniffer，其余订阅没有）。 */
+  async runtimeConfigNotes(subscriptionId: string): Promise<string[]> {
+    if (this.subscriptionState.value.find((s: Subscription) => s.id === subscriptionId) === undefined) {
+      throw new ZephyrError(ErrorCode.SUBSCRIPTION_NOT_FOUND, subscriptionId);
+    }
+    return subscriptionId === 'nebula' ? MOCK_RETAINED_KEYS.slice() : [];
+  }
+
+  redactDiagnostic(text: string): string {
+    return Diagnostics.fallbackRedact(text);
+  }
+
+  private logRuntimeNotes(id: string): void {
+    const line = Diagnostics.runtimeNotesLine(id === 'nebula' ? MOCK_RETAINED_KEYS : []);
+    if (line !== undefined) {
+      this.emitLog(LogLevel.INFO, line);
+    }
+  }
+
+  private emitLog(level: LogLevel, message: string): void {
+    const l: LogLine = { at: this.clock(), level: level, message: message };
+    this.logBus.emit(l);
   }
 
   // ── 8. 连接、日志、设置 ──────────────────────────────────────────────────

@@ -110,6 +110,15 @@ export interface ZephyrEngine {
   updateSubscription(id: string): Promise<SubscriptionDiff>;
   updateAll(): Promise<SubscriptionDiff[]>;
   deleteSubscription(id: string): Promise<void>;
+  /**
+   * §22.a：设为生效订阅——移到列表第一位（其余相对顺序不变）并返回新列表；生效订阅 = 列表第一个，平台不另存 id。
+   * 隧道运行中且顺序变了 → 用新的第一个订阅重写运行配置并热加载。不存在 → subscription_not_found。
+   */
+  setActiveSubscription(id: string): Promise<Subscription[]>;
+  /** §23.c：该订阅里被运行配置原样保留的解析 / 嗅探键名（不含取值）；不存在 → subscription_not_found。 */
+  runtimeConfigNotes(subscriptionId: string): Promise<string[]>;
+  /** §22.b：首页折叠「错误详情」显示前的脱敏（折叠空白、URL 去凭据 / 路径 / token、截断 240 字）。同步、不抛。 */
+  redactDiagnostic(text: string): string;
 
   // 8. 连接、日志、设置
   activeConnections(): EventStream<ConnectionInfo[]>;

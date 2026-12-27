@@ -6,6 +6,7 @@ import {
   TrafficSample, UsageSummary, defaultSettings
 } from '../Model';
 import { EventStream, StateStream } from '../Stream';
+import { Diagnostics } from '../Diagnostics';
 import { ZephyrEngine, ZephyrError } from '../ZephyrEngine';
 import { ImportPayloadError, ImportPayloads } from '../mock/ImportPayloads';
 import type { MobileCore } from 'libcore_ohos.so';
@@ -280,6 +281,19 @@ export class NativeEngine implements ZephyrEngine {
 
   deleteSubscription(id: string): Promise<void> {
     return NativeEngine.ni<void>('deleteSubscription');
+  }
+
+  setActiveSubscription(id: string): Promise<Subscription[]> {
+    return NativeEngine.ni<Subscription[]>('setActiveSubscription');
+  }
+
+  runtimeConfigNotes(subscriptionId: string): Promise<string[]> {
+    return NativeEngine.ni<string[]>('runtimeConfigNotes');
+  }
+
+  /** §22.b：core-ohos 尚未导出 redactDiagnostic，先用同形状的 ArkTS 版本（Android 无核心时同样如此）。 */
+  redactDiagnostic(text: string): string {
+    return Diagnostics.fallbackRedact(text);
   }
 
   // ── 8. 连接、日志、设置 ──────────────────────────────────────────────────
