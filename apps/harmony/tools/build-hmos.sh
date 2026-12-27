@@ -13,6 +13,7 @@
 #   HMOS_WORK_DIR  临时副本 + 日志目录（默认 $HMOS_TOOLS_DIR/work/hmos）
 #   ZEPHYR_SIGNING_DIR  私有 zephyr-signing 克隆里含 sign-hap.sh 的目录（如 …/zephyr-signing/harmony）；
 #                       不设则只出未签名 HAP。签名材料从不进本仓库。
+#   NATIVE_LIBS=0  不把 native/out/<abi>/*.so 打进 HAP（默认打包，见 2c）
 #   SIGNED_HAP     签名输出路径（默认 $HMOS_WORK_DIR/zephyr-<mode>-signed.hap）
 #   其余见 tools/env.sh（HMOS_TOOLS_DIR、CLT_DIR、JAVA、NODE、QEMU_X86、X86ROOT）
 set -e
@@ -69,6 +70,18 @@ mkdir -p "$PROJ/entry/src/main/resources/rawfile/licenses"
 for f in LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt; do
   [ -f "$REPO/$f" ] && cp "$REPO/$f" "$PROJ/entry/src/main/resources/rawfile/licenses/$f"
 done
+
+# 2c. 预编译原生库：native/out/<abi>/*.so（native/core-ohos/build.sh 等的产物，不入库）拷进 entry/libs/<abi>/，
+#     hvigor 打进 HAP 的 libs/。NATIVE_LIBS=0 不打包（NativeEngine.create 退回“未打包”，默认 Mock 不受影响）。
+if [ "${NATIVE_LIBS:-1}" = 1 ] && [ -d "$APP/native/out" ]; then
+  for d in "$APP"/native/out/*/; do
+    abi=$(basename "$d")
+    for so in "$d"*.so; do
+      [ -f "$so" ] || continue
+      mkdir -p "$PROJ/entry/libs/$abi" && cp "$so" "$PROJ/entry/libs/$abi/" && echo "native lib: $abi/$(basename "$so")"
+    done
+  done
+fi
 
 # 3. ohpm install 的效果：唯一依赖是本地 file: 类型声明包（libcore_ohos.so）。
 #    用软链模拟，避免 ohpm 去访问网络；缺了它 MobileCore 会被推成 any，报假的 arkts-no-any-unknown。
