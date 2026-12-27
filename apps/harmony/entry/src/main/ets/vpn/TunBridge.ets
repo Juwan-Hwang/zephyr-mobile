@@ -4,7 +4,7 @@
  *
  * fd 归属：VpnConnection.create() 返回的 fd 属于系统 VPN 框架（鸿蒙没有 ParcelFileDescriptor 可 close），
  * 由 VpnConnection.destroy() 回收。桥和内核都 **不得 close 它**：stop() 只停内核；生成给 mihomo 的配置里
- * tun.file-descriptor 指向它，mihomo 停止时也不能关（core-ohos 的 runtimeConfig 负责置位，待实现）。
+ * tun.file-descriptor 指向它，mihomo 停止时也不能关（core-ohos 的 runtimeConfig 置 tun.file-descriptor）。
  */
 import { fileIo } from '@kit.CoreFileKit';
 import { MihomoNative } from './MihomoNative';
@@ -96,6 +96,47 @@ export class NativeTunBridge implements TunBridge {
   }
 }
 
+/**
+ * M1 过渡：有核心（runtimeConfig）但还没有 mihomo 的 NAPI 胶水（MihomoNative.available = false）时，真实引擎走这里：
+ * 照常建 tun、拿 fd、生成运行配置（核实 fd 写进 tun.file-descriptor、§23.c notes 打日志），然后**失败关闭**——
+ * 没人读 tun 就不能报“已连接”（流量会被黑洞），扩展按 core_crashed 回报并拆掉 tun。
+ */
+export class ConfigProbeTunBridge implements TunBridge {
+  readonly createsTun: boolean = true;
+  readonly name: string = 'config-probe';
+  static readonly MISSING: string = 'libzmihomo napi not available';
+  private homeDir: string;
+  private config: RuntimeConfigProvider;
+  /** 最近一次生成的配置长度（字节，0 = 未生成），测试 / 诊断用；配置正文含节点凭据，不落盘也不进日志。 */
+  lastConfigBytes: number = 0;
+
+  constructor(homeDir: string, config: RuntimeConfigProvider) {
+    this.homeDir = homeDir;
+    this.config = config;
+  }
+
+  async start(tunFd: number): Promise<string | undefined> {
+    if (tunFd < 0) {
+      return 'invalid tun fd ' + tunFd;
+    }
+    let cfg: string | undefined;
+    try {
+      cfg = await this.config(tunFd, TunBridges.controllerSocket(this.homeDir));
+    } catch (e) {
+      return e instanceof Error ? (e as Error).message : 'runtime config failed';
+    }
+    if (cfg === undefined) {
+      return 'no active subscription';
+    }
+    this.lastConfigBytes = cfg.length;
+    return ConfigProbeTunBridge.MISSING + ' (runtime config ok: ' + cfg.length + ' bytes, tun fd ' + tunFd + ')';
+  }
+
+  stop(): void {
+    // 没有内核可停。
+  }
+}
+
 export class TunBridges {
   /** VPN 进程的 Go 软上限（与 Android 相同：核心稳态 ≤ 60 MB RSS）。 */
   static readonly MEMORY_LIMIT: number = 48 * 1024 * 1024;
@@ -130,10 +171,17 @@ export class TunBridges {
     return d;
   }
 
-  /** 内核可用且有配置来源 → Native；否则 Simulated（调用方再按 allowSimulated 决定是否算失败）。 */
-  static pick(mihomo: MihomoNative, homeDir: string, config: RuntimeConfigProvider | undefined): TunBridge {
+  /**
+   * 内核可用且有配置来源 → Native；有配置来源但内核胶水缺失且不允许模拟（真实引擎）→ ConfigProbe（建 tun + 生成配置后失败关闭）；
+   * 否则 Simulated（调用方再按 allowSimulated 决定是否算失败）。
+   */
+  static pick(mihomo: MihomoNative, homeDir: string, config: RuntimeConfigProvider | undefined,
+    allowSimulated: boolean): TunBridge {
     if (mihomo.available && config !== undefined) {
       return new NativeTunBridge(mihomo, homeDir, config);
+    }
+    if (config !== undefined && !allowSimulated) {
+      return new ConfigProbeTunBridge(homeDir, config);
     }
     return new SimulatedTunBridge();
   }

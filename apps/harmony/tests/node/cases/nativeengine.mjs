@@ -79,3 +79,35 @@ try {
   rmSync(dir, { recursive: true, force: true });
 }
 if (bad) process.exit(1);
+
+// ── M1 VPN 通路：扩展进程的 runtimeConfig（同一核心目录，tun fd 写进配置，§23.c notes）──────────────
+if (process.env.CORE_OHOS_NODE) {
+  const { CoreRuntimeConfig } = await import('../.out/rt/vpn/CoreRuntimeConfig.ts');
+  const { ConfigProbeTunBridge, TunBridges } = await import('../.out/rt/vpn/TunBridge.ts');
+  const { defaultSettings } = await import('../.out/rt/engine/Model.ts');
+  const d2 = mkdtempSync(join(tmpdir(), 'zrc-'));
+  let bad2 = 0;
+  const ok2 = (c, m) => { if (!c) { bad2++; console.log('FAIL', m); } };
+  try {
+    const ui = await NativeEngine.create(d2);
+    const intent = { v: 1, generation: 1, active: true, at: 0, auto: false, mode: 'global', mtu: 100000, ipv6: false, excludedApps: [], allowSimulated: false };
+    const opts = CoreRuntimeConfig.options(intent, defaultSettings(), 42, '/x/ctl.sock');
+    ok2(opts.tun.fileDescriptor === 42 && opts.tun.mtu === 9000 && opts.mode === 'global' && opts.tun.stack === 'gvisor' && !opts.tun.strictRoute, 'options');
+    ok2(CoreRuntimeConfig.options(intent, defaultSettings(), -1, 's').tun.fileDescriptor === undefined, 'no fd → no tun fd');
+    const core0 = await CoreRuntimeConfig.load(d2);
+    ok2(core0 !== undefined, 'ext opens core');
+    ok2(await CoreRuntimeConfig.provider(core0, intent)(42, '/x/ctl.sock') === undefined, 'no subscription → undefined');
+    await ui.importSubscription('clipboard', 'proxies:\n  - {name: a, server: a.example, port: 443, type: trojan, password: p}\nsniffer:\n  enable: true\nrules:\n  - MATCH,a\n');
+    const core = await CoreRuntimeConfig.load(d2); // 扩展进程启动时重新打开（看到 UI 刚导入的订阅）
+    const yaml = await CoreRuntimeConfig.provider(core, intent)(42, '/x/ctl.sock');
+    ok2(typeof yaml === 'string' && /file-descriptor:\s*42/.test(yaml), 'runtime config carries tun fd');
+    ok2(yaml.includes('/x/ctl.sock') && /mode:\s*global/.test(yaml), 'controller socket + mode');
+    const home = TunBridges.homeDir(d2);
+    const cp = new ConfigProbeTunBridge(home, CoreRuntimeConfig.provider(core, intent));
+    const err = await cp.start(42);
+    ok2(err.startsWith(ConfigProbeTunBridge.MISSING) && cp.lastConfigBytes > 0, 'config-probe with real core: ' + err);
+  } finally {
+    rmSync(d2, { recursive: true, force: true });
+  }
+  if (bad2) { console.log('runtimeconfig FAILED'); process.exit(1); } else console.log('runtimeconfig ok');
+}
