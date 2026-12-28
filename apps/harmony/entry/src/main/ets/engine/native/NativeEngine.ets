@@ -1221,28 +1221,30 @@ export class NativeEngine implements ZephyrEngine {
     }
   }
 
-  /** auto 换点需要重载时失败回滚来源与节点（§16.b③）；不需要时已连接就热切（失败不报，同 Android）。 */
+  /** auto 换点需要重载时失败回滚来源与节点（§16.b③）；不需要时已连接就热切，热切失败同样回滚并抛出（HeyDeer #362）。 */
   async setSceneSource(sceneId: string, source: SceneSource): Promise<NodeSummary | undefined> {
     const now = this.clock();
     const old = this.findScene(sceneId);
     const a = this.call(CoreCall.OTHER, (c: MobileCore) => c.setSceneSource(sceneId, NativeEngine.coreSceneSource(source), now));
     if (a !== null) {
+      const undo = () => {
+        const c = this.requireCore();
+        if (old !== undefined) {
+          // Quiet：setSceneSource(Auto) 会立刻换到最优节点，回滚不该触发（#359）
+          c.setSceneSourceQuiet(sceneId, old.source);
+        }
+        const prev = a.previous;
+        if (prev !== undefined && prev !== null) {
+          c.applySceneChange(sceneId, prev, this.clock());
+        }
+      };
       if (a.needsReload) {
-        await this.rollbackOnFailure(() => {
-          const c = this.requireCore();
-          if (old !== undefined) {
-            // Quiet：setSceneSource(Auto) 会立刻换到最优节点，回滚不该触发（#359）
-            c.setSceneSourceQuiet(sceneId, old.source);
-          }
-          const prev = a.previous;
-          if (prev !== undefined && prev !== null) {
-            c.applySceneChange(sceneId, prev, this.clock());
-          }
-        }, () => this.reloadIfRunning());
+        await this.rollbackOnFailure(undo, () => this.reloadIfRunning());
       } else {
         const l = this.live();
         if (l !== undefined) {
-          await this.selectOn(l, a).catch(() => {});
+          // 热切失败要传出去并回滚（HeyDeer #362）：不能让核心记着隧道没采纳的节点。
+          await this.rollbackOnFailure(undo, () => this.selectOn(l, a));
         }
       }
     }
