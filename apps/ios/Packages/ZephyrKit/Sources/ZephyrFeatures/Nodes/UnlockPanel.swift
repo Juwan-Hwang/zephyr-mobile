@@ -139,7 +139,9 @@ public struct UnlockPanel: View {
     }
 
     public var body: some View {
-        Group {
+        // 容器必须始终有子视图：目录为空时若 Group 里什么都没有，下面的 .task 不会触发，目录永远读不到、面板永远不出现。
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear.frame(height: 0).accessibilityHidden(true)
             if !model.catalog.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     ZSectionHeader(LocalizedStringKey(ZL.tr("解锁检测")))
