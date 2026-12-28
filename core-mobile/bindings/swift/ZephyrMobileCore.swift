@@ -5879,6 +5879,16 @@ public struct SubscriptionDiff: Equatable, Hashable {
      * 平台层在更新后对受影响场景重测时置 true
      */
     public var scenesRetested: Bool
+    /**
+     * 生效正文（§26：有脚本时是脚本结果）的内容变了：按 YAML 结构比较，键顺序算变化，注释 / 缩进 / 引号不算
+     * （桌面 f157078f `profile_changed`）。false = 只有用量 / 到期等元数据变了，运行配置不变，不必重载（契约 §29）。
+     * 首次导入恒 true。
+     */
+    public var contentChanged: Bool
+    /**
+     * 该订阅是生效订阅（订阅列表第一个，§22.a，运行配置读它）。与 `content_changed` 同为 true 时隧道运行中需要重载（§29）。
+     */
+    public var isActive: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -5888,12 +5898,22 @@ public struct SubscriptionDiff: Equatable, Hashable {
          */overridesKept: Bool, 
         /**
          * 平台层在更新后对受影响场景重测时置 true
-         */scenesRetested: Bool) {
+         */scenesRetested: Bool, 
+        /**
+         * 生效正文（§26：有脚本时是脚本结果）的内容变了：按 YAML 结构比较，键顺序算变化，注释 / 缩进 / 引号不算
+         * （桌面 f157078f `profile_changed`）。false = 只有用量 / 到期等元数据变了，运行配置不变，不必重载（契约 §29）。
+         * 首次导入恒 true。
+         */contentChanged: Bool = false, 
+        /**
+         * 该订阅是生效订阅（订阅列表第一个，§22.a，运行配置读它）。与 `content_changed` 同为 true 时隧道运行中需要重载（§29）。
+         */isActive: Bool = false) {
         self.addedNodes = addedNodes
         self.removedNodes = removedNodes
         self.ruleChanges = ruleChanges
         self.overridesKept = overridesKept
         self.scenesRetested = scenesRetested
+        self.contentChanged = contentChanged
+        self.isActive = isActive
     }
 
     
@@ -5916,7 +5936,9 @@ public struct FfiConverterTypeSubscriptionDiff: FfiConverterRustBuffer {
                 removedNodes: FfiConverterInt64.read(from: &buf), 
                 ruleChanges: FfiConverterInt64.read(from: &buf), 
                 overridesKept: FfiConverterBool.read(from: &buf), 
-                scenesRetested: FfiConverterBool.read(from: &buf)
+                scenesRetested: FfiConverterBool.read(from: &buf), 
+                contentChanged: FfiConverterBool.read(from: &buf), 
+                isActive: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -5926,6 +5948,8 @@ public struct FfiConverterTypeSubscriptionDiff: FfiConverterRustBuffer {
         FfiConverterInt64.write(value.ruleChanges, into: &buf)
         FfiConverterBool.write(value.overridesKept, into: &buf)
         FfiConverterBool.write(value.scenesRetested, into: &buf)
+        FfiConverterBool.write(value.contentChanged, into: &buf)
+        FfiConverterBool.write(value.isActive, into: &buf)
     }
 }
 
