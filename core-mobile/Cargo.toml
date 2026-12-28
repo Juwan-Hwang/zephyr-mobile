@@ -32,14 +32,25 @@ reqwest = { version = "0.13.5", default-features = false, features = ["socks", "
 tokio = { version = "1", features = ["rt", "time", "net", "sync"], optional = true }
 futures-util = { version = "0.3", default-features = false, optional = true }
 webpki-root-certs = { version = "1", optional = true }
+# 可选 `script`（契约 §26）：订阅覆写脚本，复用桌面同一套 clash-prism-script（rquickjs / QuickJS-ng，纯解释器无 JIT）。
+# 0.3.1 起 rquickjs 0.15（修 RUSTSEC-2026-0709）；它依赖 clash-prism-core 0.3.1，与 zephyr-core 用的 0.1.5 并存（不同 semver，互不影响）。
+clash-prism-script = { version = "0.3.1", optional = true }
+# 与 clash-prism-script 同一份 rquickjs：只用来在执行前做"只编译不执行"的语法检查，把 SyntaxError 准确归类（§26.c）
+rquickjs = { version = "0.15", default-features = false, features = ["std"], optional = true }
+
+# rquickjs-sys 0.15 自带的绑定不含 iOS / Android / OpenHarmony 目标，这些目标用 bindgen 现生成（需要 libclang，见 contract §26.f）；
+# 主机（macOS / Linux x86_64 / aarch64）用自带绑定，本地与 CI core 任务不需要 libclang。
+[target.'cfg(any(target_os = "ios", target_os = "android", target_env = "ohos"))'.dependencies]
+rquickjs-sys = { version = "0.15", features = ["bindgen"], optional = true }
 
 [dev-dependencies]
 tempfile = "3"
 
 [features]
-# 默认带 unlock：iOS / Android App 进程用。iOS PacketTunnel 不链接 core-mobile；鸿蒙 core-ohos 用 default-features = false 后按需再开。
-default = ["uniffi", "unlock"]
+# 默认带 unlock、script：iOS / Android App 进程用。iOS PacketTunnel 不链接 core-mobile；鸿蒙 core-ohos 用 default-features = false 后按需再开。
+default = ["uniffi", "unlock", "script"]
 uniffi = ["dep:uniffi", "zephyr-core/uniffi"]
+script = ["dep:clash-prism-script", "dep:rquickjs", "dep:rquickjs-sys"]
 unlock = ["dep:zephyr-unlock", "dep:reqwest", "dep:tokio", "dep:futures-util", "dep:webpki-root-certs"]
 
 [profile.release]

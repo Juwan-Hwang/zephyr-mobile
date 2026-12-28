@@ -9,6 +9,7 @@
 //! - `import_payload`：二维码 / 剪贴板导入载荷解析（contract §15）
 //! - `fetch_policy`：订阅拉取的 SSRF 判定（contract §16.i）
 //! - `diagnostic`：错误详情脱敏（contract §22.b）
+//! - `script` / `script_api`：订阅覆写脚本（feature `script` 带 QuickJS，contract §26）
 //! - `unlock`（feature `unlock`）：AI / 流媒体解锁检测，复用桌面 zephyr-unlock（contract §24）
 
 #![allow(clippy::type_complexity)] // 索引/缓存元组类型集中在少数内部函数，拆别名反而难读
@@ -35,6 +36,8 @@ pub mod runtime_config;
 pub mod runtime_dns;
 pub mod scene_api;
 pub mod scenes;
+pub mod script;
+pub mod script_api;
 pub mod subs;
 pub mod subscription;
 #[cfg(feature = "unlock")]

@@ -106,6 +106,9 @@ jobs:
       - name: clippy 零警告（--no-default-features --features unlock：不带 uniffi 时解锁检测模块也能编，鸿蒙 core-ohos 打开 unlock 的方式，契约 §24.e）
         working-directory: core-mobile
         run: cargo clippy --lib --tests --no-default-features --features unlock -- -D warnings
+      - name: clippy 零警告（--no-default-features --features script：不带 uniffi 时覆写脚本模块也能编，鸿蒙 core-ohos 打开 script 的方式，契约 §26.f）
+        working-directory: core-mobile
+        run: cargo clippy --lib --tests --no-default-features --features script -- -D warnings
       - name: rustdoc 零警告
         working-directory: core-mobile
         env: { RUSTDOCFLAGS: '-D warnings' }
@@ -118,6 +121,12 @@ jobs:
         run: cargo test --release --test full_scale -- --ignored
       - name: UniFFI 绑定无漂移
         run: tools/gen-bindings.sh --check
+      - name: 绑定漂移时重新生成并上传（artifact uniffi-bindings，解压到 core-mobile/bindings 即可；本地无法构建时用）
+        if: failure()
+        run: tools/gen-bindings.sh
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: uniffi-bindings, path: core-mobile/bindings, retention-days: 7, if-no-files-found: ignore }
       - uses: actions/setup-go@v5
         with: { go-version: '1.27', cache-dependency-path: mihomo-mobile/go.sum }
       - name: 地理数据快照（tools/fetch-geodata.sh，按 tools/geodata.lock 校验 sha256；供各端打包，docs/geodata.md）
@@ -195,6 +204,19 @@ jobs:
           export CMAKE_TOOLCHAIN_FILE_aarch64_unknown_linux_ohos=$OHOS_NDK_HOME/build/cmake/ohos.toolchain.cmake
           ls -la "$CMAKE_TOOLCHAIN_FILE_aarch64_unknown_linux_ohos"
           cargo build --lib --target aarch64-unknown-linux-ohos --no-default-features --features unlock
+      - name: core-mobile + script → aarch64-unknown-linux-ohos（契约 §26.f：探测 rquickjs-sys bindgen 交叉编译；core-ohos 默认不开 script，本步不阻塞）
+        working-directory: core-mobile
+        continue-on-error: true
+        run: |
+          sudo apt-get install -y --no-install-recommends libclang-dev >/dev/null
+          LIBCLANG_PATH=$(dirname "$(ls /usr/lib/llvm-*/lib/libclang.so | sort -V | tail -1)")
+          export LIBCLANG_PATH
+          export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_LINKER=$OHOS_LLVM_BIN/aarch64-unknown-linux-ohos-clang
+          export CC_aarch64_unknown_linux_ohos=$OHOS_LLVM_BIN/aarch64-unknown-linux-ohos-clang
+          export CXX_aarch64_unknown_linux_ohos=$OHOS_LLVM_BIN/aarch64-unknown-linux-ohos-clang++
+          export AR_aarch64_unknown_linux_ohos=$OHOS_LLVM_BIN/llvm-ar
+          export BINDGEN_EXTRA_CLANG_ARGS_aarch64_unknown_linux_ohos="--sysroot=$OHOS_NDK_HOME/sysroot"
+          cargo build --lib --target aarch64-unknown-linux-ohos --no-default-features --features script
       - name: libcore_ohos.so（apps/harmony/native/core-ohos/build.sh，release + check-ohos-so.sh）
         run: CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" apps/harmony/native/core-ohos/build.sh
       - uses: actions/upload-artifact@v4
@@ -379,6 +401,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         if: steps.ncache.outputs.cache-hit != 'true'
         with: { workspaces: core-mobile }
+      - name: libclang（feature script：rquickjs-sys 对 Android 目标用 bindgen，契约 §26.f）
+        if: steps.ncache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get install -y --no-install-recommends libclang-dev >/dev/null
+          echo "LIBCLANG_PATH=$(dirname "$(ls /usr/lib/llvm-*/lib/libclang.so | sort -V | tail -1)")" >> "$GITHUB_ENV"
       - name: core-mobile .so（→ core-engine/src/main/jniLibs，不入库）
         if: steps.ncache.outputs.cache-hit != 'true'
         run: cargo install cargo-ndk --locked && ABIS="arm64-v8a x86_64" tools/build-android-libs.sh

@@ -1,5 +1,7 @@
 # 移动端脚本覆写设计（草案）
 
+> **实现状态（2026-12-29）**：core 已按本稿第三节实现 v1 子集——每订阅一段 JS、订阅物化时执行、禁止键恢复、32 MB / 3 秒、无跨运行 KV，接口与差异见契约 §26（`setOverrideScript` / `overrideScript` / `overrideScriptStatus` / `testOverrideScript` / `overrideScriptSupported`）。第四节的覆写列表模型（多脚本、作用域、排序、远程、导入导出、Prism YAML）未做，见 §26.g。
+
 **一、桌面现状**（origin/main 44e89020）
 - 存储：`prism/overrides/meta.json` 加 `{id}.js` / `{id}.prism.yaml`。每项有 enabled、order、global/profile_ids、Local/Remote(url)。数据模型已在 `zephyr_core::config::OverrideItem/OverrideLog`，带 uniffi derive。
 - 时机：`override_apply_all` 在内核启动后对 `run_config.yaml` 执行：先跑 Prism YAML 批次，再跑 JS 批次。JS 批次只加载一次配置，在内存里依次执行 `ScriptRuntime::execute_with_write`，写回一次，热重载一次。单个脚本失败不会中断整个批次。限流为每 10 秒 5 次。

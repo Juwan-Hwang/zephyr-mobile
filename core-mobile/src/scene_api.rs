@@ -631,7 +631,7 @@ pub(crate) mod tests {
     use crate::subs::FetchedSubscription;
     use serde_yaml::Value;
 
-    fn opts() -> RuntimeOptions {
+    pub(crate) fn opts() -> RuntimeOptions {
         RuntimeOptions {
             dns: DnsConfig { fake_ip: true, nameservers: vec!["https://dns.alidns.com/dns-query".into()], fallback: vec![], ipv6: false },
             tun: TunConfig { stack: TunStackKind::Gvisor, mtu: 9000, ipv6: false, strict_route: true, file_descriptor: None },
