@@ -39,14 +39,14 @@ final class L2PagesSnapshotTests: XCTestCase {
     /// 未连接时按钮禁用并提示连接后可检测。
     func testUnlockPanel() async {
         let node: NodeId = 100_000_000
-        await zAssertSnapshots(named: "unlock", variants: [.dark, .light, .englishDark], layout: .fitWidth(393), settle: 0.8) { variant in
+        await zAssertSnapshots(named: "unlock", variants: [.dark, .light, .englishDark], layout: .fitWidthAfterSettle(393), settle: 0.8) { variant in
             let engine = await SnapshotFixtures.engine(accent: variant.accent)
             _ = try? await engine.runUnlockCheck(nodeId: node, ids: [])
             return UnlockPanel(engine: engine, nodeId: node)
                 .padding(.horizontal, ZTokens.Layout.pageMargin)
                 .padding(.bottom, ZTokens.Space.n5)
         }
-        await zAssertSnapshots(named: "unlock-offline", variants: [.dark], layout: .fitWidth(393), settle: 0.8) { variant in
+        await zAssertSnapshots(named: "unlock-offline", variants: [.dark], layout: .fitWidthAfterSettle(393), settle: 0.8) { variant in
             let engine = await SnapshotFixtures.engine(connected: false, accent: variant.accent)
             return UnlockPanel(engine: engine, nodeId: node)
                 .padding(.horizontal, ZTokens.Layout.pageMargin)
