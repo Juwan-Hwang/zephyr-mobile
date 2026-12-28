@@ -140,7 +140,7 @@ export class SubscriptionFetch {
   /** 剩余预算到了就以超时失败（底层请求另有同样的 readTimeout，到点自己结束）。 */
   private static withDeadline<T>(p: Promise<T>, ms: number): Promise<T> {
     let timer: number = -1;
-    const expire = new Promise<T>((resolve: (v: T) => void, reject: (e: Error) => void) => {
+    const expire = new Promise<T>((resolve, reject) => {
       timer = setTimeout(() => {
         reject(new ZephyrError(ErrorCode.SUBSCRIPTION_FETCH_FAILED, 'fetch: timed out'));
       }, ms);

@@ -16,7 +16,7 @@ import { MemoryBackend, SettingsStore } from './SettingsStore';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ToastCenter, ToastEvent } from './ToastCenter';
 import { screenReaderOn } from '../common/A11y';
-import { AutoUpdateEnv, SubscriptionAutoUpdate } from './SubscriptionAutoUpdate';
+import { AutoUpdateEnv, AutoUpdateTarget, SubscriptionAutoUpdate } from './SubscriptionAutoUpdate';
 import { Settings } from '../engine/Model';
 
 export const ENGINE_KEY: string = 'zephyr.engine';
@@ -58,7 +58,9 @@ export class AppServices {
         onWifi: (): boolean => SubscriptionAutoUpdate.deviceOnWifi(),
         settings: (): Settings => engine.settings().value
       };
-      this.autoUpdate = new SubscriptionAutoUpdate(engine as NativeEngine, env);
+      const native = engine as NativeEngine;
+      const target: AutoUpdateTarget = { updateDue: (): Promise<string[]> => native.updateDue() };
+      this.autoUpdate = new SubscriptionAutoUpdate(target, env);
       this.autoUpdate.start(engine.connectionState());
     } else {
       this.autoUpdate = undefined;
