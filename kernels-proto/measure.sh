@@ -9,8 +9,11 @@ set -euo pipefail
 cd "$(dirname "$0")"
 export GOTOOLCHAIN=local GOFLAGS=-mod=mod
 MIHOMO_TAGS="with_gvisor"
-# sing-box experimental/libbox 移动端 tags（cmd/internal/build_libbox：sharedTags 去掉 with_naive_outbound，见 FINDINGS.md）
-SB_TAGS="with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,with_usbip,with_openvpn,with_openconnect,http2legacy,badlinkname,tfogo_checklinkname0,with_tailscale,ts_omit_logtail,ts_omit_ssh,ts_omit_drive,ts_omit_taildrop,ts_omit_webclient,ts_omit_doctor,ts_omit_capture,ts_omit_kube,ts_omit_aws,ts_omit_synology,ts_omit_bird"
+# sing-box experimental/libbox 移动端 tags（cmd/internal/build_libbox：sharedTags 去掉 with_naive_outbound，见 FINDINGS.md），
+# 另外去掉 with_tailscale（及 ts_omit_*）：mihomo（with_gvisor && !no_tailscale）链进 metacubex/tailscale，
+# sing-box with_tailscale 链进 sagernet/tailscale，两个 fork 的 tsweb/varz 在 init 里 expvar.Publish 同名变量
+# （process_start_unix_time），进程 / .so 加载即 panic。tailscale 出站由 mihomo 提供。
+SB_TAGS="with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,with_usbip,with_openvpn,with_openconnect,http2legacy,badlinkname,tfogo_checklinkname0"
 SBV=$(go list -m -f '{{.Version}}' github.com/sagernet/sing-box)
 MV=$(go list -m -f '{{.Version}}' github.com/metacubex/mihomo)
 LDF="-s -w -buildid= -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=${SBV#v} -X github.com/metacubex/mihomo/constant.Version=$MV"
