@@ -478,6 +478,9 @@
     <string name="settings_trusted_wifi_always_on">Управляется системной функцией «Постоянная VPN»</string>
     <string name="notif_paused_trusted">Отключено в сети «%1$s». Подключится снова, когда вы её покинете.</string>
     <string name="settings_password_required">Требовать пароль</string>
+    <string name="settings_kernel">Ядро</string>
+    <string name="settings_kernel_hint">При смене подключение перезапустится</string>
+    <string name="settings_kernel_unavailable">%1$s не поддерживается на этом устройстве. Используется %2$s.</string>
     <string name="trusted_wifi_disconnect">Отключаться в этих сетях Wi‑Fi</string>
     <string name="trusted_wifi_footer">Отключается в этих сетях Wi‑Fi и подключается снова, когда вы их покидаете.</string>
     <string name="trusted_wifi_networks">Сети</string>

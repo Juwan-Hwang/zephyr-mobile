@@ -385,6 +385,9 @@
     <string name="settings_trusted_wifi_always_on">Do «VPN luôn bật» của hệ thống quản lý</string>
     <string name="notif_paused_trusted">Đã ngắt kết nối trên “%1$s”. Sẽ kết nối lại khi bạn rời đi.</string>
     <string name="settings_password_required">Yêu cầu mật khẩu</string>
+    <string name="settings_kernel">Lõi</string>
+    <string name="settings_kernel_hint">Kết nối lại khi thay đổi</string>
+    <string name="settings_kernel_unavailable">Thiết bị này không hỗ trợ %1$s. Đang dùng %2$s.</string>
     <string name="trusted_wifi_disconnect">Ngắt kết nối khi dùng các Wi‑Fi này</string>
     <string name="trusted_wifi_footer">Tự ngắt kết nối trên các Wi‑Fi này và kết nối lại khi bạn rời đi.</string>
     <string name="trusted_wifi_networks">Mạng</string>

@@ -440,6 +440,9 @@
     <string name="settings_trusted_wifi_always_on">توسط «VPN همیشه روشن» سیستم مدیریت می‌شود</string>
     <string name="notif_paused_trusted">در «%1$s» قطع شد. پس از خروج دوباره وصل می‌شود.</string>
     <string name="settings_password_required">نیاز به گذرواژه</string>
+    <string name="settings_kernel">هسته</string>
+    <string name="settings_kernel_hint">با تغییر، دوباره وصل می‌شود</string>
+    <string name="settings_kernel_unavailable">%1$s در این دستگاه پشتیبانی نمی‌شود. از %2$s استفاده می‌شود.</string>
     <string name="trusted_wifi_disconnect">قطع اتصال در این شبکه‌های Wi‑Fi</string>
     <string name="trusted_wifi_footer">در این شبکه‌های Wi‑Fi قطع می‌شود و پس از خروج دوباره وصل می‌شود.</string>
     <string name="trusted_wifi_networks">شبکه‌ها</string>

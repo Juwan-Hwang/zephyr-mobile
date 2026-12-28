@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,8 +53,11 @@ import com.zephyr.design.theme.ZTheme
 import com.zephyr.design.tokens.ZAccent
 import com.zephyr.engine.Accent
 import com.zephyr.engine.Appearance
+import com.zephyr.engine.KernelKind
+import com.zephyr.engine.Kernels
 import com.zephyr.engine.Settings
 import com.zephyr.engine.StorageInfo
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** "节点 0.6 GB · 规则 1.9 GB · 可用 3.1 GB": all three in the unit of the largest (review And-6, prototype / iOS). */
@@ -91,6 +95,14 @@ fun SettingsScreen(back: BackTo, onLogs: () -> Unit = {}, onTrustedWifi: () -> U
                     subtitle = "127.0.0.1:${s.localProxyPort}" + if (s.localProxyAuth) " · " + stringResource(R.string.settings_password_required) else "",
                     value = stringResource(if (s.localProxyEnabled) R.string.common_on else R.string.common_off), chevron = true, onClick = onLocalProxy,
                 )
+                KernelRow(s, remember { engine.availableKernels() }) { k ->
+                    scope.launch {
+                        // §27.a: saved first, then a running tunnel restarts with the new kernel.
+                        val applied = runCatching { engine.updateSettings(engine.settings().first().copy(kernel = k)) }
+                            .onFailure { android.util.Log.w("Zephyr", "kernel not saved: ${it.message}") }.isSuccess
+                        if (applied) AppGraph.connection.reconnect()
+                    }
+                }
             }
             ZSectionHeader(stringResource(R.string.settings_section_testing), Modifier.padding(top = 12.dp))
             ZListGroup {
@@ -204,5 +216,26 @@ private fun TrustedWifiRow(s: Settings, onClick: () -> Unit) {
         value = joinList(s.trustedWifi).ifEmpty { stringResource(R.string.common_none) },
         chevron = true,
         onClick = onClick,
+    )
+}
+
+/**
+ * Contract §27.a / §27.h: kernel choice. Shown only when this build offers more than one kernel (the default build's
+ * `zs_*` are stubs, and core cannot render sing-box config yet), or when the stored choice is not available here and
+ * runs as mihomo — then the subtitle says so and the stored value is kept.
+ */
+@Composable
+internal fun KernelRow(s: Settings, available: List<KernelKind>, onSelect: (KernelKind) -> Unit) {
+    val fellBack = Kernels.fellBack(s.kernel, available)
+    if (available.size < 2 && !fellBack) return
+    ZDivider()
+    ChoiceRow(
+        stringResource(R.string.settings_kernel),
+        available.map { it to Kernels.displayName(it) },
+        Kernels.effective(s.kernel, available),
+        onSelect = onSelect,
+        subtitle = if (fellBack) {
+            stringResource(R.string.settings_kernel_unavailable, Kernels.displayName(s.kernel), Kernels.displayName(KernelKind.MIHOMO))
+        } else stringResource(R.string.settings_kernel_hint),
     )
 }

@@ -60,6 +60,12 @@ class ZephyrVpnService : VpnService() {
                 return START_NOT_STICKY
             }
             ACTION_TOGGLE_MODE -> scope.launch { toggleMode() }
+            // Contract §27.a: a kernel change applies on reconnect (stop the running kernel, start with the new one).
+            // Paused on trusted Wi‑Fi or not connected: nothing runs, the next connect reads the new settings.
+            ACTION_RECONNECT -> {
+                if (!running) { stopSelf(); return START_NOT_STICKY }
+                transition { if (tun != null) { tearDown(); connectTunnel() } }
+            }
             ACTION_CONNECT -> { OnDemand.markManualConnect(this); start(auto = false) }
             // On-demand (boot / app update / network back) and the system's sticky restart after killing us.
             ACTION_RESUME, null -> start(auto = true)
@@ -396,6 +402,8 @@ class ZephyrVpnService : VpnService() {
         const val ACTION_CONNECT = "com.juwanh.zephyr.CONNECT"
         const val ACTION_DISCONNECT = "com.juwanh.zephyr.DISCONNECT"
         const val ACTION_TOGGLE_MODE = "com.juwanh.zephyr.TOGGLE_MODE"
+        /** Restart a running tunnel with the current settings (contract §27.a kernel switch); no-op otherwise. */
+        const val ACTION_RECONNECT = "com.juwanh.zephyr.RECONNECT"
         /** On-demand's automatic (re)connect: never prompts consent, honours trusted Wi‑Fi. */
         const val ACTION_RESUME = "com.juwanh.zephyr.RESUME"
 

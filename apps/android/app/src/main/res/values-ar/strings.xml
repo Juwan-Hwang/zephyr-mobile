@@ -564,6 +564,9 @@
     <string name="settings_trusted_wifi_always_on">تتم إدارته بواسطة «VPN الدائم التشغيل» في النظام</string>
     <string name="notif_paused_trusted">تم قطع الاتصال على «%1$s». يعيد الاتصال عند المغادرة.</string>
     <string name="settings_password_required">طلب كلمة المرور</string>
+    <string name="settings_kernel">النواة</string>
+    <string name="settings_kernel_hint">يُعاد الاتصال عند التغيير</string>
+    <string name="settings_kernel_unavailable">%1$s غير مدعوم على هذا الجهاز. يُستخدم %2$s.</string>
     <string name="trusted_wifi_disconnect">قطع الاتصال على شبكات Wi‑Fi هذه</string>
     <string name="trusted_wifi_footer">يقطع الاتصال على شبكات Wi‑Fi هذه ويعيده عند مغادرتها.</string>
     <string name="trusted_wifi_networks">الشبكات</string>

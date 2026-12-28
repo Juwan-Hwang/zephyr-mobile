@@ -410,6 +410,9 @@
     <string name="settings_trusted_wifi_always_on">由系统『始终开启的 VPN』管理</string>
     <string name="notif_paused_trusted">已在「%1$s」上自动断开，离开后自动重新连接</string>
     <string name="settings_password_required">需要密码</string>
+    <string name="settings_kernel">内核</string>
+    <string name="settings_kernel_hint">更改后重新连接</string>
+    <string name="settings_kernel_unavailable">此设备不支持 %1$s，已使用 %2$s</string>
     <string name="trusted_wifi_disconnect">连上这些 Wi‑Fi 时自动断开</string>
     <string name="trusted_wifi_footer">连接到这些 Wi‑Fi 时自动断开，离开后自动重新连接。</string>
     <string name="trusted_wifi_networks">网络</string>
