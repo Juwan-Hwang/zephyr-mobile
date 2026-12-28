@@ -521,6 +521,17 @@ class CoreEngine(
      * Contract §20.c: copies geo data core already holds (geo/geosite.dat → GeoSite.dat, geo/geoip.dat → GeoIP.dat) into
      * the mihomo home dir when absent there; returns the names copied. Called before every `zm_start`; empty without a core.
      */
+    /**
+     * Contract §27.e `runtimeConfigFor(kernel = singbox)`: sing-box JSON for [tunFd]. core-mobile does not export it
+     * yet (renderer not vendored), so this answers `kernel_unavailable:` — never reached while
+     * [availableKernels] leaves sing-box out. Null = no active subscription, as [runtimeConfig].
+     */
+    @Suppress("UNUSED_PARAMETER", "RedundantSuspendModifier")
+    suspend fun singboxRuntimeConfig(tunFd: Int?, settings: Settings, mode: ProxyMode): String? {
+        core ?: return null
+        throw ZephyrException(ErrorCode.CORE_CRASHED, "kernel_unavailable: renderer not vendored")
+    }
+
     suspend fun seedKernelGeodata(kernelHome: String): List<String> {
         val c = core ?: return emptyList()
         return withContext(io) { wrap { c.seedKernelGeodata(kernelHome) } }
