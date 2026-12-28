@@ -47374,6 +47374,30 @@
           }
         }
       }
+    },
+    "WebRTC 防泄漏" : {
+      "comment" : "契约 v0.15 §28 设置页开关与说明。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WebRTC leak protection"
+          }
+        }
+      }
+    },
+    "让 STUN 走代理，网页无法通过 WebRTC 看到真实 IP" : {
+      "comment" : "契约 v0.15 §28 设置页开关与说明。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sends STUN through the proxy so websites can't see your real IP via WebRTC"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

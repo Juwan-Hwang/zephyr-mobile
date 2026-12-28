@@ -619,17 +619,20 @@ public struct Settings: Sendable, Hashable, Codable {
     public var shareAnonymousPattern: Bool
     /// 本地代理开关（契约 §14.z）；开时监听 127.0.0.1:localProxyPort。旧数据无此键 → false。
     public var localProxyEnabled: Bool = false
+    /// 契约 v0.15 §28：WebRTC 防泄漏（规则模式下 STUN UDP 3478 / 19302 走代理）。旧数据无此键 → false。隧道运行中热重载。
+    public var webrtcLeakProtection: Bool = false
 
     public init(onDemand: Bool, trustedWifi: [String], disconnectOnTrusted: Bool, localProxyPort: Int32, localProxyAuth: Bool,
                 testOnWifiOnly: Bool, latencyTtlHours: Int32, autoUpdateHours: Int32, updateOnWifiOnly: Bool,
                 showChangesBeforeUpdate: Bool, dns: DnsSettings, tun: TunSettings, accent: Accent, appearance: Appearance,
-                shareAnonymousPattern: Bool, localProxyEnabled: Bool = false) {
+                shareAnonymousPattern: Bool, localProxyEnabled: Bool = false, webrtcLeakProtection: Bool = false) {
         self.onDemand = onDemand; self.trustedWifi = trustedWifi; self.disconnectOnTrusted = disconnectOnTrusted
         self.localProxyPort = localProxyPort; self.localProxyAuth = localProxyAuth; self.testOnWifiOnly = testOnWifiOnly
         self.latencyTtlHours = latencyTtlHours; self.autoUpdateHours = autoUpdateHours; self.updateOnWifiOnly = updateOnWifiOnly
         self.showChangesBeforeUpdate = showChangesBeforeUpdate; self.dns = dns; self.tun = tun; self.accent = accent
         self.appearance = appearance; self.shareAnonymousPattern = shareAnonymousPattern
         self.localProxyEnabled = localProxyEnabled
+        self.webrtcLeakProtection = webrtcLeakProtection
     }
     enum CodingKeys: String, CodingKey {
         case dns, tun, accent, appearance
@@ -638,6 +641,7 @@ public struct Settings: Sendable, Hashable, Codable {
         case latencyTtlHours = "latency_ttl_hours", autoUpdateHours = "auto_update_hours", updateOnWifiOnly = "update_on_wifi_only"
         case showChangesBeforeUpdate = "show_changes_before_update", shareAnonymousPattern = "share_anonymous_pattern"
         case localProxyEnabled = "local_proxy_enabled"
+        case webrtcLeakProtection = "webrtc_leak_protection"
     }
 }
 
@@ -653,7 +657,8 @@ extension Settings {
                   dns: try c.decode(DnsSettings.self, forKey: .dns), tun: try c.decode(TunSettings.self, forKey: .tun),
                   accent: try c.decode(Accent.self, forKey: .accent), appearance: try c.decode(Appearance.self, forKey: .appearance),
                   shareAnonymousPattern: try c.decode(Bool.self, forKey: .shareAnonymousPattern),
-                  localProxyEnabled: try c.decodeIfPresent(Bool.self, forKey: .localProxyEnabled) ?? false)
+                  localProxyEnabled: try c.decodeIfPresent(Bool.self, forKey: .localProxyEnabled) ?? false,
+                  webrtcLeakProtection: (try? c.decodeIfPresent(Bool.self, forKey: .webrtcLeakProtection)) ?? false)
         migrateLegacyTunnelDefaults()
     }
 
