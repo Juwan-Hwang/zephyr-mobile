@@ -374,6 +374,8 @@ export interface RuntimeOptions {
   localProxy?: LocalProxy;
   /** mihomo 内核目录（`zm_start` 的 home_dir）。可选：给了且里面有非空 `GeoSite.dat` 时，DNS 分流防泄漏（§25） 用 `geosite:cn` / `geosite:private`；None 或没有该文件 → 用后缀策略（订阅本身已用 geosite 时除外）。 */
   kernelHome?: string;
+  /** WebRTC 防泄漏（§28，桌面设置 `webrtc_leak_protection`，默认关）：开 = `rules` 最前面插入 STUN UDP 3478 / 19302 走代理目标的规则，规则模式下网页 WebRTC 拿不到直连出口 IP。 */
+  webrtcLeakProtection?: boolean;
 }
 
 export interface Scene {
@@ -461,6 +463,10 @@ export interface SubscriptionDiff {
   overridesKept: boolean;
   /** 平台层在更新后对受影响场景重测时置 true */
   scenesRetested: boolean;
+  /** 生效正文（§26：有脚本时是脚本结果）的内容变了：按 YAML 结构比较，键顺序算变化，注释 / 缩进 / 引号不算 （桌面 f157078f `profile_changed`）。false = 只有用量 / 到期等元数据变了，运行配置不变，不必重载（契约 §29）。 首次导入恒 true。 */
+  contentChanged?: boolean;
+  /** 该订阅是生效订阅（订阅列表第一个，§22.a，运行配置读它）。与 `content_changed` 同为 true 时隧道运行中需要重载（§29）。 */
+  isActive?: boolean;
 }
 
 export interface SubscriptionSource {
