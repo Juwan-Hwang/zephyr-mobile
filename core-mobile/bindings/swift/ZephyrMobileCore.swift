@@ -1315,6 +1315,13 @@ public protocol MobileCoreProtocol: AnyObject, Sendable {
     func testOverrideScript(source: String, sampleYaml: String) throws  -> OverrideScriptRun
     
     /**
+     * 撤销该订阅最近一次成功的 `setOverrideScript`（§16.b ③ 重载失败时的回滚）：原样恢复旧脚本、旧生效正文与旧状态，
+     * 不重跑脚本（旧脚本在最近一次更新时已被跳过也能恢复）；随后重建节点库、同步订阅规则。
+     * 只限本进程内最近一次、且之后没有更新 / 删除该订阅或改动别的订阅脚本；否则 `Invalid`。
+     */
+    func undoOverrideScript(subscriptionId: String) throws 
+    
+    /**
      * 记下某节点的一次检测结果（覆盖旧的；与旧结果合并由平台决定，只跑了部分 id 时平台先合并再记）。
      * 落盘到数据目录，最多保留 256 个节点。
      */
@@ -2342,6 +2349,20 @@ open func testOverrideScript(source: String, sampleYaml: String)throws  -> Overr
         FfiConverterString.lower(sampleYaml),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * 撤销该订阅最近一次成功的 `setOverrideScript`（§16.b ③ 重载失败时的回滚）：原样恢复旧脚本、旧生效正文与旧状态，
+     * 不重跑脚本（旧脚本在最近一次更新时已被跳过也能恢复）；随后重建节点库、同步订阅规则。
+     * 只限本进程内最近一次、且之后没有更新 / 删除该订阅或改动别的订阅脚本；否则 `Invalid`。
+     */
+open func undoOverrideScript(subscriptionId: String)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_undo_override_script(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(subscriptionId),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -9425,6 +9446,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_test_override_script() != 6102) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_undo_override_script() != 986) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_unlock() != 51917) {

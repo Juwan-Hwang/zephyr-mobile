@@ -913,6 +913,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_test_override_script(
     ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_undo_override_script(
+    ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_unlock(
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_unlock_probe_definition(
@@ -1127,6 +1129,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_test_override_script(`ptr`: Long,`source`: RustBuffer.ByValue,`sampleYaml`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_undo_override_script(`ptr`: Long,`subscriptionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_record_unlock(`ptr`: Long,`nodeId`: Long,`results`: RustBuffer.ByValue,`nowMillis`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_unlock_probe_definition(`ptr`: Long,`nodeId`: Long,uniffi_out_err: Pointer, 
@@ -1543,6 +1547,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_test_override_script() and 0xFFFF) != 6102) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_undo_override_script() and 0xFFFF) != 986) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_unlock() and 0xFFFF) != 51917) {
@@ -2976,6 +2983,13 @@ public interface MobileCoreInterface {
     fun `testOverrideScript`(`source`: kotlin.String, `sampleYaml`: kotlin.String): OverrideScriptRun
     
     /**
+     * 撤销该订阅最近一次成功的 `setOverrideScript`（§16.b ③ 重载失败时的回滚）：原样恢复旧脚本、旧生效正文与旧状态，
+     * 不重跑脚本（旧脚本在最近一次更新时已被跳过也能恢复）；随后重建节点库、同步订阅规则。
+     * 只限本进程内最近一次、且之后没有更新 / 删除该订阅或改动别的订阅脚本；否则 `Invalid`。
+     */
+    fun `undoOverrideScript`(`subscriptionId`: kotlin.String)
+    
+    /**
      * 记下某节点的一次检测结果（覆盖旧的；与旧结果合并由平台决定，只跑了部分 id 时平台先合并再记）。
      * 落盘到数据目录，最多保留 256 个节点。
      */
@@ -4403,6 +4417,25 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface
     }
     )
     }
+    
+
+    
+    /**
+     * 撤销该订阅最近一次成功的 `setOverrideScript`（§16.b ③ 重载失败时的回滚）：原样恢复旧脚本、旧生效正文与旧状态，
+     * 不重跑脚本（旧脚本在最近一次更新时已被跳过也能恢复）；随后重建节点库、同步订阅规则。
+     * 只限本进程内最近一次、且之后没有更新 / 删除该订阅或改动别的订阅脚本；否则 `Invalid`。
+     */
+    @Throws(MobileException::class)override fun `undoOverrideScript`(`subscriptionId`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_undo_override_script(
+        it,
+        
+        FfiConverterString.lower(`subscriptionId`),_status)
+}
+    }
+    
     
 
     
