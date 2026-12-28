@@ -70,6 +70,8 @@ enum ZSnapshotLayout: Sendable {
     case fixed(CGSize)
     /// 固定宽度、高度自适应内容（组件陈列）。
     case fitWidth(CGFloat)
+    /// 同 `fitWidth`，但等 `.task` 落定后再量一次高度（内容异步加载、加载前不占高度的视图，如节点详情的解锁检测面板）。
+    case fitWidthAfterSettle(CGFloat)
 
     static let iPhone16 = CGSize(width: 393, height: 852)
     static let iPhone16SafeArea = UIEdgeInsets(top: 59, left: 0, bottom: 34, right: 0)
@@ -257,7 +259,7 @@ enum ZSnapshotRenderer {
         case .fixed(let s):
             size = s
             target = .zero
-        case .fitWidth(let width):
+        case .fitWidth(let width), .fitWidthAfterSettle(let width):
             size = CGSize(width: width, height: 4000)
             target = .zero
         }
@@ -285,6 +287,18 @@ enum ZSnapshotRenderer {
             try? await Task.sleep(nanoseconds: 50_000_000)
             host.view.setNeedsLayout()
             host.view.layoutIfNeeded()
+        }
+        // fitWidthAfterSettle：内容落定后（仍在 4000 高的画布里）再量高度、按新高度布局并再等几轮。
+        if case .fitWidthAfterSettle(let width) = layout {
+            let fitted = host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
+            size = CGSize(width: width, height: max(1, ceil(fitted.height)))
+            window.frame = CGRect(origin: .zero, size: size)
+            host.view.frame = window.bounds
+            for _ in 0..<4 {
+                try? await Task.sleep(nanoseconds: 50_000_000)
+                host.view.setNeedsLayout()
+                host.view.layoutIfNeeded()
+            }
         }
         CATransaction.flush()
 
