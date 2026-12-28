@@ -344,6 +344,8 @@ export interface RuntimeOptions {
   logLevel: string;
   /** 本地代理（设置 → 本地代理端口）：只监听 127.0.0.1 的 mixed 端口；None = 关（默认）。 */
   localProxy?: LocalProxy;
+  /** mihomo 内核目录（`zm_start` 的 home_dir）。可选：给了且里面有非空 `GeoSite.dat` 时，DNS 分流防泄漏（§25） 用 `geosite:cn` / `geosite:private`；None 或没有该文件 → 用后缀策略（订阅本身已用 geosite 时除外）。 */
+  kernelHome?: string;
 }
 
 export interface Scene {
@@ -569,6 +571,8 @@ export class MobileCore {
   /** 全局模式出口。返回的 group 恒为 mihomo 内置 "GLOBAL"：平台在需要时先重载（节点此前不在配置里）， 然后**总是** selectInGroup("GLOBAL", member)。 */
   setGlobalNode(nodeId: bigint): SceneApply;
   globalNode(): bigint | null;
+  /** 清空全局模式出口（回滚用：首次设置失败时没有"原节点"可恢复）。返回原出口。 已连接时平台按需重载；不清空也不影响运行，只是配置里会多留一个节点。 */
+  clearGlobalNode(): bigint | null;
   /** 平台测得出口后回填（"198.51.100.7 · 美国"）。 */
   reportSceneExit(sceneId: string, ip: string, region: string | undefined, testedAt: number): void;
   /** 场景内需要探测健康的服务（按内置应用目录，有 probe 地址的）。 */
@@ -581,6 +585,8 @@ export class MobileCore {
   reportSceneTrace(sceneId: string, body: string, nowMillis: number): string;
   /** 场景来源（引导"优选 / 简单"与场景 sheet 的来源分段）。 Auto：立即换到延迟缓存里最优的节点（当前地区优先，无选择时全库），返回需要平台执行的动作； 已是最优或没有测速数据时返回 None。Manual / SubscriptionGroup：只记录。 */
   setSceneSource(sceneId: string, source: SceneSource, nowMillis: number): SceneApply | null;
+  /** 只记录来源，不触发 Auto 换点（回滚用：`setSceneSource(Auto)` 会立即换到最优节点）。 */
+  setSceneSourceQuiet(sceneId: string, source: SceneSource): void;
   /** §15.h 预览节点过滤："22 个中 14 个支持 4K"；当前节点不满足时给出最快的满足候选与出口变化。 */
   previewSceneNodeFilter(sceneId: string, filter: SceneNodeFilter, nowMillis: number): NodeFilterPreview;
   /** §15.h 设置 / 清除节点过滤（持久化）。不切走当前节点；当前地区没有满足过滤的节点时报 Invalid。 */
