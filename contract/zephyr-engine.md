@@ -327,6 +327,7 @@ sceneForHost(host) -> String?
 overrideHost(host, target, sceneId?, persistent)   // target=unchanged 即清除；persistent=false 不落盘（进程内有效）；需重载
 hostOverride(host) -> HostOverride?
 ```
+多条覆写的优先级：同一 host 后写为准；不同 host 按**最长后缀**匹配（`api.example.com` 压过 `example.com`），与写入顺序无关。扩展重载后重放会话级（persistent=false）项不会改变结果。
 
 ### MihomoClient（§4、§8、§13 轨迹的数据源，unix socket REST）
 ```
@@ -391,7 +392,8 @@ record SceneFailover { failed: NodeRow, failureCount: UInt32, apply: SceneApply 
 - 出站防回环（鸿蒙，可选给其他端）：mihomo-mobile `zm_set_socket_hook(fn, ctx)`，`fn(ctx, fd, network)` 在每个出站 TCP 拨号 / 出站 UDP 建立后、connect 前同步回调（含 DNS、`zm_url_test`）。返回 0 放行，非 0 该连接以错误结束（fail-closed，不退回默认路由）。fd 只在回调期间有效、不得 close；`network` 为 `tcp4/tcp6/udp4/udp6`。签名 `void zm_set_socket_hook(zm_socket_hook_fn fn, void* ctx)`（`typedef int (*zm_socket_hook_fn)(void*, int, const char*)`，在 `libzmihomo.h` 中声明）。可在 `zm_start` 前后任意时刻装卸（线程安全，与进行中的拨号无竞争），传 NULL 卸载、卸载后放行。进程内首次装上后，mihomo 就一直忽略 `interface-name` / `routing-mark`，直到进程退出。iOS / Android 不装（iOS 由 NE 自动排除、Android 用 `protect`/`addDisallowedApplication`）。
 - 鸿蒙 core 绑定（`apps/harmony/native/core-ohos`，napi-ohos 薄层，替代 UniFFI）：每个导出一对一转发上面的 UniFFI 导出，JS 名用同名 camelCase（`MobileCore`、`subscriptionsSummary` …），类型声明手写在 `index.d.ts`。仅鸿蒙有的辅助导出：`version()`（core-ohos 包版本）、`greeting()`（链接探针，转发 `core_greeting`）。`tools/check-contract-exports.mjs` 检查：每个 `#[napi]` 要么转发同名 UniFFI 导出、要么写进本契约，且 `index.d.ts` 都有声明。
 - 鸿蒙关闭 mihomo 回环检测：它用 netlink 列网卡，OHOS 上报 `netlinkrib: permission denied`。mihomo 在库加载（Go init）时读环境变量，所以 native 层须在 dlopen `libzmihomo.so` **之前** `setenv("DISABLE_LOOPBACK_DETECTOR", "1", 1)`；防回环改由 `zm_set_socket_hook` 逐 socket 绑物理网络负责。
-- 全局出口（§1 setGlobalNode）：核心 `previewGlobalChange(nodeId) -> ExitChange`（sceneId=null，影响全部应用）、`setGlobalNode(nodeId) -> SceneApply`（group 恒为 "GLOBAL"；节点此前不在配置里时 needsReload）、`globalNode()`。平台：needsReload 先重写配置并 reloadConfig，然后**总是** selectInGroup("GLOBAL", member)。
+- 全局出口（§1 setGlobalNode）：核心 `previewGlobalChange(nodeId) -> ExitChange`（sceneId=null，影响全部应用）、`setGlobalNode(nodeId) -> SceneApply`（group 恒为 "GLOBAL"；节点此前不在配置里时 needsReload）、`globalNode()`、`clearGlobalNode() -> NodeId?`（回滚用：首次设置失败时没有原节点可恢复，清空并返回原出口）。平台：needsReload 先重写配置并 reloadConfig，然后**总是** selectInGroup("GLOBAL", member)。
+- 场景来源回滚：`setSceneSourceQuiet(sceneId, source)` 只记录来源，不触发 Auto 换点（`setSceneSource(Auto)` 会立即换到最优节点，不能用来回滚）。
 - 今日用量（§2 usageToday，iOS）：扩展按 mihomo 累计计数写 App Group/core/usage.json（UsageLedger：24 小时桶、在线毫秒，计数器归零按重启处理，跨天清零），App 只读；regionsToday = 当前各场景/全局出口的不同地区数；fastestLatencyMs = 24 h 内最快节点。
 - 命令搜索（§9）：平台用真实引擎实现同一套规则（testRule / queryNodes / fastestNodes），不再依赖 mock。
 - 订阅规则层：核心在导入/更新/删除订阅后自动把生效订阅（列表第一个，与运行配置同源）的 rules 编译为第 2 层"订阅规则"（rules/001.zr），MATCH 去向作为最终策略；第 1 层"Zephyr 覆写"恒存在（可为空），层序号稳定。此前订阅规则未进入 testRule / ruleStats，属缺陷。

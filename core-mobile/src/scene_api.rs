@@ -284,7 +284,10 @@ impl MobileCore {
     pub(crate) fn sync_override_layer(&self) -> Result<(), MobileError> {
         let sc = self.scenes.lock().clone();
         let mut text = String::new();
-        for o in &sc.overrides {
+        // mihomo 规则自上而下第一条命中：按 host 长度降序，保证最长后缀优先，不依赖写入顺序。
+        let mut overrides = sc.overrides.clone();
+        overrides.sort_by(|a, b| b.host.len().cmp(&a.host.len()));
+        for o in &overrides {
             let p = match o.target {
                 TraceTarget::Direct => "DIRECT".to_string(),
                 TraceTarget::Scene => match o.scene_id.clone() {
@@ -421,6 +424,16 @@ impl MobileCore {
         self.scenes.lock().global
     }
 
+    /// 清空全局模式出口（回滚用：首次设置失败时没有"原节点"可恢复）。返回原出口。
+    /// 已连接时平台按需重载；不清空也不影响运行，只是配置里会多留一个节点。
+    pub fn clear_global_node(&self) -> Result<Option<u64>, MobileError> {
+        let mut sc = self.scenes.lock();
+        let previous = sc.global;
+        sc.global = None;
+        sc.save()?;
+        Ok(previous)
+    }
+
     /// 平台测得出口后回填（"198.51.100.7 · 美国"）。
     pub fn report_scene_exit(&self, scene_id: String, ip: String, region: Option<String>, tested_at: i64) -> Result<(), MobileError> {
         let mut sc = self.scenes.lock();
@@ -506,6 +519,13 @@ impl MobileCore {
         sc.get_mut(&scene_id)?.source = SceneSource::Auto;
         sc.save()?;
         Ok(Some(apply))
+    }
+
+    /// 只记录来源，不触发 Auto 换点（回滚用：`setSceneSource(Auto)` 会立即换到最优节点）。
+    pub fn set_scene_source_quiet(&self, scene_id: String, source: SceneSource) -> Result<(), MobileError> {
+        let mut sc = self.scenes.lock();
+        sc.get_mut(&scene_id)?.source = source;
+        sc.save()
     }
 
     /// §15.h 预览节点过滤："22 个中 14 个支持 4K"；当前节点不满足时给出最快的满足候选与出口变化。
@@ -748,6 +768,25 @@ pub(crate) mod tests {
         let b = core.set_global_node(rows[2].id).unwrap();
         assert!(!b.needs_reload, "已在配置里");
         assert_eq!(b.previous, Some(rows[2].id));
+    }
+
+    #[test]
+    fn clear_global_and_quiet_source() {
+        let (_d, core, _sub, rows) = setup();
+        assert_eq!(core.global_node(), None);
+        core.set_global_node(rows[0].id).unwrap();
+        assert_eq!(core.global_node(), Some(rows[0].id));
+        assert_eq!(core.clear_global_node().unwrap(), Some(rows[0].id));
+        assert_eq!(core.global_node(), None);
+        assert_eq!(core.clear_global_node().unwrap(), None);
+
+        // 静默来源：不改选择，也不触发 Auto 换点
+        core.set_scene_source("video".into(), SceneSource::Manual, 1000).unwrap();
+        let before = core.scenes(1000).unwrap().into_iter().find(|s| s.id == "video").unwrap();
+        core.set_scene_source_quiet("video".into(), SceneSource::Auto).unwrap();
+        let after = core.scenes(1000).unwrap().into_iter().find(|s| s.id == "video").unwrap();
+        assert_eq!(after.source, SceneSource::Auto);
+        assert_eq!(after.selected.map(|x| x.id), before.selected.map(|x| x.id));
     }
 
     #[test]

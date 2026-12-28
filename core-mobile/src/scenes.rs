@@ -232,9 +232,14 @@ impl SceneStore {
         self.save()
     }
 
+    /// 最长后缀优先（`api.example.com` 的覆写压过 `example.com`），与写入顺序无关；
+    /// 同一 host 由 `set_override` 替换，等价于后写为准。
     pub fn override_for(&self, host: &str) -> Option<&HostOverride> {
         let h = host.to_ascii_lowercase();
-        self.overrides.iter().find(|o| h == o.host || h.ends_with(&format!(".{}", o.host)))
+        self.overrides
+            .iter()
+            .filter(|o| h == o.host || h.ends_with(&format!(".{}", o.host)))
+            .max_by_key(|o| o.host.len())
     }
 
     /// 应用名单：该场景影响的应用（去掉例外）与保持不变的应用（例外）。
@@ -283,6 +288,20 @@ mod tests {
         let mut s3 = s2;
         s3.set_override(HostOverride { host: "claude.ai".into(), target: TraceTarget::Unchanged, scene_id: None, persistent: true }).unwrap();
         assert!(s3.override_for("claude.ai").is_none(), "选“不变”即清除覆写");
+    }
+
+    #[test]
+    fn override_longest_suffix_wins_regardless_of_order() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = SceneStore::open(d.path()).unwrap();
+        // 先写具体、后写宽泛：旧实现（首条命中）会错拿宽泛项。
+        s.set_override(HostOverride { host: "api.example.com".into(), target: TraceTarget::Scene, scene_id: Some("ai".into()), persistent: true }).unwrap();
+        s.set_override(HostOverride { host: "example.com".into(), target: TraceTarget::Direct, scene_id: None, persistent: true }).unwrap();
+        assert_eq!(s.override_for("x.api.example.com").unwrap().target, TraceTarget::Scene);
+        assert_eq!(s.override_for("www.example.com").unwrap().target, TraceTarget::Direct);
+        // 同一 host 后写为准
+        s.set_override(HostOverride { host: "example.com".into(), target: TraceTarget::Scene, scene_id: Some("video".into()), persistent: true }).unwrap();
+        assert_eq!(s.override_for("example.com").unwrap().scene_id.as_deref(), Some("video"));
     }
 
     #[test]
