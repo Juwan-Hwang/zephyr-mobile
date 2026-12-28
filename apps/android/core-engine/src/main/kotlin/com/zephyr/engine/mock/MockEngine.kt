@@ -326,6 +326,21 @@ class MockEngine(
 
     override fun latencyUpdates(): Flow<List<LatencyUpdate>> = latencyBus.asSharedFlow()
 
+    // §24 unlock check: the desktop's shared sample for every library node ([MockUnlock]); kept in memory per node.
+    private val unlockSaved = ConcurrentHashMap<Long, List<UnlockResult>>()
+
+    override fun unlockAvailable(): Boolean = true
+    override suspend fun unlockCatalog(): List<UnlockSpec> = MockUnlock.catalog
+    override suspend fun unlockResults(id: NodeId): List<UnlockResult> = unlockSaved[id].orEmpty()
+    override suspend fun runUnlock(id: NodeId, ids: List<String>): List<UnlockResult> {
+        if (id < 0) throw ZephyrException(ErrorCode.NODE_NOT_FOUND, "not a library node")
+        delay(scaled(MockUnlock.RUN_MS))
+        val fresh = MockUnlock.results.filter { ids.isEmpty() || it.id in ids }
+        val all = UnlockResults.merge(unlockSaved[id].orEmpty(), fresh, MockUnlock.catalog)
+        unlockSaved[id] = all
+        return all
+    }
+
     /**
      * Contract §15.c mock: sourceCount / poolSize are the prototype lede (2 / 512); the pool takes the first 512
      * nodes round-robin across regions and counts their mock latencies (tested first, else cached). Same as iOS.

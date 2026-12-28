@@ -200,6 +200,7 @@ fun NodesScreen(
         sel, sel?.let { vm.latency[it.id] }, sel != null && vm.testing[sel.id] == true,
         load = { vm.detail(it) }, onTest = { vm.testOne(it.id) }, onDismiss = { selected = null },
         onUseGlobal = onUseGlobal?.let { use -> { n -> selected = null; use(n) } },
+        unlockEngine = vm.unlockEngine,
     )
     }
 }

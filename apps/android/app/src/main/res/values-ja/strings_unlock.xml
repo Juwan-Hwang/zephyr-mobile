@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unlock_title">ロック解除チェック</string>
+    <string name="unlock_run">チェック</string>
+    <string name="unlock_rerun">再チェック</string>
+    <string name="unlock_stop">停止</string>
+    <string name="unlock_running">チェック中…</string>
+    <string name="unlock_none">未チェック</string>
+    <string name="unlock_failed">チェックできませんでした</string>
+    <string name="unlock_group_ai">AI</string>
+    <string name="unlock_group_streaming">ストリーミング</string>
+    <string name="unlock_available">利用可能</string>
+    <string name="unlock_restricted">利用不可</string>
+    <string name="unlock_partial">一部利用可能</string>
+    <string name="unlock_undetermined">判定不能</string>
+    <string name="unlock_inferred">推定</string>
+    <string name="unlock_rule_stale">ルールが古い可能性あり</string>
+    <string name="unlock_reason_originals">オリジナルのみ</string>
+    <string name="unlock_reason_timeout">タイムアウト</string>
+    <string name="unlock_reason_blocked">ブロックされました</string>
+    <string name="unlock_reason_network">接続できません</string>
+    <string name="unlock_show_details">詳細を表示</string>
+    <string name="unlock_hide_details">詳細を閉じる</string>
+    <string name="unlock_note_codex_inherits_api">OpenAI API の経路（API キー利用時の Codex）を確認しています。ChatGPT でサインインした Codex は chatgpt.com を経由するため、ChatGPT の行を参照してください。</string>
+    <string name="unlock_note_ios_datacenter">このエンドポイントはこの出口をデータセンターのアドレス（type=dc）と判定しました。アプリがそれを拒否するかは未確認です。</string>
+    <string name="unlock_note_api_outside_list_ban">API はリクエストを通しましたが、エッジが報告した国は公式リストにありません。リストが適用されるとアカウントが停止される可能性があります。</string>
+    <string name="unlock_note_api_outside_list">API はリクエストを通しましたが、エッジが報告した国は公式リストにありません。</string>
+    <string name="unlock_note_claude_code_install">インストール URL は Claude のダウンロードホストへリダイレクトされます。実際の利用は Claude API の判定に従います。</string>
+    <string name="unlock_note_gemini_google_country">地域は Google 自身が Gemini ページで割り当てた国です。アカウントの国は別途判定されます。</string>
+    <string name="unlock_note_gemini_api_no_key">キーなしでは API は地域を返さないため、Google が割り当てた国を API のリストと照合しました。ご自身のキーで generateContent を 1 回呼び出すと最終的な答えが得られます。</string>
+    <string name="unlock_note_antigravity_account">Antigravity は Google アカウントの国（policies.google.com/terms）とネットワークの位置の両方を確認します。ここではネットワークの位置のみをチェックしています。</string>
+    <string name="unlock_note_github_trade">GitHub は IP と請求記録で判定します。匿名では貿易規制のリストとしか照合できず、クリミアなどの地域は国コードでは区別できません。</string>
+    <string name="unlock_note_xai_refusal">xAI のエンドポイントが地域拒否の文言を返しました。</string>
+    <string name="unlock_note_grok_inferred">grok.com から応答がなかったため、判定は xAI のエンドポイントが拒否しなかったことに基づいています。このエンドポイントの拒否時の応答（403 の文言）は拒否地域からまだ確認されておらず、香港・マカオの出口でも 401 が返りました（未確認）。</string>
+    <string name="unlock_note_cursor_vendors">Cursor はモデル提供元のリストに基づいてモデルを非表示にします。正確な答えにはサインイン後のモデル一覧が必要です。</string>
+    <string name="unlock_note_tiktok_store">store_region は TikTok のストア地域です。サインインしていない場合、アドレスの所在地と異なることがあります。</string>
+</resources>

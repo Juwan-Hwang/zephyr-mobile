@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unlock_title">Comprobación de desbloqueo</string>
+    <string name="unlock_run">Comprobar</string>
+    <string name="unlock_rerun">Comprobar de nuevo</string>
+    <string name="unlock_stop">Detener</string>
+    <string name="unlock_running">Comprobando…</string>
+    <string name="unlock_none">Aún sin comprobar</string>
+    <string name="unlock_failed">Error al comprobar</string>
+    <string name="unlock_group_ai">IA</string>
+    <string name="unlock_group_streaming">Streaming</string>
+    <string name="unlock_available">Disponible</string>
+    <string name="unlock_restricted">No disponible</string>
+    <string name="unlock_partial">Disponible en parte</string>
+    <string name="unlock_undetermined">Sin determinar</string>
+    <string name="unlock_inferred">Inferido</string>
+    <string name="unlock_rule_stale">La regla puede estar desactualizada</string>
+    <string name="unlock_reason_originals">Solo originales</string>
+    <string name="unlock_reason_timeout">Tiempo agotado</string>
+    <string name="unlock_reason_blocked">Bloqueado</string>
+    <string name="unlock_reason_network">No se pudo conectar</string>
+    <string name="unlock_show_details">Mostrar detalles</string>
+    <string name="unlock_hide_details">Ocultar detalles</string>
+    <string name="unlock_note_codex_inherits_api">Se comprueba la ruta de la API de OpenAI (Codex con clave de API); con sesión de ChatGPT, Codex pasa por chatgpt.com, que revisa la fila de ChatGPT.</string>
+    <string name="unlock_note_ios_datacenter">El endpoint clasificó esta salida como dirección de centro de datos (type=dc); no está verificado si la app la rechaza.</string>
+    <string name="unlock_note_api_outside_list_ban">La API dejó pasar la solicitud, pero el país del servidor perimetral no está en la lista oficial; las cuentas pueden suspenderse cuando se aplica la lista.</string>
+    <string name="unlock_note_api_outside_list">La API dejó pasar la solicitud, pero el país del servidor perimetral no está en la lista oficial.</string>
+    <string name="unlock_note_claude_code_install">La URL de instalación redirige al servidor de descargas de Claude; su uso depende del veredicto de la API de Claude.</string>
+    <string name="unlock_note_gemini_google_country">La región es el país que el propio Google asignó en la página de Gemini; el país de la cuenta se decide aparte.</string>
+    <string name="unlock_note_gemini_api_no_key">Sin clave, la API no indica región; se cotejó el país de Google con la lista de la API. Una llamada a generateContent con tu propia clave da la respuesta definitiva.</string>
+    <string name="unlock_note_antigravity_account">Antigravity comprueba tanto el país de la cuenta de Google (policies.google.com/terms) como la ubicación de red; aquí solo se comprueba la ubicación de red.</string>
+    <string name="unlock_note_github_trade">GitHub decide por la IP y los datos de facturación; de forma anónima solo se puede cotejar la lista de controles comerciales, y regiones como Crimea no se distinguen por el código de país.</string>
+    <string name="unlock_note_xai_refusal">El endpoint de xAI devolvió su texto de rechazo por región.</string>
+    <string name="unlock_note_grok_inferred">grok.com no respondió, así que el veredicto se basa en que el endpoint de xAI no rechazó; su rama de rechazo (texto 403) aún no se ha observado desde una región rechazada, y las salidas de Hong Kong y Macao también devolvieron 401 (sin verificar).</string>
+    <string name="unlock_note_cursor_vendors">Cursor oculta modelos según las listas de sus proveedores; la respuesta exacta requiere ver la lista de modelos tras iniciar sesión.</string>
+    <string name="unlock_note_tiktok_store">store_region es la región de la tienda de TikTok; sin iniciar sesión puede no coincidir con la ubicación de la dirección.</string>
+</resources>

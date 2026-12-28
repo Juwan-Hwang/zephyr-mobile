@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unlock_title">ဝန်ဆောင်မှု ရရှိနိုင်မှု စစ်ဆေးခြင်း</string>
+    <string name="unlock_run">စစ်ဆေးရန်</string>
+    <string name="unlock_rerun">ထပ်မံ စစ်ဆေးရန်</string>
+    <string name="unlock_stop">ရပ်ရန်</string>
+    <string name="unlock_running">စစ်ဆေးနေသည်…</string>
+    <string name="unlock_none">မစစ်ဆေးရသေးပါ</string>
+    <string name="unlock_failed">စစ်ဆေးမှု မအောင်မြင်ပါ</string>
+    <string name="unlock_group_ai">AI</string>
+    <string name="unlock_group_streaming">စထရီမင်း</string>
+    <string name="unlock_available">သုံးနိုင်သည်</string>
+    <string name="unlock_restricted">သုံး၍မရပါ</string>
+    <string name="unlock_partial">တစ်စိတ်တစ်ပိုင်း သုံးနိုင်သည်</string>
+    <string name="unlock_undetermined">မသေချာပါ</string>
+    <string name="unlock_inferred">ကောက်ချက်ချထားသည်</string>
+    <string name="unlock_rule_stale">စည်းမျဉ်း ခေတ်နောက်ကျနေနိုင်သည်</string>
+    <string name="unlock_reason_originals">ကိုယ်ပိုင်ထုတ်လုပ်မှုသာ</string>
+    <string name="unlock_reason_timeout">အချိန်ကျော်သွားသည်</string>
+    <string name="unlock_reason_blocked">ပိတ်ဆို့ခံရသည်</string>
+    <string name="unlock_reason_network">ချိတ်ဆက်၍ မရပါ</string>
+    <string name="unlock_show_details">အသေးစိတ် ပြရန်</string>
+    <string name="unlock_hide_details">အသေးစိတ် ပိတ်ရန်</string>
+    <string name="unlock_note_codex_inherits_api">OpenAI API လမ်းကြောင်း (API key သုံးသော Codex) ကို စစ်ဆေးထားသည်။ ChatGPT ဖြင့် ဝင်ထားပါက Codex သည် chatgpt.com မှတစ်ဆင့် သွားသဖြင့် ChatGPT အတန်းကို ကြည့်ပါ။</string>
+    <string name="unlock_note_ios_datacenter">endpoint က ဤထွက်ပေါက်ကို ဒေတာစင်တာ လိပ်စာ (type=dc) အဖြစ် သတ်မှတ်ခဲ့သည်၊ အက်ပ်က ငြင်းပယ်ခြင်း ရှိမရှိ မစိစစ်ရသေးပါ။</string>
+    <string name="unlock_note_api_outside_list_ban">API က တောင်းဆိုမှုကို ခွင့်ပြုခဲ့သော်လည်း edge ဆာဗာ၏ နိုင်ငံသည် တရားဝင်စာရင်းတွင် မပါပါ၊ စာရင်းကို အကောင်အထည်ဖော်သည့်အခါ အကောင့်များ ဆိုင်းငံ့ခံရနိုင်သည်။</string>
+    <string name="unlock_note_api_outside_list">API က တောင်းဆိုမှုကို ခွင့်ပြုခဲ့သော်လည်း edge ဆာဗာ၏ နိုင်ငံသည် တရားဝင်စာရင်းတွင် မပါပါ။</string>
+    <string name="unlock_note_claude_code_install">ထည့်သွင်းရေး URL သည် Claude ၏ ဒေါင်းလုဒ် host သို့ ပြန်ညွှန်းသည်၊ အသုံးပြုမှုမှာ Claude API ၏ ရလဒ်အတိုင်း ဖြစ်သည်။</string>
+    <string name="unlock_note_gemini_google_country">ဒေသသည် Google ကိုယ်တိုင် Gemini စာမျက်နှာတွင် သတ်မှတ်ထားသော နိုင်ငံဖြစ်သည်၊ အကောင့်၏ နိုင်ငံကို သီးခြား ဆုံးဖြတ်သည်။</string>
+    <string name="unlock_note_gemini_api_no_key">ကီး မပါလျှင် API က ဒေသ မဖော်ပြသဖြင့် Google ၏ နိုင်ငံကို API စာရင်းနှင့် တိုက်စစ်ခဲ့သည်။ သင့်ကိုယ်ပိုင်ကီးဖြင့် generateContent ကို တစ်ကြိမ် ခေါ်လျှင် နောက်ဆုံးအဖြေ ရမည်။</string>
+    <string name="unlock_note_antigravity_account">Antigravity သည် Google အကောင့်၏ နိုင်ငံ (policies.google.com/terms) နှင့် ကွန်ရက်တည်နေရာ နှစ်ခုလုံးကို စစ်ဆေးသည်၊ ဤနေရာတွင် ကွန်ရက်တည်နေရာကိုသာ စစ်ဆေးသည်။</string>
+    <string name="unlock_note_github_trade">GitHub သည် IP နှင့် ငွေတောင်းခံမှတ်တမ်းများအရ ဆုံးဖြတ်သည်၊ အမည်မသိအနေဖြင့် ကုန်သွယ်ရေး ထိန်းချုပ်မှုစာရင်းနှင့်သာ တိုက်စစ်နိုင်ပြီး ခရိုင်မီးယားကဲ့သို့ ဒေသများကို နိုင်ငံကုဒ်ဖြင့် ခွဲခြား၍ မရပါ။</string>
+    <string name="unlock_note_xai_refusal">xAI endpoint က ၎င်း၏ ဒေသအလိုက် ငြင်းပယ်စာသားကို ပြန်ပေးခဲ့သည်။</string>
+    <string name="unlock_note_grok_inferred">grok.com က မတုံ့ပြန်သဖြင့် ရလဒ်သည် xAI endpoint က မငြင်းပယ်ခဲ့ခြင်းအပေါ် အခြေခံသည်၊ ထို endpoint ၏ ငြင်းပယ်ချက် (403 စာသား) ကို ငြင်းပယ်ခံဒေသမှ မတွေ့ရသေးဘဲ ဟောင်ကောင်နှင့် မကာအို ထွက်ပေါက်များတွင်လည်း 401 ပြန်ရခဲ့သည် (မစိစစ်ရသေး)။</string>
+    <string name="unlock_note_cursor_vendors">Cursor သည် မော်ဒယ်ပံ့ပိုးသူများ၏ စာရင်းအလိုက် မော်ဒယ်များကို ဝှက်ထားသည်၊ တိကျသောအဖြေအတွက် ဝင်ရောက်ပြီးနောက် မော်ဒယ်စာရင်း လိုအပ်သည်။</string>
+    <string name="unlock_note_tiktok_store">store_region သည် TikTok ၏ စတိုးဒေသ ဖြစ်သည်၊ ဝင်ရောက်မထားလျှင် လိပ်စာတည်ရှိရာနှင့် ကွဲပြားနိုင်သည်။</string>
+</resources>

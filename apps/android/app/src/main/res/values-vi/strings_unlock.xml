@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unlock_title">Kiểm tra mở khóa</string>
+    <string name="unlock_run">Kiểm tra</string>
+    <string name="unlock_rerun">Kiểm tra lại</string>
+    <string name="unlock_stop">Dừng</string>
+    <string name="unlock_running">Đang kiểm tra…</string>
+    <string name="unlock_none">Chưa kiểm tra</string>
+    <string name="unlock_failed">Kiểm tra thất bại</string>
+    <string name="unlock_group_ai">AI</string>
+    <string name="unlock_group_streaming">Phát trực tuyến</string>
+    <string name="unlock_available">Khả dụng</string>
+    <string name="unlock_restricted">Không khả dụng</string>
+    <string name="unlock_partial">Khả dụng một phần</string>
+    <string name="unlock_undetermined">Không xác định được</string>
+    <string name="unlock_inferred">Suy luận</string>
+    <string name="unlock_rule_stale">Quy tắc có thể đã cũ</string>
+    <string name="unlock_reason_originals">Chỉ phim gốc</string>
+    <string name="unlock_reason_timeout">Hết thời gian</string>
+    <string name="unlock_reason_blocked">Bị chặn</string>
+    <string name="unlock_reason_network">Không thể kết nối</string>
+    <string name="unlock_show_details">Hiện chi tiết</string>
+    <string name="unlock_hide_details">Ẩn chi tiết</string>
+    <string name="unlock_note_codex_inherits_api">Kiểm tra đường OpenAI API (Codex dùng khóa API); khi đăng nhập bằng ChatGPT, Codex đi qua chatgpt.com, do dòng ChatGPT kiểm tra.</string>
+    <string name="unlock_note_ios_datacenter">Điểm cuối xếp lối ra này là địa chỉ trung tâm dữ liệu (type=dc); chưa xác minh ứng dụng có từ chối hay không.</string>
+    <string name="unlock_note_api_outside_list_ban">API đã cho yêu cầu đi qua, nhưng quốc gia của máy chủ biên không có trong danh sách chính thức; tài khoản có thể bị đình chỉ khi danh sách được áp dụng.</string>
+    <string name="unlock_note_api_outside_list">API đã cho yêu cầu đi qua, nhưng quốc gia của máy chủ biên không có trong danh sách chính thức.</string>
+    <string name="unlock_note_claude_code_install">URL cài đặt chuyển hướng đến máy chủ tải xuống của Claude; việc sử dụng tuân theo kết luận của Claude API.</string>
+    <string name="unlock_note_gemini_google_country">Khu vực là quốc gia do chính Google gán trên trang Gemini; quốc gia của tài khoản được xác định riêng.</string>
+    <string name="unlock_note_gemini_api_no_key">Không có khóa thì API không báo khu vực; quốc gia do Google gán đã được đối chiếu với danh sách của API. Một lần gọi generateContent bằng khóa của bạn sẽ cho câu trả lời cuối cùng.</string>
+    <string name="unlock_note_antigravity_account">Antigravity kiểm tra cả quốc gia của tài khoản Google (policies.google.com/terms) lẫn vị trí mạng; ở đây chỉ kiểm tra vị trí mạng.</string>
+    <string name="unlock_note_github_trade">GitHub quyết định theo IP và hồ sơ thanh toán; khi ẩn danh chỉ có thể đối chiếu danh sách kiểm soát thương mại, và các vùng như Crimea không phân biệt được bằng mã quốc gia.</string>
+    <string name="unlock_note_xai_refusal">Điểm cuối xAI trả về văn bản từ chối theo khu vực.</string>
+    <string name="unlock_note_grok_inferred">grok.com không phản hồi, nên kết luận dựa trên việc điểm cuối xAI không từ chối; nhánh từ chối của điểm cuối này (văn bản 403) chưa được ghi nhận từ khu vực bị từ chối, và lối ra Hồng Kông, Ma Cao cũng trả về 401 (chưa xác minh).</string>
+    <string name="unlock_note_cursor_vendors">Cursor ẩn mô hình theo danh sách của các nhà cung cấp mô hình; câu trả lời chính xác cần danh sách mô hình sau khi đăng nhập.</string>
+    <string name="unlock_note_tiktok_store">store_region là khu vực cửa hàng của TikTok; khi chưa đăng nhập, nó có thể khác nơi đặt địa chỉ.</string>
+</resources>

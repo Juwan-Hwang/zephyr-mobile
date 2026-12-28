@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unlock_title">解锁检测</string>
+    <string name="unlock_run">检测</string>
+    <string name="unlock_rerun">重新检测</string>
+    <string name="unlock_stop">停止</string>
+    <string name="unlock_running">正在检测…</string>
+    <string name="unlock_none">尚未检测</string>
+    <string name="unlock_failed">检测失败</string>
+    <string name="unlock_group_ai">AI</string>
+    <string name="unlock_group_streaming">流媒体</string>
+    <string name="unlock_available">可用</string>
+    <string name="unlock_restricted">不可用</string>
+    <string name="unlock_partial">部分可用</string>
+    <string name="unlock_undetermined">无法判断</string>
+    <string name="unlock_inferred">推断</string>
+    <string name="unlock_rule_stale">规则可能已过期</string>
+    <string name="unlock_reason_originals">仅自制剧</string>
+    <string name="unlock_reason_timeout">超时</string>
+    <string name="unlock_reason_blocked">被拦截</string>
+    <string name="unlock_reason_network">连接失败</string>
+    <string name="unlock_show_details">显示详情</string>
+    <string name="unlock_hide_details">收起详情</string>
+    <string name="unlock_note_codex_inherits_api">读的是 OpenAI API 这条路（Codex 用 API 密钥时）；用 ChatGPT 账号登录时 Codex 走 chatgpt.com，请看 ChatGPT 那一行。</string>
+    <string name="unlock_note_ios_datacenter">该接口把这个出口归为机房地址（type=dc）；App 是否因此拒绝尚未核实。</string>
+    <string name="unlock_note_api_outside_list_ban">API 放行了请求，但边缘节点报告的国家不在官方名单内；名单一旦执行，账号可能被封禁。</string>
+    <string name="unlock_note_api_outside_list">API 放行了请求，但边缘节点报告的国家不在官方名单内。</string>
+    <string name="unlock_note_claude_code_install">安装地址会跳转到 Claude 的下载站点；实际使用以 Claude API 的结论为准。</string>
+    <string name="unlock_note_gemini_google_country">地区是 Google 在 Gemini 页面上自己判定的国家；账号所属国家另行判定。</string>
+    <string name="unlock_note_gemini_api_no_key">不带密钥时 API 不返回地区，已用 Google 判定的国家对照 API 名单。用你自己的密钥调用一次 generateContent 才能得到最终结论。</string>
+    <string name="unlock_note_antigravity_account">Antigravity 同时检查 Google 账号所属国家（policies.google.com/terms）和网络位置；这里只检测网络位置。</string>
+    <string name="unlock_note_github_trade">GitHub 依据 IP 和账单记录判定；匿名只能对照贸易管制名单，克里米亚等地区无法按国家代码区分。</string>
+    <string name="unlock_note_xai_refusal">xAI 接口返回了它的地区拒绝文案。</string>
+    <string name="unlock_note_grok_inferred">grok.com 没有给出回应，结论依据是 xAI 接口没有拒绝；该接口的拒绝分支（403 文案）尚未在被拒地区见到，香港、澳门出口同样返回 401（未核实）。</string>
+    <string name="unlock_note_cursor_vendors">Cursor 会按各模型厂商的名单隐藏模型；准确结论需要登录后查看模型列表。</string>
+    <string name="unlock_note_tiktok_store">store_region 是 TikTok 的商店地区；未登录时可能与地址所在地不同。</string>
+</resources>

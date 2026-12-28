@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unlock_title">Ukaguzi wa upatikanaji</string>
+    <string name="unlock_run">Kagua</string>
+    <string name="unlock_rerun">Kagua tena</string>
+    <string name="unlock_stop">Simamisha</string>
+    <string name="unlock_running">Inakagua…</string>
+    <string name="unlock_none">Bado haijakaguliwa</string>
+    <string name="unlock_failed">Ukaguzi umeshindwa</string>
+    <string name="unlock_group_ai">AI</string>
+    <string name="unlock_group_streaming">Utiririshaji</string>
+    <string name="unlock_available">Inapatikana</string>
+    <string name="unlock_restricted">Haipatikani</string>
+    <string name="unlock_partial">Inapatikana kwa sehemu</string>
+    <string name="unlock_undetermined">Haijabainika</string>
+    <string name="unlock_inferred">Imekisiwa</string>
+    <string name="unlock_rule_stale">Kanuni huenda imepitwa na wakati</string>
+    <string name="unlock_reason_originals">Asilia pekee</string>
+    <string name="unlock_reason_timeout">Muda umeisha</string>
+    <string name="unlock_reason_blocked">Imezuiwa</string>
+    <string name="unlock_reason_network">Imeshindwa kuunganisha</string>
+    <string name="unlock_show_details">Onyesha maelezo</string>
+    <string name="unlock_hide_details">Ficha maelezo</string>
+    <string name="unlock_note_codex_inherits_api">Inakagua njia ya API ya OpenAI (Codex yenye ufunguo wa API); ukiingia kwa ChatGPT, Codex hupitia chatgpt.com, ambayo safu ya ChatGPT huikagua.</string>
+    <string name="unlock_note_ios_datacenter">Kituo hiki kiliainisha njia hii ya kutokea kama anwani ya kituo cha data (type=dc); haijathibitishwa kama programu inaikataa.</string>
+    <string name="unlock_note_api_outside_list_ban">API iliruhusu ombi, lakini nchi ya seva ya ukingo haimo kwenye orodha rasmi; akaunti zinaweza kusimamishwa orodha inapotekelezwa.</string>
+    <string name="unlock_note_api_outside_list">API iliruhusu ombi, lakini nchi ya seva ya ukingo haimo kwenye orodha rasmi.</string>
+    <string name="unlock_note_claude_code_install">URL ya usakinishaji inaelekeza kwenye seva ya upakuaji ya Claude; matumizi yake hufuata uamuzi wa Claude API.</string>
+    <string name="unlock_note_gemini_google_country">Eneo ni nchi ambayo Google yenyewe iliipanga kwenye ukurasa wa Gemini; nchi ya akaunti huamuliwa kando.</string>
+    <string name="unlock_note_gemini_api_no_key">Bila ufunguo API haiyaripoti eneo; nchi ya Google ililinganishwa na orodha ya API. Mwito mmoja wa generateContent kwa ufunguo wako hutoa jibu la mwisho.</string>
+    <string name="unlock_note_antigravity_account">Antigravity hukagua nchi ya akaunti ya Google (policies.google.com/terms) na pia mahali pa mtandao; hapa ni mahali pa mtandao pekee panapojaribiwa.</string>
+    <string name="unlock_note_github_trade">GitHub huamua kwa IP na rekodi za malipo; bila kuingia inawezekana tu kulinganisha orodha ya udhibiti wa biashara, na maeneo kama Crimea hayawezi kutofautishwa kwa msimbo wa nchi.</string>
+    <string name="unlock_note_xai_refusal">Kituo cha xAI kilirudisha maandishi yake ya kukataa kwa sababu ya eneo.</string>
+    <string name="unlock_note_grok_inferred">grok.com haikujibu, kwa hiyo uamuzi unategemea kwamba kituo cha xAI hakikukataa; tawi lake la kukataa (maandishi ya 403) bado halijaonekana kutoka eneo lililokataliwa, na njia za kutokea za Hong Kong na Macau pia zilirudisha 401 (haijathibitishwa).</string>
+    <string name="unlock_note_cursor_vendors">Cursor huficha modeli kulingana na orodha za watoa modeli; jibu kamili linahitaji orodha ya modeli baada ya kuingia.</string>
+    <string name="unlock_note_tiktok_store">store_region ni eneo la duka la TikTok; bila kuingia linaweza kutofautiana na mahali anwani ilipo.</string>
+</resources>

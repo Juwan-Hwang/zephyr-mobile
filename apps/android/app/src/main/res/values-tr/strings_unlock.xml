@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unlock_title">Erişim denetimi</string>
+    <string name="unlock_run">Denetle</string>
+    <string name="unlock_rerun">Yeniden denetle</string>
+    <string name="unlock_stop">Durdur</string>
+    <string name="unlock_running">Denetleniyor…</string>
+    <string name="unlock_none">Henüz denetlenmedi</string>
+    <string name="unlock_failed">Denetim başarısız</string>
+    <string name="unlock_group_ai">Yapay zekâ</string>
+    <string name="unlock_group_streaming">Yayın</string>
+    <string name="unlock_available">Kullanılabilir</string>
+    <string name="unlock_restricted">Kullanılamıyor</string>
+    <string name="unlock_partial">Kısmen kullanılabilir</string>
+    <string name="unlock_undetermined">Belirlenemedi</string>
+    <string name="unlock_inferred">Çıkarım</string>
+    <string name="unlock_rule_stale">Kural güncel olmayabilir</string>
+    <string name="unlock_reason_originals">Yalnızca orijinaller</string>
+    <string name="unlock_reason_timeout">Zaman aşımı</string>
+    <string name="unlock_reason_blocked">Engellendi</string>
+    <string name="unlock_reason_network">Bağlanılamadı</string>
+    <string name="unlock_show_details">Ayrıntıları göster</string>
+    <string name="unlock_hide_details">Ayrıntıları gizle</string>
+    <string name="unlock_note_codex_inherits_api">OpenAI API yolu denetlenir (API anahtarlı Codex); ChatGPT ile oturum açıldığında Codex chatgpt.com üzerinden gider, bunu ChatGPT satırı denetler.</string>
+    <string name="unlock_note_ios_datacenter">Uç nokta bu çıkışı veri merkezi adresi (type=dc) olarak sınıflandırdı; uygulamanın bunu reddedip reddetmediği doğrulanmadı.</string>
+    <string name="unlock_note_api_outside_list_ban">API isteği geçirdi, ancak uç sunucunun ülkesi resmî listede yok; liste uygulandığında hesaplar askıya alınabilir.</string>
+    <string name="unlock_note_api_outside_list">API isteği geçirdi, ancak uç sunucunun ülkesi resmî listede yok.</string>
+    <string name="unlock_note_claude_code_install">Kurulum adresi Claude\'un indirme sunucusuna yönlendiriyor; kullanım Claude API\'nin sonucuna bağlıdır.</string>
+    <string name="unlock_note_gemini_google_country">Bölge, Google\'ın Gemini sayfasında kendisinin atadığı ülkedir; hesabın ülkesi ayrıca belirlenir.</string>
+    <string name="unlock_note_gemini_api_no_key">Anahtar olmadan API bölge bildirmez; Google\'ın ülkesi API listesiyle karşılaştırıldı. Kendi anahtarınızla tek bir generateContent çağrısı kesin yanıtı verir.</string>
+    <string name="unlock_note_antigravity_account">Antigravity hem Google hesabının ülkesini (policies.google.com/terms) hem de ağ konumunu denetler; burada yalnızca ağ konumu test edilir.</string>
+    <string name="unlock_note_github_trade">GitHub IP\'ye ve fatura kayıtlarına göre karar verir; anonim olarak yalnızca ticari kısıtlamalar listesiyle karşılaştırılabilir ve Kırım gibi bölgeler ülke koduyla ayırt edilemez.</string>
+    <string name="unlock_note_xai_refusal">xAI uç noktası bölge reddi metnini döndürdü.</string>
+    <string name="unlock_note_grok_inferred">grok.com yanıt vermediği için sonuç, xAI uç noktasının reddetmemesine dayanıyor; bu uç noktanın ret yanıtı (403 metni) henüz reddedilen bir bölgeden görülmedi ve Hong Kong ile Makao çıkışları da 401 döndürdü (doğrulanmadı).</string>
+    <string name="unlock_note_cursor_vendors">Cursor, modelleri model sağlayıcılarının listelerine göre gizler; kesin yanıt için oturum açtıktan sonraki model listesi gerekir.</string>
+    <string name="unlock_note_tiktok_store">store_region, TikTok\'un mağaza bölgesidir; oturum açılmadan adresin bulunduğu yerden farklı olabilir.</string>
+</resources>

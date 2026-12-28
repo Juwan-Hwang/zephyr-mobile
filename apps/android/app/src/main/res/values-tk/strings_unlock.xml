@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unlock_title">Elýeterlilik barlagy</string>
+    <string name="unlock_run">Barla</string>
+    <string name="unlock_rerun">Gaýtadan barla</string>
+    <string name="unlock_stop">Togta</string>
+    <string name="unlock_running">Barlanýar…</string>
+    <string name="unlock_none">Entek barlanmady</string>
+    <string name="unlock_failed">Barlag şowsuz</string>
+    <string name="unlock_group_ai">AI</string>
+    <string name="unlock_group_streaming">Akym</string>
+    <string name="unlock_available">Elýeterli</string>
+    <string name="unlock_restricted">Elýeterli däl</string>
+    <string name="unlock_partial">Bölekleýin elýeterli</string>
+    <string name="unlock_undetermined">Kesgitlenmedi</string>
+    <string name="unlock_inferred">Çaklama</string>
+    <string name="unlock_rule_stale">Düzgün köne bolmagy mümkin</string>
+    <string name="unlock_reason_originals">Diňe öz önümleri</string>
+    <string name="unlock_reason_timeout">Wagt gutardy</string>
+    <string name="unlock_reason_blocked">Petiklendi</string>
+    <string name="unlock_reason_network">Birigip bolmady</string>
+    <string name="unlock_show_details">Jikme-jiklikleri görkez</string>
+    <string name="unlock_hide_details">Jikme-jiklikleri ýap</string>
+    <string name="unlock_note_codex_inherits_api">OpenAI API ýoly barlanýar (API açarly Codex); ChatGPT bilen girilende Codex chatgpt.com arkaly işleýär, ony ChatGPT setiri barlaýar.</string>
+    <string name="unlock_note_ios_datacenter">Ahyrky nokat bu çykyşy maglumat merkeziniň salgysy (type=dc) hökmünde kesgitledi; programmanyň ony ret edýändigi tassyklanmadyk.</string>
+    <string name="unlock_note_api_outside_list_ban">API soragy goýberdi, emma gyra serweriniň ýurdy resmi sanawda ýok; sanaw ýerine ýetirilende hasaplar togtadylyp bilner.</string>
+    <string name="unlock_note_api_outside_list">API soragy goýberdi, emma gyra serweriniň ýurdy resmi sanawda ýok.</string>
+    <string name="unlock_note_claude_code_install">Gurnama salgysy Claude-yň ýükleme hostuna ugrukdyrýar; ony ulanmak Claude API-niň netijesine bagly.</string>
+    <string name="unlock_note_gemini_google_country">Sebit — Google-yň özüniň Gemini sahypasynda belläp beren ýurdy; hasabyň ýurdy aýratyn kesgitlenýär.</string>
+    <string name="unlock_note_gemini_api_no_key">Açarsyz API sebit habar bermeýär; Google-yň ýurdy API sanawy bilen deňeşdirildi. Öz açaryňyz bilen generateContent-e bir gezek ýüzlenmek soňky jogaby berýär.</string>
+    <string name="unlock_note_antigravity_account">Antigravity Google hasabynyň ýurduny (policies.google.com/terms) hem, tor ýerleşişini hem barlaýar; bu ýerde diňe tor ýerleşişi barlanýar.</string>
+    <string name="unlock_note_github_trade">GitHub IP we töleg ýazgylary boýunça karar berýär; anonim ýagdaýda diňe söwda çäklendirmeleri sanawy bilen deňeşdirip bolýar, Krym ýaly sebitleri ýurt kody bilen tapawutlandyryp bolmaýar.</string>
+    <string name="unlock_note_xai_refusal">xAI ahyrky nokady sebit boýunça ret ediş tekstini gaýtardy.</string>
+    <string name="unlock_note_grok_inferred">grok.com jogap bermedi, şonuň üçin netije xAI ahyrky nokadynyň ret etmändigine esaslanýar; bu nokadyň ret ediş jogaby (403 teksti) ret edilen sebitden entek görülmedi, Gonkong we Makao çykyşlary hem 401 gaýtardy (tassyklanmadyk).</string>
+    <string name="unlock_note_cursor_vendors">Cursor modelleri model öndürijileriniň sanawlaryna görä gizleýär; takyk jogap üçin girilenden soňky modeller sanawy gerek.</string>
+    <string name="unlock_note_tiktok_store">store_region — TikTok-yň dükan sebiti; girilmedik ýagdaýda salgynyň ýerleşýän ýerinden tapawutlanyp biler.</string>
+</resources>

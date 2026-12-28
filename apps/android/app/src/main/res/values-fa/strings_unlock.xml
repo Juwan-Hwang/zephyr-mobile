@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unlock_title">بررسی دسترسی</string>
+    <string name="unlock_run">بررسی</string>
+    <string name="unlock_rerun">بررسی دوباره</string>
+    <string name="unlock_stop">توقف</string>
+    <string name="unlock_running">در حال بررسی…</string>
+    <string name="unlock_none">هنوز بررسی نشده</string>
+    <string name="unlock_failed">بررسی ناموفق بود</string>
+    <string name="unlock_group_ai">هوش مصنوعی</string>
+    <string name="unlock_group_streaming">پخش آنلاین</string>
+    <string name="unlock_available">در دسترس</string>
+    <string name="unlock_restricted">در دسترس نیست</string>
+    <string name="unlock_partial">تا حدی در دسترس</string>
+    <string name="unlock_undetermined">نامشخص</string>
+    <string name="unlock_inferred">استنباطی</string>
+    <string name="unlock_rule_stale">ممکن است قاعده قدیمی باشد</string>
+    <string name="unlock_reason_originals">فقط آثار اختصاصی</string>
+    <string name="unlock_reason_timeout">مهلت تمام شد</string>
+    <string name="unlock_reason_blocked">مسدود شد</string>
+    <string name="unlock_reason_network">اتصال برقرار نشد</string>
+    <string name="unlock_show_details">نمایش جزئیات</string>
+    <string name="unlock_hide_details">بستن جزئیات</string>
+    <string name="unlock_note_codex_inherits_api">مسیر API اوپن‌ای‌آی بررسی شد (Codex با کلید API)؛ اگر با ChatGPT وارد شوید، Codex از chatgpt.com می‌گذرد که ردیف ChatGPT آن را بررسی می‌کند.</string>
+    <string name="unlock_note_ios_datacenter">این نقطهٔ پایانی، این خروجی را نشانی مرکز داده (type=dc) دانست؛ اینکه اپ آن را رد می‌کند یا نه تأیید نشده است.</string>
+    <string name="unlock_note_api_outside_list_ban">API درخواست را پذیرفت، اما کشور سرور لبه در فهرست رسمی نیست؛ با اجرای فهرست ممکن است حساب‌ها مسدود شوند.</string>
+    <string name="unlock_note_api_outside_list">API درخواست را پذیرفت، اما کشور سرور لبه در فهرست رسمی نیست.</string>
+    <string name="unlock_note_claude_code_install">نشانی نصب به میزبان دانلود Claude هدایت می‌شود؛ استفاده از آن تابع نتیجهٔ Claude API است.</string>
+    <string name="unlock_note_gemini_google_country">منطقه همان کشوری است که خود Google در صفحهٔ Gemini تعیین کرده؛ کشور حساب جداگانه تعیین می‌شود.</string>
+    <string name="unlock_note_gemini_api_no_key">بدون کلید، API منطقه‌ای گزارش نمی‌کند؛ کشور Google با فهرست API مقایسه شد. یک فراخوانی generateContent با کلید خودتان پاسخ نهایی را می‌دهد.</string>
+    <string name="unlock_note_antigravity_account">Antigravity هم کشور حساب Google (policies.google.com/terms) و هم موقعیت شبکه را بررسی می‌کند؛ اینجا فقط موقعیت شبکه آزمایش می‌شود.</string>
+    <string name="unlock_note_github_trade">GitHub بر اساس IP و سوابق صورت‌حساب تصمیم می‌گیرد؛ به‌صورت ناشناس فقط فهرست محدودیت‌های تجاری قابل مقایسه است و مناطقی مانند کریمه با کد کشور قابل تشخیص نیستند.</string>
+    <string name="unlock_note_xai_refusal">نقطهٔ پایانی xAI متن رد منطقه‌ای خود را برگرداند.</string>
+    <string name="unlock_note_grok_inferred">grok.com پاسخی نداد، بنابراین نتیجه بر این پایه است که نقطهٔ پایانی xAI رد نکرد؛ شاخهٔ رد این نقطه (متن 403) هنوز از یک منطقهٔ ردشده دیده نشده و خروجی‌های هنگ‌کنگ و ماکائو هم 401 برگرداندند (تأییدنشده).</string>
+    <string name="unlock_note_cursor_vendors">Cursor مدل‌ها را بر اساس فهرست سازندگان مدل پنهان می‌کند؛ پاسخ دقیق به فهرست مدل‌ها پس از ورود نیاز دارد.</string>
+    <string name="unlock_note_tiktok_store">store_region منطقهٔ فروشگاه TikTok است؛ بدون ورود ممکن است با محل نشانی متفاوت باشد.</string>
+</resources>

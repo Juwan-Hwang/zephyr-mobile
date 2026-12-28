@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.onStart
 import com.zephyr.engine.*
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 import com.zephyr.core.mobile.LayerKind as CoreLayerKind
 import com.zephyr.core.mobile.NodeRow as CoreRow
 import com.zephyr.core.mobile.RegionSection as CoreSection
@@ -89,6 +90,8 @@ class CoreEngine(
     /** App version for the fetch User-Agent (§16.i ②). */
     private val appVersion: String = "dev",
     private val tcpPing: suspend (String, Int) -> Int = TcpPinger.probe,
+    /** §24.c listener for the unlock check (the VPN service's process; see [ProbeListenerHost]). */
+    private val probeHost: ProbeListenerHost = MihomoProbe,
 ) : ZephyrEngine by fallback {
 
     private val core: MobileCore? = dataDir?.let { dir ->
@@ -1009,6 +1012,60 @@ class CoreEngine(
                 if (out.contains("\"error\"")) emptyList() else wrap { c.recordUrlTest(out, clock()) }
             }
             if (res.isNotEmpty()) liveLatency.tryEmit(res.map { LatencyUpdate(it.id.toLong(), it.ms, clock()) })
+        }
+    }
+
+    // ── §24 unlock check ─────────────────────────────────────────────────────────────────────────────
+    override fun unlockAvailable(): Boolean =
+        if (core != null) runCatching { probeHost.available }.getOrDefault(false) else mockData && fallback.unlockAvailable()
+
+    private val unlockSpecs: List<UnlockSpec> by lazy {
+        runCatching { com.zephyr.core.mobile.unlockCatalog().map(UnlockMapping::spec) }.getOrDefault(emptyList())
+    }
+
+    override suspend fun unlockCatalog(): List<UnlockSpec> {
+        if (core == null) return if (mockData) fallback.unlockCatalog() else emptyList()
+        return withContext(io) { unlockSpecs }
+    }
+
+    override suspend fun unlockResults(id: NodeId): List<UnlockResult> {
+        val c = core ?: return if (mockData) fallback.unlockResults(id) else emptyList()
+        if (id < 0) return emptyList()
+        return withContext(io) { savedUnlock(c, id) }
+    }
+
+    private fun savedUnlock(c: MobileCore, id: NodeId): List<UnlockResult> =
+        runCatching { c.unlockResults(id.toULong(), UnlockMapping.MAX_AGE_MS).map(UnlockMapping::result) }.getOrDefault(emptyList())
+
+    /**
+     * §24.c platform flow: `unlockProbeDefinition` → listener open (VPN service's process) → `UnlockRunner.run` on an
+     * IO thread of the app process → `recordUnlock` → listener close in `finally`. Cancelling the caller cancels the
+     * runner; a runner is used once.
+     */
+    override suspend fun runUnlock(id: NodeId, ids: List<String>): List<UnlockResult> {
+        val c = core ?: return if (mockData) fallback.runUnlock(id, ids) else throw noSubscription()
+        if (id < 0) throw ZephyrException(ErrorCode.NODE_NOT_FOUND, "not a library node")
+        if (!probeHost.available) throw ZephyrException(ErrorCode.INTERNAL, "probe listener unavailable")
+        val def = withContext(io) { wrap(ErrorMapping.Call.NODE_DETAIL) { c.unlockProbeDefinition(id.toULong()) } }
+        val listener = withContext(io) { probeHost.open(def, UnlockMapping.IDLE_MS) }
+        try {
+            val runner = withContext(io) { com.zephyr.core.mobile.UnlockRunner() }
+            val fresh = try {
+                kotlinx.coroutines.coroutineScope {
+                    val work = async(io) { wrap { runner.run(listener.proxyUrl(), ids, 0u) } }
+                    try { work.await() } catch (e: kotlinx.coroutines.CancellationException) { runner.cancel(); throw e }
+                }
+            } finally {
+                runner.close()
+            }
+            return withContext(io) {
+                val mapped = fresh.map(UnlockMapping::result)
+                val all = if (ids.isEmpty()) mapped else UnlockResults.merge(savedUnlock(c, id), mapped, unlockSpecs)
+                wrap { c.recordUnlock(id.toULong(), all.map(UnlockMapping::toCore), clock()) }
+                all
+            }
+        } finally {
+            withContext(kotlinx.coroutines.NonCancellable + io) { probeHost.close(listener.id) }
         }
     }
 

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unlock_title">Проверка доступа</string>
+    <string name="unlock_run">Проверить</string>
+    <string name="unlock_rerun">Проверить снова</string>
+    <string name="unlock_stop">Стоп</string>
+    <string name="unlock_running">Проверка…</string>
+    <string name="unlock_none">Ещё не проверено</string>
+    <string name="unlock_failed">Ошибка проверки</string>
+    <string name="unlock_group_ai">ИИ</string>
+    <string name="unlock_group_streaming">Стриминг</string>
+    <string name="unlock_available">Доступно</string>
+    <string name="unlock_restricted">Недоступно</string>
+    <string name="unlock_partial">Частично доступно</string>
+    <string name="unlock_undetermined">Не определено</string>
+    <string name="unlock_inferred">Предположительно</string>
+    <string name="unlock_rule_stale">Правило могло устареть</string>
+    <string name="unlock_reason_originals">Только оригиналы</string>
+    <string name="unlock_reason_timeout">Тайм-аут</string>
+    <string name="unlock_reason_blocked">Заблокировано</string>
+    <string name="unlock_reason_network">Нет соединения</string>
+    <string name="unlock_show_details">Показать подробности</string>
+    <string name="unlock_hide_details">Скрыть подробности</string>
+    <string name="unlock_note_codex_inherits_api">Проверяется путь через OpenAI API (Codex с ключом API); при входе через ChatGPT Codex работает через chatgpt.com — см. строку ChatGPT.</string>
+    <string name="unlock_note_ios_datacenter">Конечная точка отнесла этот выход к адресам дата-центров (type=dc); отказывает ли из-за этого приложение, не проверено.</string>
+    <string name="unlock_note_api_outside_list_ban">API пропустил запрос, но страны пограничного узла нет в официальном списке; при применении списка аккаунты могут блокироваться.</string>
+    <string name="unlock_note_api_outside_list">API пропустил запрос, но страны пограничного узла нет в официальном списке.</string>
+    <string name="unlock_note_claude_code_install">Адрес установки перенаправляет на сервер загрузок Claude; использование зависит от вердикта Claude API.</string>
+    <string name="unlock_note_gemini_google_country">Регион — это страна, которую Google сам назначил на странице Gemini; страна аккаунта определяется отдельно.</string>
+    <string name="unlock_note_gemini_api_no_key">Без ключа API не сообщает регион; страна, назначенная Google, сверена со списком API. Окончательный ответ даст один вызов generateContent с вашим ключом.</string>
+    <string name="unlock_note_antigravity_account">Antigravity проверяет и страну аккаунта Google (policies.google.com/terms), и сетевое местоположение; здесь проверяется только сетевое местоположение.</string>
+    <string name="unlock_note_github_trade">GitHub решает по IP и платёжным данным; анонимно можно сверить только список торговых ограничений, а такие регионы, как Крым, не различить по коду страны.</string>
+    <string name="unlock_note_xai_refusal">Конечная точка xAI вернула свой текст регионального отказа.</string>
+    <string name="unlock_note_grok_inferred">grok.com не ответил, поэтому вердикт основан на том, что конечная точка xAI не отказала; её ветка отказа (текст 403) ещё не наблюдалась из запрещённого региона, а выходы в Гонконге и Макао тоже вернули 401 (не проверено).</string>
+    <string name="unlock_note_cursor_vendors">Cursor скрывает модели по спискам их поставщиков; точный ответ даёт список моделей после входа.</string>
+    <string name="unlock_note_tiktok_store">store_region — регион магазина TikTok; без входа он может отличаться от местоположения адреса.</string>
+</resources>
