@@ -3,7 +3,7 @@
 #   kernels-proto/measure.sh linux        linux/<本机架构> 纯 Go 可执行文件：只有 mihomo vs mihomo+sing-box，并做启动冒烟（init 冲突、两内核同进程起停）
 #   kernels-proto/measure.sh android      android/arm64 c-shared（需 ANDROID_NDK_HOME）：两个变体的 .so 体积
 #   kernels-proto/measure.sh ios          ios/arm64 c-archive（macOS + Xcode）：两个变体的 .a 体积
-#   kernels-proto/measure.sh vet          GOOS=android、CGO_ENABLED=0 的 go vet（类型检查；ios 必须 cgo 外部链接，由 ios 子命令真编）
+#   kernels-proto/measure.sh vet          GOOS=android GOARCH=arm64、CGO_ENABLED=0 的 go vet（类型检查；ios、android/amd64 必须 cgo 外部链接，由各自子命令真编）
 # 结果写到 out/summary-<子命令>.md 并打印；设了 $SUMMARY（CI 里是 $GITHUB_STEP_SUMMARY）时也追加过去。
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -79,9 +79,9 @@ ios)
   row "只有 mihomo" "$OUT/ios-mihomo-only.a"; row "mihomo + sing-box" "$OUT/ios-combined.a"; delta "$OUT/ios-mihomo-only.a" "$OUT/ios-combined.a"
   ;;
 vet)
-  for arch in arm64 amd64; do
-    CGO_ENABLED=0 GOOS=android GOARCH=$arch go vet -tags "$SB_TAGS" . && echo "GOOS=android GOARCH=$arch CGO_ENABLED=0 go vet（mihomo + sing-box）：通过" >> "$SUMMARY"
-  done
+  # 只有 android/arm64：android/amd64 与 ios 在 CGO_ENABLED=0 下直接报 “requires external (cgo) linking”，
+  # 那两个目标由 android / ios 子命令带 cgo 真编。
+  CGO_ENABLED=0 GOOS=android GOARCH=arm64 go vet -tags "$SB_TAGS" . && echo "GOOS=android GOARCH=arm64 CGO_ENABLED=0 go vet（mihomo + sing-box）：通过" >> "$SUMMARY"
   ;;
 *) echo "用法：$0 linux|android|ios|vet" >&2; exit 2 ;;
 esac
