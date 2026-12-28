@@ -1,5 +1,6 @@
 package com.zephyr.engine.core
 
+import com.zephyr.engine.SubscriptionDiff
 import java.security.MessageDigest
 
 /**
@@ -65,5 +66,21 @@ class PendingReload {
         val skippable = !force && onlyIfChanged
         queued = false; onlyIfChanged = true
         return skippable
+    }
+}
+
+/**
+ * Contract §29.c: how a running tunnel reacts to a batch of subscription updates (background auto-update, update all,
+ * or one manual update) — at most one reload per batch.
+ * - empty batch → null: nothing to do;
+ * - some diff `isActive && contentChanged` → false: reload (the config the core reads changed);
+ * - otherwise → true: rebuild and reload only when the generated config text differs from the running one
+ *   ([LoadedConfig]; catches scenes that use nodes of another subscription and other indirect changes).
+ */
+object SubscriptionReload {
+    fun onlyIfChanged(diffs: List<SubscriptionDiff>): Boolean? = when {
+        diffs.isEmpty() -> null
+        diffs.any { it.isActive && it.contentChanged } -> false
+        else -> true
     }
 }

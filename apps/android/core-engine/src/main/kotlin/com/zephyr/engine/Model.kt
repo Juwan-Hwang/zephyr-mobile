@@ -286,6 +286,10 @@ data class SubscriptionDiff(
     val ruleChanges: Long,
     val overridesKept: Boolean,
     val scenesRetested: Boolean,
+    /** Contract §29.b: the effective body (script result when §26 applies) changed; usage / expiry-only updates are false. */
+    val contentChanged: Boolean = false,
+    /** Contract §29.b: this is the active subscription (first in the list, §22.a). */
+    val isActive: Boolean = false,
 )
 
 @Serializable

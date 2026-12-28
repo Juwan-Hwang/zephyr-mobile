@@ -313,15 +313,22 @@ class CoreEngine(
     }
 
     /**
-     * §16.f E33: while the tunnel runs, a successful update rebuilds the config and reloads once when it differs from the
-     * one the core runs ([LoadedConfig], desktop f157078f) — scenes may use nodes from a subscription other than the
-     * active one, and a node can change its server without changing the diff's counts. A failed reload is `core_crashed`.
+     * Contract §29.c (§16.f E33): while the tunnel runs, a successful update reloads once, gated by
+     * [SubscriptionReload]: the active subscription's body changed (`isActive && contentChanged`) → reload; otherwise
+     * only when the rebuilt config differs from the one the core runs ([LoadedConfig], desktop f157078f) — scenes may
+     * use nodes from another subscription. A failed reload is `core_crashed`.
      */
     override suspend fun updateSubscription(id: String): SubscriptionDiff {
         val c = core ?: return if (mockData) fallback.updateSubscription(id) else throw noCore()
         val d = fetchAndUpdate(c, id)
-        reloadIfRunning(onlyIfChanged = true)
+        reloadAfterUpdates(listOf(d))
         return d
+    }
+
+    /** §29.c: one reload at most for a batch of updates; nothing when the batch is empty. */
+    private suspend fun reloadAfterUpdates(diffs: List<SubscriptionDiff>) {
+        val onlyIfChanged = SubscriptionReload.onlyIfChanged(diffs) ?: return
+        reloadIfRunning(onlyIfChanged)
     }
 
     /** Fetch + core update, no reload (callers merge reloads). */
@@ -345,13 +352,13 @@ class CoreEngine(
         val c = core ?: return if (mockData) fallback.updateAll() else emptyList()
         val ids = withContext(io) { wrap { c.subscriptions() }.filter { it.url != null }.map { it.id } }
         val out = ids.mapNotNull { runCatching { fetchAndUpdate(c, it) }.getOrNull() }
-        if (out.isNotEmpty()) reloadIfRunning(onlyIfChanged = true) // §16.f E33: merged into one reload, skipped if the config is the same
+        reloadAfterUpdates(out) // §29.c: merged into one reload
         return out
     }
 
     /**
-     * Background refresh: updates every subscription whose auto-update interval has elapsed. While the core runs, the
-     * runtime config is rebuilt and hot-reloaded when it changed (desktop f157078f); same content → no reload.
+     * Background refresh: updates every subscription whose auto-update interval has elapsed. While the core runs it
+     * reloads at most once, per contract §29.c ([SubscriptionReload]); usage / expiry-only updates → no reload.
      * Returns the ids that updated; failures are left for the next run (core keeps them due).
      */
     suspend fun updateDue(): List<String> {
@@ -359,8 +366,8 @@ class CoreEngine(
         val due = withContext(io) { wrap { c.dueSubscriptions(clock()) } }
         val results = due.mapNotNull { id -> runCatching { fetchAndUpdate(c, id) }.getOrNull()?.let { id to it } }
         runCatching { refreshRuleProviders() } // hourly worker: also picks up rule sets whose own interval elapsed
-        // §16.f E33: any updated subscription (not only the active one) → at most one reload, only if the config changed.
-        if (results.isNotEmpty()) runCatching { reloadIfRunning(onlyIfChanged = true) }
+        // §29.c: any updated subscription (not only the active one) → at most one reload.
+        runCatching { reloadAfterUpdates(results.map { it.second }) }
             .onFailure { android.util.Log.w("Zephyr", "auto-update reload failed: ${it.message}") }
         return results.map { it.first }
     }
@@ -538,7 +545,7 @@ class CoreEngine(
     )
 
     private fun diff(d: com.zephyr.core.mobile.SubscriptionDiff) =
-        SubscriptionDiff(d.addedNodes, d.removedNodes, d.ruleChanges, d.overridesKept, d.scenesRetested)
+        SubscriptionDiff(d.addedNodes, d.removedNodes, d.ruleChanges, d.overridesKept, d.scenesRetested, d.contentChanged, d.isActive)
 
     private fun defaultName(p: String, isUrl: Boolean): String {
         if (!isUrl) return "本地配置"
