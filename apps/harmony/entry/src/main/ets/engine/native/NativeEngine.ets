@@ -4,7 +4,7 @@ import {
   NodeDetail, NodeFilterPreview, NodeFunnel, NodeId, NodeIndex, NodePage, NodeQueryResult, NodeSummary, PolicyGroup,
   ProxyMode, RegionSection, RuleLayer, RuleStats, RuleTrace, ScanProgress, Scene, SceneException, SceneFailoverNotice,
   SceneKind, SceneSource, ServiceHealth, Settings, StorageInfo, Subscription, SubscriptionDiff, SubscriptionsSummary,
-  TraceTarget, TrafficSample, UsageSummary, copySettings, defaultSettings, GroupType, logLevelRank
+  TraceOverride, TraceTarget, TrafficSample, UsageSummary, copySettings, defaultSettings, GroupType, logLevelRank
 } from '../Model';
 import { EventStream, StateStream } from '../Stream';
 import { Diagnostics } from '../Diagnostics';
@@ -690,6 +690,38 @@ export class NativeEngine implements ZephyrEngine {
       default:
         return 'rule';
     }
+  }
+
+  static traceTarget(t: CoreTraceTarget): TraceTarget {
+    switch (t) {
+      case 'direct':
+        return TraceTarget.DIRECT;
+      case 'scene':
+        return TraceTarget.SCENE;
+      default:
+        return TraceTarget.UNCHANGED;
+    }
+  }
+
+  static normHost(h: string): string {
+    let x = h.trim().toLowerCase();
+    while (x.endsWith('.')) {
+      x = x.substring(0, x.length - 1);
+    }
+    return x;
+  }
+
+  /** 核心 hostOverride 返回最长后缀命中；只有主机完全相同才算这条主机自己的覆写。 */
+  private exactOverride(host: string): HostOverride | null {
+    try {
+      const o = this.requireCore().hostOverride(host);
+      if (o !== null && o !== undefined && NativeEngine.normHost(o.host) === NativeEngine.normHost(host)) {
+        return o;
+      }
+    } catch (e) {
+      return null;
+    }
+    return null;
   }
 
   static coreTarget(t: TraceTarget): CoreTraceTarget {
@@ -1826,6 +1858,11 @@ export class NativeEngine implements ZephyrEngine {
       host: t.host, lastSeenAt: t.lastSeenAt, connections: t.connections, totalBytes: t.totalBytes, rule: t.rule,
       scene: t.scene, node: direct ? undefined : this.summary(t.node, undefined, undefined), via: via
     };
+    const ov = this.exactOverride(host);
+    if (ov !== null) {
+      const o: TraceOverride = { target: NativeEngine.traceTarget(ov.target), sceneId: ov.sceneId, persistent: ov.persistent };
+      out.override = o;
+    }
     return out;
   }
 
@@ -1844,9 +1881,10 @@ export class NativeEngine implements ZephyrEngine {
     try {
       await this.rollbackOnFailure(() => {
         const c = this.requireCore();
-        if (prev !== null) {
+        if (prev !== null && NativeEngine.normHost(prev.host) === NativeEngine.normHost(host)) {
           c.overrideHost(prev.host, prev.target, prev.sceneId, prev.persistent);
         } else {
+          // 没有这条主机自己的旧覆写（含只命中父域后缀）：删掉新建的子域条目，父域条目原样保留。
           c.overrideHost(host, 'unchanged', undefined, persistent);
         }
         if (before !== undefined) {
