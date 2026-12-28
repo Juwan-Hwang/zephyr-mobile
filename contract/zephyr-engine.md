@@ -1369,9 +1369,10 @@ availableKernels() / kernelCaps(kind)                                 // 27.b（
   AND,((NETWORK,UDP),(DST-PORT,19302)),<目标>
   ```
   **走代理，不是 REJECT**：语音 / 视频通话仍可用，只是出口变成代理 IP。
-- `<目标>`：`MATCH` 目标——须是订阅里存在的组 / 节点、名字可写进规则（非空、两端无空白、无逗号与控制字符）、静态解析后走代理**且支持 UDP**；否则按 §25.b③ 的顺序挑兜底组（select → 自动组 → 单个节点，跳过 `hidden`、`GLOBAL`，Zephyr 场景组排在订阅自己的组之后，同样要求 UDP）。"走代理"的静态判断与 §25.b 相同（桌面读运行中内核 `/proxies`，移动端生成时不读）。
+- `<目标>`：`MATCH` 目标——须是订阅里存在的组 / 节点、名字可写进规则（非空、两端无空白、无逗号与控制字符）、**严格**走代理且支持 UDP；否则按 §25.b③ 的顺序挑兜底（select 组 → 自动组 → 单个节点，跳过 `hidden`、`GLOBAL`，Zephyr 场景组排在订阅自己的组之后），同样严格、要求 UDP。
+- **严格**（与桌面、与 §25 的差别）：桌面读运行中内核 `/proxies` 看选择器**当前**选中谁；移动端生成配置时看不到，而用户之后可在 App 里切换任一 select 组（`selectInGroup` 不重写规则，`store-selected` 会记住）。所以 select 组也要求**每个**静态成员都走代理（同自动组）：含 `DIRECT` 成员的组（`[JP, DIRECT]`）不当目标，否则用户把它切成 DIRECT 后 STUN 反而直连、比不开更漏。常见订阅里 MATCH 组带 DIRECT 时，结果是落到全代理的自动组或单个 UDP 节点（STUN 走固定出口，不随首页节点切换）。其余"走代理"判断（`use` / `include-all*`、`disable-udp`、HTTP / SSH 节点不支持 UDP）同 §25.b。
 - 不改的情况：找不到合格目标（只有直连的订阅、全是 HTTP 节点或 `disable-udp` 的组），或没有规则。不会插入指向 DIRECT 或不存在目标的坏规则。
-- 幂等：`rules` 最前面**连续**已有保护某端口的规则（`AND,((NETWORK,UDP),(DST-PORT,p)),…` 两种参数顺序，或 `DST-PORT,p,…`；目标为 `REJECT` / `REJECT-DROP` 或走代理且支持 UDP 的组 / 节点）时，该端口不再插。夹在其它规则之后的、或目标是 `DIRECT` / `PASS` / `COMPATIBLE` 的 STUN 规则不算（它们会被前面的规则或直连遮住），照插。
+- 幂等：`rules` 最前面**连续**已有保护某端口的规则（`AND,((NETWORK,UDP),(DST-PORT,p)),…` 两种参数顺序，或 `DST-PORT,p,…`；目标为 `REJECT` / `REJECT-DROP` 或严格走代理且支持 UDP 的组 / 节点）时，该端口不再插。夹在其它规则之后的、或目标是 `DIRECT` / `PASS` / `COMPATIBLE` 的 STUN 规则不算（它们会被前面的规则或直连遮住），照插。
 - 与模式无关（桌面同）：全局 / 直连模式下规则不起作用，同一份配置 `setMode` 热切即可。
 - 与 §25 的先后：DNS 分流（§25）之后、序列化之前；两者互不依赖。
 

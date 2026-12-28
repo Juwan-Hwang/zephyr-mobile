@@ -238,13 +238,15 @@ fn proxy_node_supports_udp(p: &Mapping) -> bool {
 struct Resolver<'a> {
     g: Groups<'a>,
     require_udp: bool,
+    /// 严格：select 组也要求**每个**静态成员都走代理（用户在 App 里切到任一成员都不会变直连）。§28 WebRTC 用。
+    strict: bool,
     visiting: HashSet<String>,
     memo: HashMap<String, bool>,
 }
 
 impl<'a> Resolver<'a> {
     fn new(root: &'a Mapping, require_udp: bool) -> Self {
-        Self { g: Groups { root }, require_udp, visiting: HashSet::new(), memo: HashMap::new() }
+        Self { g: Groups { root }, require_udp, strict: false, visiting: HashSet::new(), memo: HashMap::new() }
     }
 
     fn group_accepts(g: &Mapping, members: Option<&Vec<Value>>, m: &str) -> bool {
@@ -257,7 +259,7 @@ impl<'a> Resolver<'a> {
         }
         let kind = merged_mapping_get(g, "type", 0).and_then(|v| v.as_str());
         let members = merged_mapping_get(g, "proxies", 0).and_then(|v| v.as_sequence());
-        if kind == Some("select") {
+        if kind == Some("select") && !self.strict {
             let selected = merged_mapping_get(g, "default-selected", 0)
                 .and_then(|v| v.as_str())
                 .filter(|v| !v.is_empty() && Self::group_accepts(g, members, v))
@@ -311,6 +313,13 @@ fn target_resolves_to_proxy(root: &Mapping, target: &str, require_udp: bool) -> 
     Resolver::new(root, require_udp).target(target)
 }
 
+/// 严格版：目标的**任何**静态选择都走代理（select 组按全部成员判断，同自动组）。
+fn target_always_proxy(root: &Mapping, target: &str, require_udp: bool) -> bool {
+    let mut r = Resolver::new(root, require_udp);
+    r.strict = true;
+    r.target(target)
+}
+
 fn effective_match_rule_target(root: &Mapping) -> Option<String> {
     for rule in merged_mapping_get(root, "rules", 0)?.as_sequence()? {
         let Some(raw) = rule.as_str() else { continue };
@@ -334,11 +343,11 @@ fn is_safe_dns_dialer_name(name: &str) -> bool {
 /// MATCH 不走代理时给境外 DoH 挑的兜底拨号器：先 select 组、再自动组、最后单个节点；
 /// `deprioritized`（Zephyr 场景注入的组）排在订阅自己的组之后。
 fn fallback_proxy_target(root: &Mapping, require_udp: bool, deprioritized: &[String]) -> Option<String> {
-    fallback_proxy_target_named(root, require_udp, deprioritized, is_safe_dns_dialer_name)
+    fallback_proxy_target_named(root, require_udp, deprioritized, is_safe_dns_dialer_name, false)
 }
 
 /// 同 [`fallback_proxy_target`]，名字合法性由调用方给（DNS 拨号器与规则目标的限制不同，桌面同）。
-fn fallback_proxy_target_named(root: &Mapping, require_udp: bool, deprioritized: &[String], name_ok: fn(&str) -> bool) -> Option<String> {
+fn fallback_proxy_target_named(root: &Mapping, require_udp: bool, deprioritized: &[String], name_ok: fn(&str) -> bool, strict: bool) -> Option<String> {
     let groups: Vec<&Mapping> = merged_mapping_get(root, "proxy-groups", 0)
         .and_then(|v| v.as_sequence())
         .map(|l| l.iter().filter_map(|x| untagged(x).as_mapping()).collect())
@@ -355,7 +364,8 @@ fn fallback_proxy_target_named(root: &Mapping, require_udp: bool, deprioritized:
                 if deprioritized.contains(&name) != scene_pass || name.eq_ignore_ascii_case("GLOBAL") || is_builtin_non_proxy_target(&name) || !name_ok(&name) {
                     continue;
                 }
-                if target_resolves_to_proxy(root, &name, require_udp) {
+                let ok = if strict { target_always_proxy(root, &name, require_udp) } else { target_resolves_to_proxy(root, &name, require_udp) };
+                if ok {
                     return Some(name);
                 }
             }
@@ -628,12 +638,15 @@ fn is_valid_rule_target(name: &str) -> bool {
     !name.is_empty() && name.trim() == name && !name.contains(',') && !name.chars().any(char::is_control)
 }
 
-/// STUN 规则改走的目标：MATCH 目标（已知、名字合法、静态解析后走代理且支持 UDP），否则兜底组（同 §25 的挑法，要求 UDP）。
+/// STUN 规则改走的目标：MATCH 目标，否则兜底组（同 §25 的挑法），最后单个节点；都要求支持 UDP。
+/// 与桌面的差别：桌面读运行中内核 `/proxies` 看选择器**当前**选中谁；移动端生成配置时看不到，而用户之后可在 App 里
+/// 切换任一 select 组（不重新生成规则，`store-selected` 还会记住）。所以这里要求目标**严格**走代理：select 组的每个
+/// 静态成员都走代理（含 `DIRECT` 成员的组不选），否则把 STUN 绑到一个之后可能被切成直连的组上，反而比不开更漏。
 fn proxy_target_for_webrtc_rules(root: &Mapping, deprioritized: &[String]) -> Option<String> {
     let g = Groups { root };
     effective_match_rule_target(root)
-        .filter(|t| is_valid_rule_target(t) && g.known(t) && target_resolves_to_proxy(root, t, true))
-        .or_else(|| fallback_proxy_target_named(root, true, deprioritized, is_valid_rule_target))
+        .filter(|t| is_valid_rule_target(t) && g.known(t) && target_always_proxy(root, t, true))
+        .or_else(|| fallback_proxy_target_named(root, true, deprioritized, is_valid_rule_target, true))
 }
 
 fn normalize_rule_tokens(rule: &str) -> String {
@@ -658,7 +671,7 @@ fn protected_stun_udp_port(root: &Mapping, rule: &str) -> Option<u16> {
         if upper.is_empty() || matches!(upper.as_str(), "DIRECT" | "PASS" | "COMPATIBLE") {
             return None;
         }
-        if matches!(upper.as_str(), "REJECT" | "REJECT-DROP") || target_resolves_to_proxy(root, raw_target, true) {
+        if matches!(upper.as_str(), "REJECT" | "REJECT-DROP") || target_always_proxy(root, raw_target, true) {
             return Some(port);
         }
         return None;
@@ -826,9 +839,33 @@ mod tests {
         let (m, _) = webrtc(&format!(
             "mode: rule\n{JP}proxy-groups:\n  - {{name: AdBlock, type: select, proxies: [REJECT, DIRECT]}}\n  - {{name: '🚀 节点选择', type: select, proxies: [JP-01, DIRECT]}}\nrules:\n  - DOMAIN-SUFFIX,google.com,🚀 节点选择\n  - MATCH,DIRECT\n"
         ));
+        // 桌面在这里选 "🚀 节点选择"（读运行中选择）；移动端严格：含 DIRECT 成员的组可能被用户切成直连，改用单个 UDP 节点
         let r = rules_of(&m);
-        assert_eq!(r[0], "AND,((NETWORK,UDP),(DST-PORT,3478)),🚀 节点选择");
-        assert_eq!(r[1], "AND,((NETWORK,UDP),(DST-PORT,19302)),🚀 节点选择");
+        assert_eq!(r[0], "AND,((NETWORK,UDP),(DST-PORT,3478)),JP-01");
+        assert_eq!(r[1], "AND,((NETWORK,UDP),(DST-PORT,19302)),JP-01");
+        // 有全走代理的组时优先用组
+        let (m, _) = webrtc(&format!(
+            "{JP}proxy-groups:\n  - {{name: '🚀 节点选择', type: select, proxies: [JP-01, DIRECT]}}\n  - {{name: Auto, type: url-test, proxies: [JP-01]}}\nrules:\n  - MATCH,DIRECT\n"
+        ));
+        assert_eq!(rules_of(&m)[0], "AND,((NETWORK,UDP),(DST-PORT,3478)),Auto");
+    }
+
+    #[test]
+    fn webrtc_never_targets_a_selector_that_can_be_switched_to_direct() {
+        // 审阅（#364）：原订阅 `NETWORK,UDP,JP` 已让 UDP 走代理；若把 STUN 绑到 Media [JP, DIRECT]，用户在 App 里把
+        // Media 切成 DIRECT 后 STUN 反而直连。严格判断下不选 Media，也不选可切成 DIRECT 的 MATCH 组。
+        let (m, _) = webrtc(&format!(
+            "{JP}proxy-groups:\n  - {{name: Media, type: select, proxies: [JP-01, DIRECT]}}\n  - {{name: Final, type: select, proxies: [Media, DIRECT]}}\nrules:\n  - NETWORK,UDP,JP-01\n  - MATCH,Final\n"
+        ));
+        let r = rules_of(&m);
+        assert_eq!(r[0], "AND,((NETWORK,UDP),(DST-PORT,3478)),JP-01");
+        assert_eq!(r[1], "AND,((NETWORK,UDP),(DST-PORT,19302)),JP-01");
+        // 已有的 STUN 规则指向可切成直连的组：不算已保护
+        let m: Mapping = serde_yaml::from_str(&format!(
+            "{JP}proxy-groups:\n  - {{name: Media, type: select, proxies: [JP-01, DIRECT]}}\nrules:\n  - DST-PORT,3478,Media\n  - MATCH,Media\n"
+        ))
+        .unwrap();
+        assert_eq!(protected_stun_udp_port(&m, "DST-PORT,3478,Media"), None);
     }
 
     #[test]
@@ -875,7 +912,7 @@ mod tests {
 
     #[test]
     fn webrtc_skips_direct_first_utility_groups_and_deprioritizes_scene_groups() {
-        let src = "proxy-groups:\n  - {name: AdBlock, type: select, proxies: [REJECT, DIRECT, MainProxy]}\n  - {name: LocalOnly, type: select, proxies: [DIRECT]}\n  - {name: Scene, type: select, proxies: [JP-01]}\n  - {name: MainProxy, type: select, proxies: [JP-01, DIRECT]}\nproxies:\n  - {name: JP-01, type: socks5, server: 192.0.2.10, port: 1080, udp: true}\nrules:\n  - MATCH,LocalOnly\n";
+        let src = "proxy-groups:\n  - {name: AdBlock, type: select, proxies: [REJECT, DIRECT, MainProxy]}\n  - {name: LocalOnly, type: select, proxies: [DIRECT]}\n  - {name: Scene, type: select, proxies: [JP-01]}\n  - {name: MainProxy, type: select, proxies: [JP-01]}\n  - {name: Mixed, type: select, proxies: [JP-01, DIRECT]}\nproxies:\n  - {name: JP-01, type: socks5, server: 192.0.2.10, port: 1080, udp: true}\nrules:\n  - MATCH,LocalOnly\n";
         let mut m: Mapping = serde_yaml::from_str(src).unwrap();
         inject_webrtc_leak_protection_rules(&mut m, &["Scene".to_string()]);
         let r = rules_of(&m);
