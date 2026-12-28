@@ -437,6 +437,45 @@ final class CoreEngineLiveTests: XCTestCase {
         do { try await e.updateSettings(patch: s); XCTFail("非法 MTU") } catch {}
     }
 
+    /// 契约 v0.15 §28：WebRTC 防泄漏默认关；运行中打开 → 重写配置并热重载一次，规则最前面插入 STUN 3478 / 19302 走代理；
+    /// 旧设置 JSON 没有该键 → false（宽松解码）。
+    func testWebrtcLeakProtectionReloadsAndInjectsRules() async throws {
+        let t = FakeTunnel(dir: dir)
+        let e = CoreEngine(dataDir: dir.appendingPathComponent("core"), mockData: false, fetcher: { _ in
+            CoreEngine.FetchedBody(body: """
+            proxies:
+              - {name: "hk", server: hk.example, port: 443, type: vless, uuid: 00000000-0000-0000-0000-000000000001}
+              - {name: "jp", server: jp.example, port: 443, type: vless, uuid: 00000000-0000-0000-0000-000000000002}
+            proxy-groups:
+              - {name: Proxy, type: select, proxies: [hk, jp]}
+            rules:
+              - DOMAIN-SUFFIX,cn,DIRECT
+              - MATCH,Proxy
+            """, fileName: "w.yaml")
+        }, tunnel: t)
+        _ = try await e.importSubscription(source: .url, payload: "https://sub.example.com/w")
+        var it = e.settings().makeAsyncIterator()
+        let first = await it.next()
+        var s = try XCTUnwrap(first)
+        XCTAssertFalse(s.webrtcLeakProtection, "默认关")
+        XCTAssertFalse(CoreEngine.runtimeOptions(settings: s, mode: .rule, controllerSocket: "/tmp/x").webrtcLeakProtection)
+        try await e.connect()
+        XCTAssertFalse(try String(contentsOf: t.configURL, encoding: .utf8).contains("DST-PORT,3478"))
+
+        s.webrtcLeakProtection = true
+        XCTAssertTrue(CoreEngine.runtimeOptions(settings: s, mode: .rule, controllerSocket: "/tmp/x").webrtcLeakProtection)
+        try await e.updateSettings(patch: s)
+        XCTAssertEqual(t.lock.withLock { t.reloads }, 1, "运行中热重载")
+        let yaml = try String(contentsOf: t.configURL, encoding: .utf8)
+        XCTAssertTrue(yaml.contains("DST-PORT,3478") && yaml.contains("DST-PORT,19302"), yaml)
+
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: SharedJSON.encoder.encode(s)) as? [String: Any])
+        XCTAssertEqual(legacy["webrtc_leak_protection"] as? Bool, true)
+        legacy.removeValue(forKey: "webrtc_leak_protection")
+        let decoded = try SharedJSON.decoder.decode(ZephyrKit.Settings.self, from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertFalse(decoded.webrtcLeakProtection, "旧设置没有该键 = 关")
+    }
+
     /// X-P1-5：按需连接 / 受信任 Wi‑Fi 设置要落到系统按需规则：连接前带 create，之后改设置只更新已存在的配置。
     func testOnDemandSettingsReachTunnelPort() async throws {
         let (e, t) = make()

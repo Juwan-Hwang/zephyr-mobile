@@ -1126,7 +1126,8 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
             dns: DnsConfig(fakeIp: dns.fakeIp, nameservers: dns.nameservers, fallback: dns.fallback, ipv6: dns.ipv6),
             tun: TunConfig(stack: stack, mtu: tun.mtu, ipv6: tun.ipv6, strictRoute: tun.strictRoute, fileDescriptor: -1),
             mode: coreMode, controllerSocket: controllerSocket, findProcess: false, logLevel: "warning",
-            localProxy: localProxy(settings: s, defaults: credentialDefaults), kernelHome: kernelHome)
+            localProxy: localProxy(settings: s, defaults: credentialDefaults), kernelHome: kernelHome,
+            webrtcLeakProtection: s?.webrtcLeakProtection ?? false)
     }
 
     /// 本地代理（契约 §14.z ④）：只绑 127.0.0.1；开鉴权时用本机生成并保存的凭据——
@@ -1290,6 +1291,7 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
     static func affectsRuntime(_ a: ZephyrKit.Settings, _ b: ZephyrKit.Settings) -> Bool {
         a.dns != b.dns || a.tun != b.tun || a.localProxyEnabled != b.localProxyEnabled
             || a.localProxyPort != b.localProxyPort || a.localProxyAuth != b.localProxyAuth
+            || a.webrtcLeakProtection != b.webrtcLeakProtection   // §28.d：热重载（同 dns）
     }
 
     func currentSettings() async -> ZephyrKit.Settings? {

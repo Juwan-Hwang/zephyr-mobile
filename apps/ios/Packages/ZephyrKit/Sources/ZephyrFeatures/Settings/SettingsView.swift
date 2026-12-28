@@ -78,6 +78,10 @@ public struct SettingsView: View {
                              accessory: .valueChevron(store.settings.map { $0.localProxyEnabled ? ZL.tr("开") : ZL.tr("关") } ?? "—"))
             }
             .buttonStyle(ZRowButtonStyle())
+            ZDivider()
+            // 契约 v0.15 §28：WebRTC 防泄漏（默认关；隧道运行中引擎重写配置并热重载）。文案为占位，待用户选定后进 glossary。
+            ZSettingsRow("WebRTC 防泄漏", subtitle: ZL.tr("让 STUN 走代理，网页无法通过 WebRTC 看到真实 IP"),
+                         isOn: store.binding(\.webrtcLeakProtection, fallback: false))
         }
     }
 
