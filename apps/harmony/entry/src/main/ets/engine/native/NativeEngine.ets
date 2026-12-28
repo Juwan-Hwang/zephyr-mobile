@@ -931,17 +931,13 @@ export class NativeEngine implements ZephyrEngine {
     const back = before ?? (a.previous !== undefined && a.previous !== null ? a.previous : undefined);
     if (l === undefined) {
       await this.rollbackOnFailure(() => {
-        if (back !== undefined) {
-          this.requireCore().setGlobalNode(back);
-        }
+        this.restoreGlobalNode(back);
         this.setGlobalState(back);
       }, () => this.reloadIfRunning());
       return preview;
     }
     await this.rollbackOnFailure(() => {
-      if (back !== undefined) {
-        this.requireCore().setGlobalNode(back);
-      }
+      this.restoreGlobalNode(back);
       this.setGlobalState(back);
     }, async (): Promise<void> => {
       if (a.needsReload) {
@@ -954,6 +950,16 @@ export class NativeEngine implements ZephyrEngine {
       }
     });
     return preview;
+  }
+
+  /** 回滚全局出口（#359）：有原节点写回；首次设置没有原节点 → clearGlobalNode，不留着新值。 */
+  private restoreGlobalNode(back: NodeId | undefined): void {
+    const c = this.requireCore();
+    if (back !== undefined) {
+      c.setGlobalNode(back);
+    } else {
+      c.clearGlobalNode();
+    }
   }
 
   private setGlobalState(id: NodeId | undefined): void {
@@ -1225,7 +1231,8 @@ export class NativeEngine implements ZephyrEngine {
         await this.rollbackOnFailure(() => {
           const c = this.requireCore();
           if (old !== undefined) {
-            c.setSceneSource(sceneId, old.source, this.clock());
+            // Quiet：setSceneSource(Auto) 会立刻换到最优节点，回滚不该触发（#359）
+            c.setSceneSourceQuiet(sceneId, old.source);
           }
           const prev = a.previous;
           if (prev !== undefined && prev !== null) {
