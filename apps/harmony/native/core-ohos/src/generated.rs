@@ -1583,6 +1583,12 @@ pub struct SubscriptionDiff {
     pub overrides_kept: bool,
     /// 平台层在更新后对受影响场景重测时置 true
     pub scenes_retested: bool,
+    /// 生效正文（§26：有脚本时是脚本结果）的内容变了：按 YAML 结构比较，键顺序算变化，注释 / 缩进 / 引号不算
+    /// （桌面 f157078f `profile_changed`）。false = 只有用量 / 到期等元数据变了，运行配置不变，不必重载（契约 §29）。
+    /// 首次导入恒 true。
+    pub content_changed: Option<bool>,
+    /// 该订阅是生效订阅（订阅列表第一个，§22.a，运行配置读它）。与 `content_changed` 同为 true 时隧道运行中需要重载（§29）。
+    pub is_active: Option<bool>,
 }
 
 pub fn subscription_diff_to_js(v: zc::subs::SubscriptionDiff) -> SubscriptionDiff {
@@ -1592,6 +1598,8 @@ pub fn subscription_diff_to_js(v: zc::subs::SubscriptionDiff) -> SubscriptionDif
         rule_changes: v.rule_changes,
         overrides_kept: v.overrides_kept,
         scenes_retested: v.scenes_retested,
+        content_changed: Some(v.content_changed),
+        is_active: Some(v.is_active),
     }
 }
 
@@ -1602,6 +1610,8 @@ pub fn subscription_diff_from_js(v: SubscriptionDiff) -> Result<zc::subs::Subscr
         rule_changes: v.rule_changes,
         overrides_kept: v.overrides_kept,
         scenes_retested: v.scenes_retested,
+        content_changed: v.content_changed.unwrap_or(false),
+        is_active: v.is_active.unwrap_or(false),
     })
 }
 
