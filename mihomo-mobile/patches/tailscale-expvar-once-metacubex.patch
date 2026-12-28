@@ -1,0 +1,125 @@
+--- a/metrics/metrics.go
++++ b/metrics/metrics.go
+@@ -32,7 +32,7 @@
+ // NewSet creates and publishes a new Set with the given name.
+ func NewSet(name string) *Set {
+ 	s := &Set{}
+-	expvar.Publish(name, s)
++	zephyrPublish(name, s)
+ 	return s
+ }
+ 
+@@ -62,7 +62,7 @@
+ // metric name and label name.
+ func NewLabelMap(metric, label string) *LabelMap {
+ 	m := &LabelMap{Label: label}
+-	expvar.Publish(metric, m)
++	zephyrPublish(metric, m)
+ 	return m
+ }
+ 
+--- a/metrics/multilabelmap.go
++++ b/metrics/multilabelmap.go
+@@ -40,7 +40,7 @@
+ 	}
+ 	var zero T
+ 	_ = LabelString(zero) // panic early if T is invalid
+-	expvar.Publish(name, m)
++	zephyrPublish(name, m)
+ 	return m
+ }
+ 
+--- /dev/null
++++ b/metrics/zephyr_expvar_once.go
+@@ -0,0 +1,20 @@
++package metrics
++
++// Zephyr 构建期补丁（mihomo-mobile/patches/tailscale-expvar-once-metacubex.patch，契约 §27.g）：mihomo 带进来的 metacubex/tailscale 与
++// sing-box libbox 带进来的 sagernet/tailscale 有同名包，init 里 expvar.Publish 同一批名字，同一进程里第二个
++// 注册时 expvar 直接 panic。改成名字已注册就跳过（NewInt 返回已有的 *expvar.Int），两个 fork 谁先初始化都不 panic。
++
++import "expvar"
++
++func zephyrPublish(name string, v expvar.Var) {
++	if expvar.Get(name) == nil {
++		expvar.Publish(name, v)
++	}
++}
++
++func zephyrNewInt(name string) *expvar.Int {
++	if v, ok := expvar.Get(name).(*expvar.Int); ok {
++		return v
++	}
++	return expvar.NewInt(name)
++}
+--- /dev/null
++++ b/metrics/zephyr_expvar_once_test.go
+@@ -0,0 +1,20 @@
++package metrics
++
++import (
++	"expvar"
++	"testing"
++)
++
++// 同名注册两次不 panic、保留第一次的值（另一个 tailscale fork 的 init 已注册过同名 expvar 的情形）。
++func TestZephyrPublishTwice(t *testing.T) {
++	first := new(expvar.Int)
++	first.Set(7)
++	zephyrPublish("zephyr_test_publish_twice", first)
++	zephyrPublish("zephyr_test_publish_twice", new(expvar.Int))
++	if got := expvar.Get("zephyr_test_publish_twice").(*expvar.Int).Value(); got != 7 {
++		t.Fatalf("got %d, want 7", got)
++	}
++	if zephyrNewInt("zephyr_test_publish_twice") != first {
++		t.Fatal("zephyrNewInt should return the already registered *expvar.Int")
++	}
++}
+--- a/tsweb/varz/varz.go
++++ b/tsweb/varz/varz.go
+@@ -37,16 +37,16 @@
+ }
+ 
+ func init() {
+-	expvar.Publish("process_start_unix_time", expvar.Func(func() any { return timeStart.Unix() }))
+-	expvar.Publish("version", StaticStringVar(version.Long()))
+-	expvar.Publish("go_version", StaticStringVar(runtime.Version()))
+-	expvar.Publish("counter_uptime_sec", expvar.Func(func() any { return int64(Uptime().Seconds()) }))
+-	expvar.Publish("gauge_goroutines", expvar.Func(func() any { return runtime.NumGoroutine() }))
++	zephyrPublish("process_start_unix_time", expvar.Func(func() any { return timeStart.Unix() }))
++	zephyrPublish("version", StaticStringVar(version.Long()))
++	zephyrPublish("go_version", StaticStringVar(runtime.Version()))
++	zephyrPublish("counter_uptime_sec", expvar.Func(func() any { return int64(Uptime().Seconds()) }))
++	zephyrPublish("gauge_goroutines", expvar.Func(func() any { return runtime.NumGoroutine() }))
+ 	if v := nodeBootTime(); v != 0 {
+ 		var vi any = v // box once
+ 		// The name matches what Prometheus's node exporter uses
+ 		// for the same value.
+-		expvar.Publish("node_boot_time_seconds", expvar.Func(func() any { return vi }))
++		zephyrPublish("node_boot_time_seconds", expvar.Func(func() any { return vi }))
+ 	}
+ }
+ 
+--- /dev/null
++++ b/tsweb/varz/zephyr_expvar_once.go
+@@ -0,0 +1,20 @@
++package varz
++
++// Zephyr 构建期补丁（mihomo-mobile/patches/tailscale-expvar-once-metacubex.patch，契约 §27.g）：mihomo 带进来的 metacubex/tailscale 与
++// sing-box libbox 带进来的 sagernet/tailscale 有同名包，init 里 expvar.Publish 同一批名字，同一进程里第二个
++// 注册时 expvar 直接 panic。改成名字已注册就跳过（NewInt 返回已有的 *expvar.Int），两个 fork 谁先初始化都不 panic。
++
++import "expvar"
++
++func zephyrPublish(name string, v expvar.Var) {
++	if expvar.Get(name) == nil {
++		expvar.Publish(name, v)
++	}
++}
++
++func zephyrNewInt(name string) *expvar.Int {
++	if v, ok := expvar.Get(name).(*expvar.Int); ok {
++		return v
++	}
++	return expvar.NewInt(name)
++}

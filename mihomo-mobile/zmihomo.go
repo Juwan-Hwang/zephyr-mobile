@@ -17,6 +17,8 @@
 //	char*   zm_version(void)
 //	void    zm_free(char*)
 //
+// sing-box 的 zs_* 与之并列（zsingbox.go，契约 §27）；同一时刻只跑一个内核，sing-box 运行时 zm_start / zm_reload 返回 "kernel_busy: …"。
+//
 // 策略组、延迟测试、连接、日志：走 mihomo 自带 REST（external-controller-unix，App Group/私有目录下的 unix socket），
 // 不在此重复实现；CoreEngine 把 REST 映射到 contract/zephyr-engine.md 的接口。
 // tun：平台层建好 tun 后，用 zephyr-core 的 inject_tun_fd 把 fd 写进配置再 zm_start / zm_reload。
@@ -29,6 +31,7 @@ package main
 import "C"
 
 import (
+	"errors"
 	"runtime/debug"
 	"sync"
 	"unsafe"
@@ -55,6 +58,9 @@ func start(homeDir, cfg, unix string) error {
 	startLogCollector()
 	mu.Lock()
 	defer mu.Unlock()
+	if singboxRunningLocked() {
+		return errors.New(errKernelBusy + " sing-box is running")
+	}
 	if running {
 		executor.Shutdown()
 		running = false
@@ -79,6 +85,9 @@ func start(homeDir, cfg, unix string) error {
 func reload(cfg string) error {
 	mu.Lock()
 	defer mu.Unlock()
+	if singboxRunningLocked() {
+		return errors.New(errKernelBusy + " sing-box is running")
+	}
 	if err := ensureGeodata([]byte(cfg)); err != nil {
 		return err
 	}

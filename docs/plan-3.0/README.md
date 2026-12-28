@@ -15,7 +15,7 @@
 | P0（本周） | vendor v2.6.4（#347）；DNS 防泄漏移植；B 补齐 §23 与 CI 两项；D 合 #246 并开始 M2 | 本文 §2 |
 | P1 | 解锁检测（AI / 流媒体）；订阅 JSON 格式与 `<<` 继承修复 | `unlock.md`（契约 §24）、本文 §2 |
 | P1 | 脚本覆写（Prism 0.3.1 / QuickJS） | `script-override.md`（契约 §26） |
-| P2 | 3.0 多内核：mihomo + sing-box 同库原型 → 接入；Xray 3.1 或先 Android | 本文 §3 |
+| P2 | 3.0 多内核：mihomo + sing-box 同库原型 ✅（#358）→ 契约 §27 + 构建变体第一步（进行中）→ 平台接入；Xray 3.1 或先 Android | 本文 §3、契约 §27 |
 | 持续 | 真机回归、发布流水线（等 secrets） | release.md |
 
 ## 2. 桌面 v2.6.x 应用层改动（不随子模块带来，需移植）
@@ -33,4 +33,9 @@
 - 3.0 建议：mihomo（默认）+ sing-box，用户可选。Xray 3.1，或先只上 Android（VpnService 无 50 MB 上限）。鸿蒙先只上 mihomo 亦可。
 - 可复用桌面 `crates/kernel`（纯同步、无 I/O）：canonical、render、caps、selection、subscription、`singbox/*`、`xray/render`、control 协议层；不复用 launch / dist / extension / recovery / probe 与 crates/service。需等分支合入 main 后升子模块。
 - 风险（先做原型验证）：metacubex 与 sagernet 的 sing / gvisor / quic-go 共同依赖版本冲突；包体积每架构约 +12–18 MB（估算）；iOS NE 内存余量；sing-box 名称条款要写进许可声明；两内核语义差异需按 caps 降级显示。
+- **状态（2026-12-29）**：
+  - 原型完成（PR #358，草稿不合，结论见 `kernels-proto/FINDINGS.md`）：mihomo v1.19.35 + sing-box v1.14.10 libbox 同一 c-shared / c-archive 可行，前提是两个 tailscale fork 的 expvar 补丁；Android gzip 后 +13.6 MiB，iOS .a +52 MiB（未经链接器裁剪）。结论：**先 Android；iOS 等 PacketTunnel 内存实测；鸿蒙 3.0 只上 mihomo**。
+  - 契约 §27（v0.14）：内核 id / 选择持久化、能力矩阵、`zs_*` C ABI、clash_api 控制面映射、`runtimeConfigFor`、不支持节点处理、错误码、构建变体。
+  - 正式构建第一步（与 §27 同一 PR）：`mihomo-mobile` 内 `zs_*`（默认构建为桩，`--with-singbox` / `ZEPHYR_KERNELS=mihomo,singbox` 才编进 sing-box）、`kernels/singbox.mod`、`patches/series` 的 `kernels=singbox` 两行、CI `android-singbox`（非阻塞：补丁、linux 双内核冒烟、arm64 体积 / 16 MiB 压缩预算）。默认构建不变。
+  - 下一步：A——`zs_set_platform`（libbox PlatformInterface，TUN fd、包管理）与 `zs_*` 日志；等桌面 `crates/kernel` 合进 Zephyr main 后升子模块、core-mobile 接 `singbox::render`、实现 `runtimeConfigFor` / `kernelCaps`；sing-box 许可登记。B——内存实测。C——VpnService 分派、`MihomoClient` TCP 传输、ABI 分包、合并变体真机回归。D——§6 的 ohos 验证（只出结论）。
 - 分工：A 原型（一周内给结论）+ core-mobile 引 `zephyr-kernel`（feature singbox）+ 契约 §27「内核选择」 + CI 体积预算；B PacketTunnel 按内核分派、设置页内核切换、Instruments 内存实测；C VpnService 接 `zs_*`、ABI 分包；D napi 转发、sing-box 在 ohos 的编译验证。

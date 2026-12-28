@@ -223,6 +223,7 @@ v0.1 追加：`stale_token`（查询句柄已淘汰，UI 重新 queryNodes 即�
 - v0.12（2026-12-28）追加 §24：解锁检测（AI / 流媒体），复用桌面 zephyr-unlock；core-mobile 可选 feature `unlock`、`UnlockRunner`、mihomo-mobile `zm_probe_listener_open/close`。只追加，不改名。
 - v0.12（2026-12-28）追加 §25：规则模式 DNS 分流防泄漏（移植桌面 `runtime_dns.rs`；用户 fallback 非空时境外 DoH 升为 nameserver + `respect-rules`，国内走 `nameserver-policy` `#DIRECT`）、`RuntimeOptions.kernelHome`（可选）、订阅 `respect-rules` 缺 `proxy-server-nameserver` 时补上、JSON 格式 Clash 订阅、`<<` 继承的 DNS 键可被覆盖。只追加，不改名。
 - v0.13（2026-12-29）追加 §26：订阅覆写脚本（JS，复用桌面 clash-prism-script 0.3.1 / QuickJS）——`setOverrideScript` / `overrideScript` / `overrideScriptStatus` / `testOverrideScript` / `undoOverrideScript` / `overrideScriptSupported`，订阅物化时执行，脚本改不了 dns / tun / mode / 控制面，内存 32 MB、3 秒，无跨运行 KV；ErrorCode += `override_invalid`；core-mobile 可选 feature `script`（默认开，鸿蒙默认构建不带）。只追加，不改名。
+- v0.14（2026-12-29）追加 §27：内核选择（3.0 多内核）——`KernelKind`（mihomo 默认 / singbox）与设置项 `kernel`、能力矩阵 `KernelCaps` / `availableKernels`、`zs_*` C 导出（默认构建为桩）、sing-box clash_api 控制面（loopback TCP + secret）、`runtimeConfigFor` / `RuntimeConfig`、不支持节点的处理、ErrorCode `kernel_unavailable` / `kernel_unsupported`、构建变体 `--with-singbox` / `ZEPHYR_KERNELS`。只追加，不改名。
 - v0.10（2026-11-26）追加 §22：`setActiveSubscription`（订阅列表点选设为生效订阅）；U27 修订——折叠的「错误详情」可显示经 `redactDiagnostic` 脱敏的原文。只追加，不改名。
 - v0.5（2026-11-21）追加 §17：鸿蒙（HarmonyOS，角色 D，#241）列——§11 平台层、§16.a②④⑤、§16.f、§16.i④ 的鸿蒙行为，鸿蒙平台差异（无控制中心磁贴、无实况窗、无换图标），导航结构与内部深链的决定。只追加，不改名。
 
@@ -1234,3 +1235,120 @@ MobileCore.undoOverrideScript(subscriptionId: String) throws                    
 ### 26.g 未做（后续，与桌面覆写管理对齐时再追加）
 - 桌面的覆写列表模型（`OverrideItem`：多脚本、全局 / 指定订阅作用域、排序、远程 URL、Prism YAML）与 `exportOverrides` / `importOverrides`（桌面导出 JSON 互通）。v1 只有"每订阅一段 JS"。
 - 平台 UI（B / C / D）：订阅详情里「覆写脚本」入口（`overrideScriptSupported()` 为 false 时隐藏）；等宽编辑器，保存前 `testOverrideScript` 显示日志、`ignoredKeys`、节点 / 规则增减；保存 = `setOverrideScript`，清除 = 传 null；`overrideScriptStatus.ok = false` 标红；首次启用时提示"脚本可修改节点与规则"。MockEngine：`overrideScriptSupported` = false 或返回固定成功记录均可。
+
+## 27. v0.14 追加（2026-12-29，内核选择 / 3.0 多内核，#1，设计与原型见 docs/plan-3.0/README.md §3、PR #358 kernels-proto/FINDINGS.md，只追加）
+3.0 起同一个 App 里有两个内核：**mihomo（默认）** 与 **sing-box**（experimental/libbox），用户可选。两者编进**同一个** Go 库（`libzmihomo.so` / `Zmihomo.xcframework`，库名不变），`zs_*` 与 `zm_*` 并列导出；一个进程只有一个 Go 运行时，所以不存在"两个库"。订阅、场景、覆写、脚本覆写（§26）都仍以 **Clash YAML** 为唯一真源（canonical），sing-box 的 JSON 由 core 从同一份 canonical 渲染。本节自成一体；§26 若晚于本节合入，编号不变。
+
+### 27.a 内核 id、默认与选择持久化
+```
+enum KernelKind { mihomo, singbox }          // 序列化名；core 读入时把桌面写法 "sing-box" 视为 singbox
+record KernelSelection { kind: KernelKind }  // 默认 mihomo
+```
+- 设置项 `kernel`（§16.c 追加一行）：默认 `mihomo`；选项 = `availableKernels()`（27.b）；改动后生效方式 **需重连**（切内核 = 停当前内核 → 用新配置起另一个，不做热切换）。
+- 持久化：core 的设置存储（与 §16.c 其它字段同处，iOS 在 App Group，扩展只读），键 `kernel`。读到当前构建没有的内核（例如从 Android 备份恢复到 iOS）时**按 mihomo 处理并保留原值**，UI 显示"此设备不支持 sing-box，已使用 mihomo"（glossary 新键 `kernel.unavailable_fallback`，文案由用户选定）。
+- 暂不做按订阅覆盖内核（桌面 `KernelSelection::for_profile`）；需要时只追加 `Subscription.kernel: KernelKind?`。
+- 桌面的 `Flavor`（release / alpha）移动端不暴露，固定 release。
+
+### 27.b 能力矩阵
+**构建层（哪个平台有哪个内核）**——`availableKernels() -> [KernelKind]` 由平台按自己的构建答（库里 `zs_version()` 非空 = 有 sing-box），core 不猜：
+
+| | Android（C） | iOS（B） | 鸿蒙（D） |
+|---|---|---|---|
+| mihomo | ✓ | ✓ | ✓ |
+| sing-box | ✓ 3.0（合并变体，27.g） | **门控**：等 PacketTunnel 内存实测（合并后 .a +52 MiB，NE 约 50 MB 上限） | ✗ 3.0 不上（sagernet/gvisor fstat 补丁、静态 TLS 待 D 验证） |
+
+**内核层（UI 按它灰显 / 改策略）**——`kernelCaps(kind) -> KernelCaps`，移动端只取桌面 `zephyr-kernel` `KernelCaps` 的这些字段（同名 camelCase）：
+```
+record KernelCaps {
+  kind: KernelKind
+  reloadIsDisruptive: Bool        // mihomo false（PUT /configs 进程内换）；sing-box true（zs_reload = 停 + 起，断开现有连接）
+  runtimeModeSwitch: Bool         // 两者 true（sing-box 经 clash_mode 规则 + PATCH /configs）
+  groupKinds: [String]            // mihomo select/url-test/fallback/load-balance；sing-box 只有 select/url-test
+  proxyProvidersApi: Bool         // mihomo true；sing-box false（provider 由 core 渲染时展开）
+  rulesView: native|canonical     // sing-box = canonical：规则页显示 canonical 规则，不读内核 /rules
+  geodata: dat_mmdb|rule_set_srs  // sing-box 不读 GeoIP.dat / GeoSite.dat（§20 的预检、seedKernelGeodata 只对 mihomo）
+  unsupportedNodeTypes: [String]  // 该内核跑不了的 canonical 节点 type（见 27.e）
+}
+```
+| 功能 | mihomo | sing-box |
+|---|---|---|
+| 场景 select 组切换（`MihomoClient.selectInGroup`，§3） | ✓ | ✓（select 组同样走 PUT /proxies/{group}） |
+| fallback / load-balance 组 | ✓ | 渲染成 url-test 或 select（桌面 render 决定），UI 组类型按渲染后显示 |
+| 延迟测试 / `zm_url_test` / 解锁检测 `zm_probe_listener_*`（§24） | ✓ | ✓——这些导出用库里的 mihomo 出站实现，**不依赖正在跑的内核** |
+| `zm_memory` / `zm_set_memory_limit` / `zm_free_os_memory` | ✓ | ✓（Go 运行时全局，两内核共用） |
+| `zm_logs` | ✓ | ✗（sing-box 日志走 clash_api `/logs`，第二步接） |
+| 本地代理 `localProxy*`（§14.z） | ✓ | ✓（渲染成 mixed 入站） |
+| Android 按应用分流 include/exclude-package（§21） | ✓ | 第二步（需 `zs_set_platform` 的包管理回调；在那之前 core 渲染时不写这两项并记 notes） |
+| 脚本覆写（§26） | ✓ | ✓（作用在 canonical YAML 上，渲染之前） |
+
+### 27.c C ABI（`mihomo-mobile/zsingbox.go`，写进 libzmihomo.h）
+```
+char* zs_version(void)                                                    // "sing-box 1.14.10"；本构建没编 sing-box = ""
+char* zs_check(const char* config_json)                                   // NULL = 通过；否则错误串（27.f 前缀）
+char* zs_start(const char* home_dir, const char* config_json, int tun_fd)  // NULL = 成功
+char* zs_reload(const char* config_json)                                  // 先 check，再停 + 起；新配置起不来时内核保持停止
+void  zs_stop(void)
+int   zs_running(void)
+void  zs_traffic(int64_t* up_bps, int64_t* down_bps, int64_t* up_total, int64_t* down_total)   // 同 zm_traffic；配置需含 clash_api
+```
+- 返回的 `char*` 一律 `zm_free`。**默认构建也导出全部 `zs_*`**（桩：`zs_version` 返回空串，其余返回 `kernel_unavailable:`），三端头文件、符号表、鸿蒙导出检查不随构建变体变化。
+- **同一时刻只跑一个内核**：sing-box 在跑时 `zm_start` / `zm_reload` 返回 `kernel_busy:`，mihomo 在跑时 `zs_start` 同样；平台切内核必须先 stop。`zs_start` 在 sing-box 已运行时先停再起（与 `zm_start` 一致）。
+- `home_dir`：sing-box 的工作目录（`cache_file`、本地 rule-set 的相对路径按它解析）；空串 = 不改。core 渲染时尽量写绝对路径。
+- **`tun_fd`（分两步）**：sing-box 没有"把 fd 写进配置"的入口（不像 mihomo 的 `tun.file-descriptor`），TUN 要经 libbox `PlatformInterface.OpenTun` 由平台交出。第一步（本节合入时）`tun_fd >= 0` 返回 `platform_required:`，只能 `tun_fd = -1` 起（冒烟、本地代理）。第二步（A，下一 PR）加 `zs_set_platform(...)`：注册平台回调（形状对齐 libbox `PlatformInterface`：openTun 交回平台已建好的 fd、findConnectionOwner / packageNameByUid（Android）、底层网络变化、本地 DNS），之后 `zs_start(..., tun_fd)` 用该 fd 起 TUN 入站；签名落契约前在 #1 @C 评审。
+- 控制面：sing-box clash_api（27.d），不另做 C 查询；`zs_traffic` 是唯一例外（与 `zm_traffic` 对齐，供磁贴 / 小组件 1 s 轮询，不走 HTTP）。
+
+### 27.d 控制协议映射（`MihomoClient` 换传输即可复用）
+- sing-box 的 clash_api **只监听 TCP**（不支持 unix socket，v1.14.10 源码确认），所以 sing-box 配置的控制入口是 `experimental.clash_api.external_controller = "127.0.0.1:<port>"` + `secret`；mihomo 仍是 `external-controller-unix`（§3）。
+- 端口与 secret 由 core 生成：`port` 由平台在 `RuntimeOptions.controllerPort`（新增，可选）给出，不给时用 `19190`（不能是 0：平台要事先知道端口）；`secret` 每次 `runtimeConfigFor` 随机 32 字节 hex，随返回值交给平台（27.e）。iOS 上 App 读它走 App Group，与 config 文件一起原子写。
+- 平台的 `MihomoClient` 增加 TCP 传输：`Authorization: Bearer <secret>`；路径与语义不变：`GET /proxies`、`PUT /proxies/{group}`（select）、`GET /proxies/{name}/delay`、`GET /connections`、`DELETE /connections/{id}`、`PATCH /configs {mode}`、`GET /traffic`（WebSocket / 流）。sing-box 不支持的端点（`/providers/proxies` 返回空、`PUT /configs` 不可用）由 `KernelCaps` 决定不调。
+- Android 上 127.0.0.1 端口对同机其他 App 可见：secret 必须非空，core 拒绝渲染空 secret。
+
+### 27.e core：渲染、接口、不支持节点的处理
+```
+record RuntimeOptions { …, kernel: KernelKind = mihomo, controllerPort: Int32? = null }   // 字段带默认值，旧调用照常编译
+enum ConfigFormat { yaml, json }
+record ControllerEndpoint { unixPath: String?, tcp: String?, secret: String? }          // mihomo 只有 unixPath；sing-box 只有 tcp + secret
+record DroppedNode { name: String, type: String, reason: String }                        // reason："kernel_unsupported"
+record RuntimeConfig { kernel: KernelKind, format: ConfigFormat, text: String, controller: ControllerEndpoint, dropped: [DroppedNode], notes: [String] }
+runtimeConfigFor(subscriptionId, RuntimeOptions) -> RuntimeConfig    // 新增；平台按 kernel 调 zm_start/zm_reload 或 zs_start/zs_reload
+availableKernels() / kernelCaps(kind)                                 // 27.b（availableKernels 由平台实现，不在 core）
+```
+- `runtimeConfig(subscriptionId, RuntimeOptions) -> String`（§3）保持不变，**只产出 mihomo YAML**；`kernel = singbox` 时它返回 `kernel_unsupported`，提示改调 `runtimeConfigFor`。
+- 渲染路径：先照旧生成 mihomo 运行配置（场景组、例外、覆写、DNS §25、脚本覆写 §26 全部在 canonical 上完成），`kernel = singbox` 时再把这份 YAML 交给桌面 `zephyr-kernel`（feature `singbox`）的 `singbox::render` 得 sing-box JSON。core-mobile 以 `vendor/zephyr` 子模块路径依赖该 crate，**不复制代码**。
+- **过渡期**：`crates/kernel` 目前只在桌面 `feat/multi-kernel-phase0` 分支，`vendor/zephyr` 钉在 main（v2.6.4）。在它合进 Zephyr main 并升子模块之前，core-mobile **不实现** sing-box 渲染：`runtimeConfigFor(kernel = singbox)` 返回 `kernel_unavailable`（message 写 "renderer not vendored"），平台把 sing-box 选项隐藏（`availableKernels` 再与 core 的 `singboxRendererAvailable() -> Bool` 取交集）。不在移动端临时手写一份 sing-box 渲染器——两套渲染语义会漂移。
+- **不支持的节点**（`KernelCaps.unsupportedNodeTypes`，以 zephyr-kernel 的表为准）：
+  1. 单个节点 sing-box 跑不了 → 渲染时剔除，记入 `dropped`；所在组去掉该成员；节点页该行灰显并标"当前内核不支持"（glossary 新键 `kernel.node_unsupported`）。
+  2. 剔除后**某个组没有成员**、或当前全局节点 / 场景选中节点被剔除、或桌面 render 返回 `Blocked`（策略或目标无法保真）→ 整份失败，`kernel_unsupported`，`message` 列出原因；**不自动回落到 mihomo**（内核是用户的选择），平台提示"此订阅部分节点需要 mihomo"并给一键"改用 mihomo 连接"（用户确认后改设置并重连）。
+  3. Android 的 include/exclude-package 在第二步之前：渲染时去掉并在 `notes` 记一行（21.c 的分应用设置对 sing-box 暂不生效，设置页该组灰显）。
+
+### 27.f 错误码
+- §10 `ErrorCode` 追加：`kernel_unavailable`（所选内核不在本构建 / 本平台，或渲染器未随子模块带来）、`kernel_unsupported`（订阅的节点 / 规则无法在所选内核上保真运行，27.e②）。
+- C 层错误串前缀（`zs_*`，以及 `zm_start` / `zm_reload` 的 `kernel_busy:`），平台按前缀映射：
+
+| 前缀 | ErrorCode | 说明 |
+|---|---|---|
+| `kernel_unavailable:` | `kernel_unavailable` | 默认构建里的 `zs_*` 桩 |
+| `kernel_busy:` | `internal` | 另一个内核在跑：平台没先 stop，是 bug，不提示用户 |
+| `config_invalid:` | `internal` | core 渲染出了 sing-box 拒绝的 JSON：是 core / 渲染器的 bug，诊断日志带原文 |
+| `platform_required:` | `internal` | 第二步之前传了 `tun_fd >= 0` |
+| `not_running:` | `not_running` | `zs_reload` 时 sing-box 没在跑 |
+| 其他（无前缀） | 按 §16.b 同 `zm_start` | 例如入站端口被占、出站初始化失败 |
+
+### 27.g 构建（`tools/build-mihomo.sh`，默认不变）
+- 变体开关：`--with-singbox` 或 `ZEPHYR_KERNELS=mihomo,singbox`（`ZEPHYR_KERNELS` 必须含 mihomo；不设 = 只有 mihomo，与以前**相同的依赖版本、tags、补丁**，只多了 `zs_*` 桩）。
+- 合并变体用 `mihomo-mobile/kernels/singbox.mod` / `singbox.sum` 当 go.mod / go.sum（仓库里的 `go.mod` 不动）；tags 追加 `with_singbox` + libbox 移动端 tags（去掉 `with_naive_outbound`）；ldflags 追加 `-checklinkname=0` 与两个内核的 `-X …Version=`。注意 MVS 会把 mihomo 的 27 个依赖抬高（x/sys、x/net、netlink、miekg/dns 等，FINDINGS §3.2）：合并变体的 mihomo 需单独做 TUN / fake-ip / DNS 真机回归，**不能**拿默认构建的回归结果代替。
+- 补丁：`mihomo-mobile/patches/series` 第 4 列 `kernels=singbox` 的行只在合并变体里打：`tailscale-expvar-once-metacubex.patch`、`tailscale-expvar-once-sagernet.patch`（两个 tailscale fork 的同名 expvar 只注册一次；不打则库一加载就 panic）。目标列 `linux` = CI 冒烟用。
+- 平台：
+  - Android：`ZEPHYR_KERNELS=mihomo,singbox tools/build-mihomo.sh android`，库名仍是 `libzmihomo.so`。合并后 arm64 .so 约 113 MiB（APK 内压缩约 37 MiB，+13.6 MiB）：Release 必须按 ABI 分包（AAB 天然分；直装 APK 用 `splits.abi`），且只带 arm64-v8a（+ 模拟器用 x86_64 debug）。
+  - iOS：脚本对 `ios` + sing-box 直接报错（门控），B 的内存实测通过后再开。
+  - 鸿蒙：脚本对 `ohos` + sing-box 直接报错；3.0 只上 mihomo。
+- CI：`mobile.yml` 的 `android-singbox` 作业（非阻塞）：合并变体补丁检查、linux 冒烟（`tools/build-mihomo.sh smoke-singbox`：同进程两内核 init、起停、重载、互斥）、arm64 .so 只有 mihomo vs 合并的体积与 gzip 增量写进 job summary，压缩增量超过 16 MiB 预算告警。默认的 core / android / ohos / ios 作业不设 `ZEPHYR_KERNELS`，不受影响。
+- 许可：sing-box 为 GPL-3.0-or-later，且有名称使用条款；合并变体随 App 分发前，A 在 `THIRD_PARTY_NOTICES.md` / `tools/gen-third-party.sh` 补登记（发版前置条件，不在本节的第一步里）。
+
+### 27.h 三端列
+| | iOS（B） | Android（C） | 鸿蒙（D） |
+|---|---|---|---|
+| 现在（本节合入后） | 无必须改动；头文件多了 `zs_*` 声明（桩） | 无必须改动；可本地用合并变体试 `zs_version` | 无必须改动；导出检查自动包含 `zs_*`（桩） |
+| 第二步前置 | PacketTunnel 内存实测：合并变体空载 / 大订阅 RSS，给出 iOS 是否开 sing-box 的结论 | VpnService 按 `RuntimeConfig.kernel` 分派 `zm_*` / `zs_*`；实现 `zs_set_platform` 回调（与 A 对签名）；`MihomoClient` TCP + Bearer 传输；ABI 分包；合并变体真机回归（TUN、fake-ip、DNS、分应用） | sing-box 在 ohos 的编译 / `sagernet/gvisor` fstat / 静态 TLS 验证（只出结论，3.0 不上） |
+| 设置页 | 等门控 | 内核选择（`availableKernels()` 有两项时才显示）、"需重连"提示、节点灰显、"改用 mihomo"提示；文案走 glossary，用户选定 | 不显示 |
+- MockEngine：`availableKernels()` 返回 `[mihomo]`，`kernelCaps` 按上表常量；不生成运行配置，无需改动 fixtures。
