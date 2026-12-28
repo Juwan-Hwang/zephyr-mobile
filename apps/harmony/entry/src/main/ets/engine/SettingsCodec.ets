@@ -55,6 +55,8 @@ export class SettingsCodec {
     d.accent = SettingsCodec.accent(SettingsCodec.str(o, 'accent')) ?? d.accent;
     d.appearance = SettingsCodec.appearance(SettingsCodec.str(o, 'appearance')) ?? d.appearance;
     d.shareDiagnostics = SettingsCodec.bool(o, 'shareDiagnostics', d.shareDiagnostics);
+    // §28.d / E42：旧设置没有该字段 = false。
+    d.webrtcLeakProtection = SettingsCodec.bool(o, 'webrtcLeakProtection', d.webrtcLeakProtection);
     return SettingsCodec.sanitized(d);
   }
 

@@ -35,6 +35,18 @@ try {
   ok(CoreRuntimeConfig.localProxy(CoreRuntimeConfig.settingsOf(r2), 'u:p').auth === 'u:p', 'auth with credential');
   const bogus = StartIntentStore.decode(JSON.stringify({ ...r1, tunStack: 'lwip', localProxy: { port: 70000, auth: false }, dns: { fakeIp: 1 } }));
   ok(bogus !== undefined && bogus.tunStack === undefined && bogus.localProxy === undefined && bogus.dns === undefined, 'bad optional fields dropped, intent kept');
+  // §28：WebRTC 防泄漏随意图（启动 / amend / 断开）进 RuntimeOptions，缺省 = 关
+  ok(o1.webrtcLeakProtection === false && s0.webrtcLeakProtection === false, '§28 default off');
+  const iw = st.write({ ...base, webrtcLeakProtection: true });
+  const rw = st.read();
+  ok(rw.generation === iw.generation && rw.webrtcLeakProtection === true, '§28 round trip');
+  ok(CoreRuntimeConfig.options(rw, CoreRuntimeConfig.settingsOf(rw), 1, 's').webrtcLeakProtection === true, '§28 → RuntimeOptions');
+  const am = st.amend({ mode: 'rule', webrtcLeakProtection: false });
+  ok(am.generation === iw.generation && am.webrtcLeakProtection === false && st.read().mode === 'rule', '§28 amend (hot)');
+  st.amend({ mode: 'rule', webrtcLeakProtection: true });
+  ok(StartIntentStore.decode(JSON.stringify({ ...rw, webrtcLeakProtection: 'yes' })).webrtcLeakProtection === false, '§28 non-bool → off');
+  ok(st.deactivate().webrtcLeakProtection === true, '§28 deactivate keeps it');
+  st.write({ ...base, dns: { fakeIp: false, nameservers: ['223.5.5.5'], fallback: ['tls://1.1.1.1'] }, tunStack: 'system', localProxy: { port: 7891, auth: false } });
   const off = st.deactivate();
   ok(!off.active && off.tunStack === 'system' && off.localProxy.port === 7891, 'deactivate keeps optional fields');
 

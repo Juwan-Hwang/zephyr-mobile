@@ -72,7 +72,7 @@ export interface IntentLocalProxy {
 
 /**
  * 落盘格式（v1）。字段名即 JSON 键。
- * dns / tunStack / localProxy 是 v1 的可选扩展（2026-12-28 起 UI 写入）：缺省时扩展按 §16.c 默认值；
+ * dns / tunStack / localProxy / webrtcLeakProtection 是 v1 的可选扩展（2026-12-28 起 UI 写入）：缺省时扩展按 §16.c 默认值；
  * 版本号不变，旧文件照常可读（升级后系统拉起扩展不会因版本不认识而自行退出）。
  */
 export interface StartIntent {
@@ -98,6 +98,8 @@ export interface StartIntent {
   tunStack?: string;
   /** 缺省 = 本地代理关。 */
   localProxy?: IntentLocalProxy;
+  /** §28：WebRTC 防泄漏；缺省 = 关（旧意图文件照常可读）。 */
+  webrtcLeakProtection?: boolean;
 }
 
 /** write() 的输入：generation / at / v 由存储层填。 */
@@ -112,6 +114,7 @@ export interface StartIntentInput {
   dns?: IntentDns;
   tunStack?: string;
   localProxy?: IntentLocalProxy;
+  webrtcLeakProtection?: boolean;
 }
 
 /** amend() 的输入：只含热生效字段。 */
@@ -119,6 +122,7 @@ export interface IntentAmend {
   mode: string;
   dns?: IntentDns;
   localProxy?: IntentLocalProxy;
+  webrtcLeakProtection?: boolean;
 }
 
 export const START_INTENT_VERSION: number = 1;
@@ -204,7 +208,8 @@ export class StartIntentStore {
       allowSimulated: o.allowSimulated,
       dns: decodeDns(o.dns),
       tunStack: decodeStack(o.tunStack),
-      localProxy: decodeLocalProxy(o.localProxy)
+      localProxy: decodeLocalProxy(o.localProxy),
+      webrtcLeakProtection: o.webrtcLeakProtection === true
     };
     return r;
   }
@@ -234,7 +239,8 @@ export class StartIntentStore {
       allowSimulated: input.allowSimulated,
       dns: decodeDns(input.dns),
       tunStack: decodeStack(input.tunStack),
-      localProxy: decodeLocalProxy(input.localProxy)
+      localProxy: decodeLocalProxy(input.localProxy),
+      webrtcLeakProtection: input.webrtcLeakProtection === true
     };
     writeFileAtomic(this.dir, INTENT_FILE, StartIntentStore.encode(next));
     return next;
@@ -262,7 +268,8 @@ export class StartIntentStore {
       allowSimulated: cur.allowSimulated,
       dns: decodeDns(patch.dns),
       tunStack: cur.tunStack,
-      localProxy: decodeLocalProxy(patch.localProxy)
+      localProxy: decodeLocalProxy(patch.localProxy),
+      webrtcLeakProtection: patch.webrtcLeakProtection === true
     };
     writeFileAtomic(this.dir, INTENT_FILE, StartIntentStore.encode(next));
     return next;
@@ -281,7 +288,8 @@ export class StartIntentStore {
       allowSimulated: cur === undefined ? false : cur.allowSimulated,
       dns: cur === undefined ? undefined : cur.dns,
       tunStack: cur === undefined ? undefined : cur.tunStack,
-      localProxy: cur === undefined ? undefined : cur.localProxy
+      localProxy: cur === undefined ? undefined : cur.localProxy,
+      webrtcLeakProtection: cur === undefined ? false : cur.webrtcLeakProtection === true
     };
     return this.write(input);
   }

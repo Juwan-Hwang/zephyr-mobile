@@ -74,6 +74,7 @@ export class CoreRuntimeConfig {
       s.dns.nameservers = intent.dns.nameservers.slice();
       s.dns.fallback = intent.dns.fallback.slice();
     }
+    s.webrtcLeakProtection = intent.webrtcLeakProtection === true;
     const lp: IntentLocalProxy | undefined = intent.localProxy;
     s.localProxyEnabled = lp !== undefined;
     if (lp !== undefined) {
@@ -125,7 +126,9 @@ export class CoreRuntimeConfig {
       // 鸿蒙不给扩展进程识别连接所属应用的能力。
       findProcess: false,
       logLevel: CoreRuntimeConfig.LOG_LEVEL,
-      localProxy: CoreRuntimeConfig.localProxy(settings, credential)
+      localProxy: CoreRuntimeConfig.localProxy(settings, credential),
+      // §28.c：开启时 core 在 rules 最前面让 STUN UDP 3478 / 19302 走严格代理目标。
+      webrtcLeakProtection: settings.webrtcLeakProtection
     };
     return o;
   }

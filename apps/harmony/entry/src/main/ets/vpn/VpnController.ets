@@ -162,7 +162,8 @@ export class VpnController {
       allowSimulated: opts.allowSimulated,
       dns: VpnController.intentDns(opts.settings),
       tunStack: opts.settings.tun.stack,
-      localProxy: VpnController.intentLocalProxy(opts.settings)
+      localProxy: VpnController.intentLocalProxy(opts.settings),
+      webrtcLeakProtection: opts.settings.webrtcLeakProtection
     };
     const intent = this.intents.write(input);
     this.set(VpnPhase.STARTING, intent.generation, false, undefined);
@@ -213,12 +214,13 @@ export class VpnController {
     }
   }
 
-  /** 改写运行中意图的热生效字段（模式 / DNS / 本地代理），扩展重启或热重载都按新值。没在跑 → false。 */
+  /** 改写运行中意图的热生效字段（模式 / DNS / 本地代理 / WebRTC 防泄漏），扩展重启或热重载都按新值。没在跑 → false。 */
   amend(settings: Settings, mode: ProxyMode): boolean {
     const patch: IntentAmend = {
       mode: mode,
       dns: VpnController.intentDns(settings),
-      localProxy: VpnController.intentLocalProxy(settings)
+      localProxy: VpnController.intentLocalProxy(settings),
+      webrtcLeakProtection: settings.webrtcLeakProtection
     };
     return this.intents.amend(patch) !== undefined;
   }
