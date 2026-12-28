@@ -32,8 +32,11 @@ func TestSingboxCheck(t *testing.T) {
 	}
 }
 
-// 起停、重载、两内核互斥（§27.c）、tun fd 在平台回调接上之前拒绝。
+// 起停、重载、两内核互斥（§27.c）、tun fd 在平台回调接上之前拒绝（§30：显式清掉回调，不依赖别的测试的顺序；
+// 注册回调后 tun fd 的情形见 zsplatform_singbox_test.go）。
 func TestSingboxStartReloadStopExclusive(t *testing.T) {
+	zsPlat.setHooks(nil)
+	defer zsPlat.reset()
 	if err := singboxStart("", sbDirect, 3); err == nil || !strings.HasPrefix(err.Error(), errPlatformRequired) {
 		t.Fatalf("tun fd: want %q prefix, got %v", errPlatformRequired, err)
 	}
