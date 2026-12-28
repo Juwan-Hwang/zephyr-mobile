@@ -353,6 +353,27 @@
     <string name="subs_error_update">%1$s ကို အပ်ဒိတ်လုပ်၍ မရပါ</string>
     <string name="subs_error_delete">%1$s ကို ဖျက်၍ မရပါ</string>
     <string name="subs_error_activate">%1$s သို့ ပြောင်း၍ မရပါ</string>
+    <string name="subs_swipe_script">စခရစ်</string>
+    <string name="subs_script_title">အစားထိုး စခရစ်</string>
+    <string name="subs_script_save">သိမ်းရန်</string>
+    <string name="subs_script_clear">စခရစ် ဖယ်ရှားရန်</string>
+    <string name="subs_script_hint">စခရစ်က နုဒ်များနှင့် စည်းမျဉ်းများကို ပြောင်းနိုင်သည်။</string>
+    <string name="subs_script_saved">စခရစ် သိမ်းပြီး</string>
+    <string name="subs_script_cleared">စခရစ် ဖယ်ရှားပြီး</string>
+    <string name="subs_script_skipped">စခရစ်ကို ကျော်လိုက်သည်။ ကျန်တာများ ပုံမှန် အပ်ဒိတ်ဖြစ်သည်။</string>
+    <string name="subs_script_skipped_short">စခရစ် ကျော်ထားသည်</string>
+    <string name="subs_script_last_error">နောက်ဆုံး အမှားများ</string>
+    <string name="subs_script_save_failed">စခရစ် မသိမ်းနိုင်ပါ</string>
+    <string name="subs_script_save_failed_reason">စခရစ် မသိမ်းနိုင်ပါ- %1$s</string>
+    <string name="subs_script_err_syntax">သဒ္ဒါ အမှား</string>
+    <string name="subs_script_err_runtime">လုပ်ဆောင်စဉ် အမှား</string>
+    <string name="subs_script_err_timeout">၃ စက္ကန့်ထက် ကြာသည်</string>
+    <string name="subs_script_err_memory">မှတ်ဉာဏ် 32 MB ထက် ပိုသုံးသည်</string>
+    <string name="subs_script_err_bad_return">main က config object မပြန်ပေးပါ</string>
+    <string name="subs_script_err_rejected">ခွင့်မပြုသော function ကို သုံးထားသည်</string>
+    <string name="subs_script_err_too_large">စခရစ် သို့မဟုတ် config က ကြီးလွန်းသည်</string>
+    <string name="subs_script_err_invalid_output">ရလဒ်တွင် သုံးနိုင်သော နုဒ် မရှိပါ</string>
+    <string name="subs_script_err_unsupported">ဤဗားရှင်းတွင် စခရစ် မပံ့ပိုးပါ</string>
     <string name="subs_remaining">ကျန်ရှိ</string>
     <string name="subs_all_title">စာရင်းသွင်းမှုများ အားလုံး</string>
     <plurals name="subs_others" tools:ignore="StringFormatMatches">

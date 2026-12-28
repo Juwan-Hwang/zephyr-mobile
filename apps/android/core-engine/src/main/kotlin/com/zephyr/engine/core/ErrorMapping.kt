@@ -24,6 +24,10 @@ object ErrorMapping {
         GROUP_MEMBERS, SELECT_IN_GROUP, TEST_GROUP,
         /** Startup reads that rebuild once on `Corrupt` (nodeIndex / ruleStats); the platform retries, see [CoreEngine]. */
         NODE_INDEX, RULE_STATS,
+        /** §26.e: `Invalid` whose message starts `override_invalid:` → override_invalid. */
+        SET_OVERRIDE_SCRIPT,
+        /** §26.e: `SubscriptionInvalid` → subscription_invalid (the default column already). */
+        TEST_OVERRIDE_SCRIPT,
     }
 
     /** `os error 28` / `No space left` / `ENOSPC` in an Io message → storage_full, for any call. */
@@ -38,6 +42,7 @@ object ErrorMapping {
         Kind.INVALID -> when (call) {
             Call.PARSE_IMPORT_PAYLOAD, Call.IMPORT_SUBSCRIPTION, Call.PREVIEW_SUBSCRIPTION_UPDATE, Call.UPDATE_SUBSCRIPTION -> ErrorCode.SUBSCRIPTION_INVALID
             Call.TEST_RULE, Call.OVERRIDE_HOST, Call.CONNECTION_TRACE, Call.SET_SCENE_NODE_FILTER -> ErrorCode.RULE_INPUT_INVALID
+            Call.SET_OVERRIDE_SCRIPT -> if (message.contains(com.zephyr.engine.OverrideScriptErrorKind.PREFIX)) ErrorCode.OVERRIDE_INVALID else ErrorCode.INTERNAL
             else -> ErrorCode.INTERNAL
         }
         // Startup nodeIndex / ruleStats rebuild once before this is reported (CoreEngine.rebuildOnCorrupt).

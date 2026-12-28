@@ -134,6 +134,21 @@ interface ZephyrEngine {
      * subscription and reloaded (only when the order changed). Unknown id → `subscription_not_found`.
      */
     suspend fun setActiveSubscription(id: String): List<Subscription>
+
+    // Contract §26: per-subscription override script (JS). The demo engine has no script runtime: entry hidden.
+    /** §26.b `overrideScriptSupported()`: false → the platform hides the 覆写脚本 entry. */
+    fun overrideScriptSupported(): Boolean = false
+    /** Current script source, null when none. */
+    suspend fun overrideScript(subscriptionId: String): String? = null
+    /** Last materialisation's run (ok = false: skipped on the last update, §26.c), null without a script. */
+    suspend fun overrideScriptStatus(subscriptionId: String): OverrideScriptRun? = null
+    /**
+     * Sets (blank / null = clears, returns null) the script and runs it on the raw body. A failing script changes nothing
+     * and throws `override_invalid` ([OverrideScriptErrorKind.fromMessage] reads its kind). While the tunnel runs the
+     * config is rebuilt and reloaded; a failed reload restores the previous script (`undoOverrideScript`) and throws.
+     */
+    suspend fun setOverrideScript(subscriptionId: String, source: String?): OverrideScriptRun? =
+        throw ZephyrException(ErrorCode.OVERRIDE_INVALID, "override_invalid: unsupported: no script engine")
     /**
      * Contract §22.b (U27 revised): text for the collapsed 错误详情 — whitespace folded, http(s) URLs redacted,
      * cut to 240 characters. The native engine calls core `redactDiagnostic`; this default ([Diagnostics.fallbackRedact])
@@ -195,6 +210,8 @@ enum class ErrorCode {
     @SerialName("cancelled") CANCELLED,
     @SerialName("stale_token") STALE_TOKEN,
     @SerialName("subscription_not_found") SUBSCRIPTION_NOT_FOUND,
+    /** Contract §26.e: override script failed (syntax / sandbox / run); the kind is localised by the platform. */
+    @SerialName("override_invalid") OVERRIDE_INVALID,
     @SerialName("internal") INTERNAL,
 }
 

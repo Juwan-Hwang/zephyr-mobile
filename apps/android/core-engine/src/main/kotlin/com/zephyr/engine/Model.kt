@@ -307,6 +307,48 @@ data class Subscription(
     val lastDiff: SubscriptionDiff? = null,
 )
 
+/** Contract §26.a `OverrideScriptErrorKind` (serialised names). */
+@Serializable
+enum class OverrideScriptErrorKind {
+    @SerialName("syntax") SYNTAX,
+    @SerialName("runtime") RUNTIME,
+    @SerialName("timeout") TIMEOUT,
+    @SerialName("memory") MEMORY,
+    @SerialName("bad_return") BAD_RETURN,
+    @SerialName("rejected") REJECTED,
+    @SerialName("too_large") TOO_LARGE,
+    @SerialName("invalid_output") INVALID_OUTPUT,
+    @SerialName("unsupported") UNSUPPORTED;
+
+    val wire: String get() = name.lowercase()
+
+    companion object {
+        /** `override_invalid: <kind>: <text>` (§26.b, possibly behind UniFFI's `v1=`) → its kind; null when absent. */
+        fun fromMessage(message: String?): OverrideScriptErrorKind? {
+            val m = message ?: return null
+            val at = m.indexOf(PREFIX).takeIf { it >= 0 } ?: return null
+            val kind = m.substring(at + PREFIX.length).trimStart().substringBefore(':').trim()
+            return entries.firstOrNull { it.wire == kind }
+        }
+        const val PREFIX = "override_invalid:"
+    }
+}
+
+/** Contract §26.a. `message` is the engine's text: logs / collapsed details only. */
+@Serializable
+data class OverrideScriptLog(val level: String, val message: String)
+
+@Serializable
+data class OverrideScriptRun(
+    val ok: Boolean,
+    val error: OverrideScriptErrorKind? = null,
+    val message: String? = null,
+    val logs: List<OverrideScriptLog> = emptyList(),
+    val ignoredKeys: List<String> = emptyList(),
+    val durationMs: Long = 0,
+    val nodeCount: Long = 0,
+)
+
 @Serializable
 data class SubscriptionsSummary(val count: Int, val totalNodes: Long)
 
