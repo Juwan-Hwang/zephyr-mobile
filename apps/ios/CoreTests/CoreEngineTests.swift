@@ -119,6 +119,55 @@ final class CoreEngineTests: XCTestCase {
         XCTAssertFalse(line?.message.contains("10.0.0.1") ?? true, "只有键名，不含取值")
     }
 
+    /// 契约 v0.12 §25.f / §25.g：runtimeOptions 把内核目录原样带给核心；不传为 nil（核心回落后缀策略）。
+    func testRuntimeOptionsCarriesKernelHome() {
+        let with = CoreEngine.runtimeOptions(settings: nil, mode: .rule, controllerSocket: "/tmp/zm.sock", kernelHome: "/tmp/core")
+        XCTAssertEqual(with.kernelHome, "/tmp/core")
+        let without = CoreEngine.runtimeOptions(settings: nil, mode: .rule, controllerSocket: "/tmp/zm.sock")
+        XCTAssertNil(without.kernelHome)
+    }
+
+    static let proxyMatchYaml = """
+    proxies:
+      - {name: "香港 01", server: hk1.example, port: 443, type: vless, uuid: 00000000-0000-0000-0000-000000000001}
+    proxy-groups:
+      - {name: Proxy, type: select, proxies: ["香港 01"]}
+    rules:
+      - MATCH,Proxy
+    """
+
+    /// 写隧道配置时，config.yaml 所在目录（= zm_start 的 home_dir，iOS 为 AppGroup.coreDirectory）作为 kernelHome 传给核心：
+    /// 用户填了境外 fallback（§25.b 触发）时，目录里有非空 GeoSite.dat → 国内分流用 geosite:cn；没有 → 后缀策略 +.cn。
+    func testWriteTunnelConfigPassesConfigDirectoryAsKernelHome() async throws {
+        func write(geoSite: Bool) async throws -> String {
+            let root = dir.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            let home = root.appendingPathComponent("core", isDirectory: true)
+            try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+            if geoSite { try Data(repeating: 1, count: 64).write(to: home.appendingPathComponent("GeoSite.dat")) }
+            let e = CoreEngine(dataDir: root.appendingPathComponent("data"), mockData: false, fetcher: { _ in
+                CoreEngine.FetchedBody(body: CoreEngineTests.proxyMatchYaml, fileName: "Demo.yaml")
+            })
+            _ = try await e.importSubscription(source: .url, payload: "https://sub.example.com/a")
+            var it = e.settings().makeAsyncIterator()
+            let first = await it.next()
+            var s = try XCTUnwrap(first)
+            s.dns.fallback = ["https://dns.google/dns-query"]
+            try await e.updateSettings(patch: s)
+            let url = home.appendingPathComponent("config.yaml")
+            try await e.writeTunnelConfig(to: url, controllerSocket: "/tmp/zm.sock")
+            return try String(contentsOf: url, encoding: .utf8)
+        }
+        let withGeo = try await write(geoSite: true)
+        XCTAssertTrue(withGeo.contains("respect-rules: true"), "§25.b 已触发")
+        XCTAssertTrue(withGeo.contains("geosite:cn"), "内核目录有 GeoSite.dat：国内域名按 geosite:cn 直连国内 DNS")
+        let withoutGeo = try await write(geoSite: false)
+        XCTAssertTrue(withoutGeo.contains("respect-rules: true"))
+        if !withoutGeo.contains("GEOSITE,") {
+            XCTAssertFalse(withoutGeo.contains("geosite:cn"), "没有 GeoSite.dat 且订阅不用 geosite：不让内核去下载它")
+            XCTAssertTrue(withoutGeo.contains("+.cn"), "回落后缀策略")
+        }
+    }
+
     func testTunnelConfigNeedsSubscription() async {
         let e = engine()
         do {

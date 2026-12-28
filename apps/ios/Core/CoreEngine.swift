@@ -949,7 +949,7 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
     func reloadTunnelAfterUpdates(_ t: any TunnelPort, diffs: [SubscriptionDiff]) async {
         if !CoreEngine.updatesNeedReload(diffs) {
             let current = try? String(contentsOf: t.configURL, encoding: .utf8)
-            if let current, let fresh = try? await tunnelConfigText(controllerSocket: t.controllerSocketPath), fresh == current {
+            if let current, let fresh = try? await tunnelConfigText(configURL: t.configURL, controllerSocket: t.controllerSocketPath), fresh == current {
                 return
             }
         }
@@ -1063,25 +1063,30 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
     /// tun.file-descriptor 写哨兵 -1，由 PacketTunnel 拿到 utun fd 后替换（扩展不链接 Rust 核心，省 NE 内存）。
     public func writeTunnelConfig(to url: URL, controllerSocket: String) async throws {
         guard let c = core else { throw ZephyrError(code: .notRunning, message: "core unavailable") }
-        let (id, yaml) = try await generateTunnelConfig(c, controllerSocket: controllerSocket)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // 配置旁边就是 zm_start 的 home（App Group/core = AppGroup.coreDirectory）：每次写配置（连接前、订阅 / 设置变更后）
+        // 先顺手补地理数据（契约 §20），再生成配置——§25.c 按该目录里有没有 GeoSite.dat 决定国内 DNS 分流的写法。
+        let kernelHome = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: kernelHome, withIntermediateDirectories: true)
+        await seedKernelGeodata(kernelHome: kernelHome)
+        let (id, yaml) = try await generateTunnelConfig(c, controllerSocket: controllerSocket, kernelHome: kernelHome)
         try Data(yaml.utf8).write(to: url, options: .atomic)
         // 契约 v0.11 §23.c：隧道 start / reload 都经这里重写配置；订阅里被原样保留的 DNS / hosts / sniffer 键（只有键名）记一行 info，
         // 用户导出日志即可看到。扩展不链接 Rust 核心，所以在 App 侧生成配置时记。查询失败忽略（与 Android CoreEngine.kt 一致）。
         let notes = await runQuiet { (try? c.runtimeConfigNotes(subscriptionId: id)) ?? [] }
         if let line = CoreEngine.runtimeConfigNotesLine(notes) { appLog(.info, line) }
-        // 配置旁边就是 zm_start 的 home（App Group/core）：每次写配置（连接前、订阅 / 设置变更后）顺手补地理数据（契约 §20）。
-        await seedKernelGeodata(kernelHome: url.deletingLastPathComponent())
     }
 
-    /// 与 `writeTunnelConfig` 写入的文本相同，但不落盘、不记日志（§29.c 比较用）。
-    func tunnelConfigText(controllerSocket: String) async throws -> String {
+    /// 与 `writeTunnelConfig(to: configURL, …)` 写入的文本相同，但不落盘、不记日志、不补地理数据（§29.c 比较用）。
+    func tunnelConfigText(configURL: URL, controllerSocket: String) async throws -> String {
         guard let c = core else { throw ZephyrError(code: .notRunning, message: "core unavailable") }
-        return try await generateTunnelConfig(c, controllerSocket: controllerSocket).yaml
+        return try await generateTunnelConfig(c, controllerSocket: controllerSocket,
+                                              kernelHome: configURL.deletingLastPathComponent()).yaml
     }
 
     /// 当前（第一个）订阅 + 设置 + 当前模式 → 运行配置文本。
-    private func generateTunnelConfig(_ c: MobileCore, controllerSocket: String) async throws -> (id: String, yaml: String) {
+    /// `kernelHome`：config.yaml 所在目录，即 zm_start 的 home_dir（iOS 为 AppGroup.coreDirectory，契约 v0.12 §25.f / §25.g）。
+    private func generateTunnelConfig(_ c: MobileCore, controllerSocket: String,
+                                      kernelHome: URL) async throws -> (id: String, yaml: String) {
         guard let id = await runQuiet({ c.subscriptions() }).first?.id else {
             // 契约 §16 ②（E07）：没有订阅是 subscription_not_found，不是订阅坏了（#1 C 22:01 ③）。
             throw ZephyrError(code: .subscriptionNotFound, message: "no subscription imported yet")
@@ -1090,7 +1095,7 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
         var modeIterator = connectionState().makeAsyncIterator()
         let mode = await modeIterator.next()?.mode ?? .rule
         let options = CoreEngine.runtimeOptions(settings: s, mode: mode, controllerSocket: controllerSocket,
-                                                credentialDefaults: credentialDefaults)
+                                                kernelHome: kernelHome.path, credentialDefaults: credentialDefaults)
         let yaml = try await run(.subscriptionInvalid) { try c.runtimeConfig(subscriptionId: id, options: options) }
         return (id, yaml)
     }
@@ -1110,8 +1115,9 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
         return await runQuiet { (try? c.seedKernelGeodata(kernelHome: path)) ?? [] }
     }
 
+    /// `kernelHome`：mihomo 内核目录（契约 §25.f），核心只用它判断有没有 GeoSite.dat；nil 时回落到后缀策略。
     static func runtimeOptions(settings s: ZephyrKit.Settings?, mode: ZephyrKit.ProxyMode, controllerSocket: String,
-                               credentialDefaults: UserDefaults = .standard) -> RuntimeOptions {
+                               kernelHome: String? = nil, credentialDefaults: UserDefaults = .standard) -> RuntimeOptions {
         let dns = s?.dns ?? DnsSettings()
         let tun = s?.tun ?? TunSettings()
         let stack: TunStackKind = switch tun.stack { case .system: .system; case .gvisor: .gvisor; case .mixed: .mixed }
@@ -1120,7 +1126,7 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
             dns: DnsConfig(fakeIp: dns.fakeIp, nameservers: dns.nameservers, fallback: dns.fallback, ipv6: dns.ipv6),
             tun: TunConfig(stack: stack, mtu: tun.mtu, ipv6: tun.ipv6, strictRoute: tun.strictRoute, fileDescriptor: -1),
             mode: coreMode, controllerSocket: controllerSocket, findProcess: false, logLevel: "warning",
-            localProxy: localProxy(settings: s, defaults: credentialDefaults))
+            localProxy: localProxy(settings: s, defaults: credentialDefaults), kernelHome: kernelHome)
     }
 
     /// 本地代理（契约 §14.z ④）：只绑 127.0.0.1；开鉴权时用本机生成并保存的凭据——

@@ -188,7 +188,7 @@ final class CoreEngineLiveTests: XCTestCase {
         let configBefore = try String(contentsOf: t.configURL, encoding: .utf8)
         _ = try await e.updateSubscriptions(ids: [beta.id])
         // 只有非生效订阅变了：运行配置文本没变就不重载（场景若引用了它的节点，文本会变，那时重载一次也对）
-        let fresh = try await e.tunnelConfigText(controllerSocket: t.controllerSocketPath)
+        let fresh = try await e.tunnelConfigText(configURL: t.configURL, controllerSocket: t.controllerSocketPath)
         let r1 = t.lock.withLock { t.reloads }
         XCTAssertEqual(r1, fresh == configBefore ? 0 : 1)
 
