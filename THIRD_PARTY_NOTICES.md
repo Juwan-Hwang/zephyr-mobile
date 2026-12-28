@@ -12,11 +12,11 @@
 - Go 标准库与运行时（go1.27.5）：BSD-3-Clause。
 - ⚠️ `github.com/rasky/go-lzo` v0.0.0-20200203143853-96a758eda86e：README 称沿用原 LZO 的 GPLv2（原 LZO 库为 GPL-2.0-or-later）；若为 GPL-2.0-only 则与 GPL-3.0 不兼容，由上游 mihomo 引入，需跟进。
 
-## Rust 运行时依赖（core-mobile，238 个）
+## Rust 运行时依赖（core-mobile，251 个）
 
 目标：`aarch64-apple-ios`、`aarch64-apple-ios-sim`、`aarch64-linux-android`、`x86_64-linux-android`；不含 dev / build 依赖与 proc-macro。
 
-许可分布：MIT OR Apache-2.0 ×122，MIT ×36，Apache-2.0 OR MIT ×17，Unicode-3.0 ×15，MPL-2.0 ×7，Apache-2.0 ×4，Unlicense OR MIT ×4，BSD-3-Clause ×3，MIT/Apache-2.0 ×3，Zlib ×3，(MIT OR Apache-2.0) AND Unicode-3.0 ×2，Apache-2.0 OR ISC OR MIT ×2，Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT ×2，ISC ×2，Zlib OR Apache-2.0 OR MIT ×2，(Apache-2.0 OR MIT) AND BSD-3-Clause ×1，0BSD OR MIT OR Apache-2.0 ×1，Apache-2.0 / MIT ×1，Apache-2.0 AND ISC ×1，Apache-2.0 OR BSL-1.0 ×1，Apache-2.0 WITH LLVM-exception ×1，BSD-3-Clause AND MIT ×1，BSD-3-Clause/MIT ×1，BSL-1.0 ×1，CDLA-Permissive-2.0 ×1，ISC AND (Apache-2.0 OR ISC) ×1，ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) ×1，MIT OR Apache-2.0 OR Zlib ×1，MIT OR Zlib OR Apache-2.0 ×1
+许可分布：MIT OR Apache-2.0 ×125，MIT ×40，Apache-2.0 OR MIT ×21，Unicode-3.0 ×15，MPL-2.0 ×7，Apache-2.0 ×6，Unlicense OR MIT ×4，BSD-3-Clause ×3，MIT/Apache-2.0 ×3，Zlib ×3，(MIT OR Apache-2.0) AND Unicode-3.0 ×2，Apache-2.0 OR ISC OR MIT ×2，Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT ×2，ISC ×2，Zlib OR Apache-2.0 OR MIT ×2，(Apache-2.0 OR MIT) AND BSD-3-Clause ×1，0BSD OR MIT OR Apache-2.0 ×1，Apache-2.0 / MIT ×1，Apache-2.0 AND ISC ×1，Apache-2.0 OR BSL-1.0 ×1，Apache-2.0 WITH LLVM-exception ×1，BSD-3-Clause AND MIT ×1，BSD-3-Clause/MIT ×1，BSL-1.0 ×1，CDLA-Permissive-2.0 ×1，ISC AND (Apache-2.0 OR ISC) ×1，ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) ×1，MIT OR Apache-2.0 OR Zlib ×1，MIT OR Zlib OR Apache-2.0 ×1
 
 | crate | 版本 | 许可（Cargo.toml） | 来源 |
 |---|---|---|---|
@@ -34,6 +34,7 @@
 | anyhow | 1.0.104 | MIT OR Apache-2.0 | crates.io |
 | askama | 0.16.1 | MIT OR Apache-2.0 | crates.io |
 | async-compression | 0.4.55 | MIT OR Apache-2.0 | crates.io |
+| async-lock | 3.5.0 | Apache-2.0 OR MIT | crates.io |
 | atomic-waker | 1.1.2 | Apache-2.0 OR MIT | crates.io |
 | aws-lc-rs | 1.20.0 | ISC AND (Apache-2.0 OR ISC) | crates.io |
 | aws-lc-sys | 0.48.0 | ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) | crates.io |
@@ -58,11 +59,14 @@
 | clap_builder | 4.6.7 | MIT OR Apache-2.0 | crates.io |
 | clap_lex | 1.1.1 | MIT OR Apache-2.0 | crates.io |
 | clash-prism-core | 0.1.5 | Apache-2.0 | crates.io |
+| clash-prism-core | 0.3.1 | Apache-2.0 | crates.io |
+| clash-prism-script | 0.3.1 | Apache-2.0 | crates.io |
 | clash-prism-smart | 0.1.1 | Apache-2.0 | crates.io |
 | cmov | 0.5.4 | Apache-2.0 OR MIT | crates.io |
 | codespan-reporting | 0.13.1 | Apache-2.0 | crates.io |
 | compression-codecs | 0.4.50 | MIT OR Apache-2.0 | crates.io |
 | compression-core | 0.4.34 | MIT OR Apache-2.0 | crates.io |
+| const-oid | 0.10.3 | Apache-2.0 OR MIT | crates.io |
 | core-foundation | 0.10.1 | MIT OR Apache-2.0 | crates.io |
 | core-foundation-sys | 0.8.7 | MIT OR Apache-2.0 | crates.io |
 | core_detect | 1.0.0 | MIT/Apache-2.0 | crates.io |
@@ -77,9 +81,12 @@
 | ctutils | 0.4.9 | Apache-2.0 OR MIT | crates.io |
 | dashmap | 6.2.1 | MIT | crates.io |
 | digest | 0.10.7 | MIT OR Apache-2.0 | crates.io |
+| digest | 0.11.3 | MIT OR Apache-2.0 | crates.io |
 | encoding_rs | 0.8.44 | (Apache-2.0 OR MIT) AND BSD-3-Clause | crates.io |
 | equivalent | 1.0.3 | Apache-2.0 OR MIT | crates.io |
 | errno | 0.3.14 | MIT OR Apache-2.0 | crates.io |
+| event-listener | 5.4.2 | Apache-2.0 OR MIT | crates.io |
+| event-listener-strategy | 0.5.4 | Apache-2.0 OR MIT | crates.io |
 | fastrand | 2.5.0 | Apache-2.0 OR MIT | crates.io |
 | flate2 | 1.2.0 | MIT OR Apache-2.0 | crates.io |
 | fnv | 1.0.7 | Apache-2.0 / MIT | crates.io |
@@ -97,6 +104,7 @@
 | getrandom | 0.4.3 | MIT OR Apache-2.0 | crates.io |
 | ghash | 0.6.0 | Apache-2.0 OR MIT | crates.io |
 | glob | 0.3.4 | MIT OR Apache-2.0 | crates.io |
+| glob-match | 0.2.1 | MIT | crates.io |
 | goblin | 0.8.2 | MIT | crates.io |
 | h2 | 0.4.21 | MIT | crates.io |
 | hashbrown | 0.14.5 | MIT OR Apache-2.0 | crates.io |
@@ -160,9 +168,13 @@
 | regex | 1.13.1 | MIT OR Apache-2.0 | crates.io |
 | regex-automata | 0.4.18 | MIT OR Apache-2.0 | crates.io |
 | regex-syntax | 0.8.11 | MIT OR Apache-2.0 | crates.io |
+| relative-path | 2.1.0 | MIT OR Apache-2.0 | crates.io |
 | reqwest | 0.13.5 | MIT OR Apache-2.0 | crates.io |
 | ring | 0.17.14 | Apache-2.0 AND ISC | crates.io |
 | roaring | 0.10.12 | MIT OR Apache-2.0 | crates.io |
+| rquickjs | 0.15.0 | MIT | crates.io |
+| rquickjs-core | 0.15.0 | MIT | crates.io |
+| rquickjs-sys | 0.15.0 | MIT | crates.io |
 | rustc-hash | 2.1.3 | Apache-2.0 OR MIT | crates.io |
 | rustix | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | crates.io |
 | rustls | 0.23.49 | Apache-2.0 OR ISC OR MIT | crates.io |
@@ -183,6 +195,7 @@
 | serde_spanned | 1.1.3 | MIT OR Apache-2.0 | crates.io |
 | serde_yaml_ng | 0.10.0 | MIT | crates.io |
 | sha2 | 0.10.9 | MIT OR Apache-2.0 | crates.io |
+| sha2 | 0.11.3 | MIT OR Apache-2.0 | crates.io |
 | simd-adler32 | 0.3.10 | MIT | crates.io |
 | simd_cesu8 | 1.2.1 | Apache-2.0 OR MIT | crates.io |
 | simdutf8 | 0.1.5 | MIT OR Apache-2.0 | crates.io |

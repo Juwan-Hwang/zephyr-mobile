@@ -222,6 +222,7 @@ v0.1 追加：`stale_token`（查询句柄已淘汰，UI 重新 queryNodes 即�
 - v0.11（2026-11-27）追加 §23：默认 DNS fallback 改为空（旧默认按空处理）；Android 上进程识别一律关；`runtimeConfigNotes`（订阅保留的解析 / 嗅探键，排障日志用）。只追加，不改名。
 - v0.12（2026-12-28）追加 §24：解锁检测（AI / 流媒体），复用桌面 zephyr-unlock；core-mobile 可选 feature `unlock`、`UnlockRunner`、mihomo-mobile `zm_probe_listener_open/close`。只追加，不改名。
 - v0.12（2026-12-28）追加 §25：规则模式 DNS 分流防泄漏（移植桌面 `runtime_dns.rs`；用户 fallback 非空时境外 DoH 升为 nameserver + `respect-rules`，国内走 `nameserver-policy` `#DIRECT`）、`RuntimeOptions.kernelHome`（可选）、订阅 `respect-rules` 缺 `proxy-server-nameserver` 时补上、JSON 格式 Clash 订阅、`<<` 继承的 DNS 键可被覆盖。只追加，不改名。
+- v0.13（2026-12-29）追加 §26：订阅覆写脚本（JS，复用桌面 clash-prism-script 0.3.1 / QuickJS）——`setOverrideScript` / `overrideScript` / `overrideScriptStatus` / `testOverrideScript` / `overrideScriptSupported`，订阅物化时执行，脚本改不了 dns / tun / mode / 控制面，内存 32 MB、3 秒，无跨运行 KV；ErrorCode += `override_invalid`；core-mobile 可选 feature `script`（默认开，鸿蒙默认构建不带）。只追加，不改名。
 - v0.10（2026-11-26）追加 §22：`setActiveSubscription`（订阅列表点选设为生效订阅）；U27 修订——折叠的「错误详情」可显示经 `redactDiagnostic` 脱敏的原文。只追加，不改名。
 - v0.5（2026-11-21）追加 §17：鸿蒙（HarmonyOS，角色 D，#241）列——§11 平台层、§16.a②④⑤、§16.f、§16.i④ 的鸿蒙行为，鸿蒙平台差异（无控制中心磁贴、无实况窗、无换图标），导航结构与内部深链的决定。只追加，不改名。
 
@@ -1162,3 +1163,71 @@ UniFFI 字段带默认值，旧调用照常编译。
 | 设置页 | fallback 输入框说明可改为"境外 DNS（经代理解析，防泄漏）"，文案走 glossary，非必须 | 同左 | 同左 |
 - 不传 `kernelHome` 也安全：回落到后缀策略，不会多出 GeoSite.dat 下载；代价是 `qq.com` 这类不在 `.cn` 下的国内域名经境外 DoH（代理）解析，可能拿到非国内 CDN 地址。这也是本节不把默认 fallback 改回非空的原因：默认开启要等三端都传 `kernelHome`、真机确认 GeoSite.dat 在位之后再议。
 - MockEngine 无需改动（不生成运行配置）。
+
+
+## 26. v0.13 追加（2026-12-29，订阅覆写脚本，#1，设计见 docs/plan-3.0/script-override.md，只追加）
+用户给某个订阅挂一段 JS（与桌面「覆写」的 JS 脚本同一套运行时与写法：定义 `main(config)`，返回改过的配置对象；可用 `utils.proxies|rules|groups`、`patch`、`log`、`env`、`store`）。用途：删 / 改名节点、加规则、调策略组。本节自成一体。
+
+### 26.a 类型
+```
+enum OverrideScriptErrorKind { syntax, runtime, timeout, memory, bad_return, rejected, too_large, invalid_output, unsupported }
+record OverrideScriptLog { level: String, message: String }        // level: debug / info / warn / error；最多 200 条，单条 ≤ 500 字
+record OverrideScriptRun {
+  ok: Bool,
+  error: OverrideScriptErrorKind?,      // ok = false 时有值
+  message: String?,                     // 引擎原文，只进日志 / 折叠的错误详情（§16.b ①、§22.b）
+  logs: [OverrideScriptLog],            // 脚本 log.* 输出
+  ignoredKeys: [String],                // 脚本改了、执行后被恢复的顶层键（26.d），只有键名
+  durationMs: UInt32,
+  nodeCount: Int64,                     // 生效正文的节点数（失败为 0）
+  diff: SubscriptionDiff?,              // 见 26.b 各接口
+  outputYaml: String?                   // 生效正文，只有 testOverrideScript 填
+}
+```
+- `syntax`：QuickJS 编译失败（执行前先"只编译不执行"一次），或括号不配对；`runtime`：执行中抛异常；`timeout`：超过 3 秒（引擎中断 + 宿主墙钟）或死循环步数上限；`memory`：超过 32 MB；`bad_return`：没有 `main` 或返回的不是普通对象（数组 / Promise / null）；`rejected`：沙箱静态检查拒绝（`eval` / `Function` / `fetch` / `require` 等）；`too_large`：脚本 > 1 MB 或配置 > 10 MB；`invalid_output`：结果不是可用订阅（无节点、无法序列化）；`unsupported`：本构建不带脚本引擎（26.f）。
+
+### 26.b 接口
+```
+overrideScriptSupported() -> Bool                                                     // 顶层函数；false → 平台隐藏「覆写脚本」入口
+MobileCore.setOverrideScript(subscriptionId: String, source: String?) throws -> OverrideScriptRun?
+MobileCore.overrideScript(subscriptionId: String) throws -> String?                   // 当前脚本源码，没有为 null
+MobileCore.overrideScriptStatus(subscriptionId: String) throws -> OverrideScriptRun?  // 最近一次物化时的执行记录，没有脚本为 null
+MobileCore.testOverrideScript(source: String, sampleYaml: String) throws -> OverrideScriptRun   // 试运行，不落盘
+```
+- 每个订阅最多一个脚本（v1 只支持 JS；桌面的 Prism YAML 覆写、全局作用域、排序、远程脚本、导入导出见 26.g）。
+- `setOverrideScript(id, 源码)`：立即对该订阅的**原始正文**执行；成功则落盘脚本与生效正文，重建节点库、同步订阅规则（第 2 层），返回执行记录（`diff` 相对设置前的生效正文，`outputYaml` 为 null）。失败**什么都不改**（原脚本照旧），抛 `Invalid`，消息形如 `override_invalid: <类别>: <原文>`（类别即 `OverrideScriptErrorKind` 序列化名）。重建失败时回滚到原脚本与原生效正文后抛原错误。`source` 为 null 或空白 = 清除脚本，回到原始正文，返回 null。订阅不存在 → `SubscriptionNotFound`。
+- 隧道运行中，`setOverrideScript` 成功后平台按 §16.b ③ 重写配置并 reload（与订阅更新相同；重载失败则再调一次 `setOverrideScript(id, 旧源码)` 回滚）。
+- `testOverrideScript`：`sampleYaml` 按导入规则规整（base64 / JSON 同 `importSubscription`），无效 → `SubscriptionInvalid`；脚本失败**不抛错**，体现在返回值；成功时 `outputYaml` 是生效正文，`diff` 相对规整后的样本。编辑器保存前用它预览日志与节点 / 规则增减（样本用 `overrideScript` 所属订阅的当前正文，平台可从拉取缓存或让用户选订阅）。
+- `overrideScriptStatus.ok = false`：最近一次**订阅更新**时脚本失败、已跳过（26.c），UI 在该订阅上标红并显示"脚本已跳过，其余照常"，点开看 `error` / `logs`。
+
+### 26.c 执行时机（订阅物化）
+- 生效正文 = 脚本(原始正文) → 恢复禁止键（26.d）→ `normalize_body`（去控制面键）。节点库、`runtimeConfig`、`runtimeConfigNotes`、场景候选、订阅规则（`001.zr`）**一律读生效正文**；`runtimeConfig` / 场景切换 / `reloadConfig` 不重跑 JS（便宜、确定）。
+- 只在三处执行：`setOverrideScript`、`updateSubscription`、`previewSubscriptionUpdate`（预览按生效正文算差异，不落盘）。`importSubscription` 时还没有脚本。
+- 订阅更新时脚本失败（含超时、内存、结果无节点）：**跳过脚本**，生效正文 = 新的原始正文，更新照常成功（不阻止连接），`overrideScriptStatus` 记失败；脚本保留，下次更新再试。
+- 存储：`subs/<槽位>.override.js`、`subs/<槽位>.effective.yaml`（有脚本且最近一次成功时才有）；删除订阅一并删除。
+
+### 26.d 安全与限制（与桌面的差异，登记在此，不作为缺陷）
+| 项 | 桌面 | 移动端 |
+|---|---|---|
+| 时机 | 内核启动后改 `run_config.yaml`，再热重载 | 订阅物化时改订阅正文（26.c） |
+| 可改的键 | 去掉控制面键与危险键，其余随意（含 `dns` / `tun` / `mode`） | 以下顶层键执行后**恢复为执行前的值**（原来没有就删），键名记入 `ignoredKeys`：`dns`、`tun`、`mode`、`hosts`、`external-controller*`、`external-doh-server`、`external-ui*`、`secret`、`port` / `socks-port` / `mixed-port` / `redir-port` / `tproxy-port`、`allow-lan`、`bind-address`、`lan-allowed-ips` / `lan-disallowed-ips`、`authentication`、`skip-auth-prefixes`、`listeners`、`tunnels`、`interface-name`、`routing-mark`、`log-level`、`ipv6`、`profile`、`<<`。这些由 Zephyr 设置 / App 管，之后照常经过运行配置的覆盖层与控制面清理 |
+| 限制 | 5 秒 / 50 MB，用户可调 | **3 秒 / 32 MB，不可调**；脚本 ≤ 1 MB、配置 ≤ 10 MB；死循环步数与调用深度同桌面默认 |
+| KV（`store`） | 每次运行新建内存库，同一批次内共享 | 每次运行新建，**不跨运行保留** |
+| 沙箱 | QuickJS（无网络 / 文件 / 进程 API），删 eval / Function、锁构造器、冻结 API | 同（同一个 crate），另在执行前做只编译不执行的语法检查 |
+- 大订阅（万级节点）YAML → JS 对象可能超过 32 MB：表现为 `memory`，订阅更新时按 26.c 跳过。
+- 远程脚本只改代理配置，QuickJS 为纯解释器（无 JIT、无可执行内存），符合 App Store 2.5.2。
+
+### 26.e 错误码
+- `ErrorCode` 追加 **`override_invalid`**（脚本语法 / 沙箱 / 运行失败），文案按 `OverrideScriptErrorKind` 细分时由平台本地化，`message` 只进日志。
+- §16.b ① 调用处覆盖追加一行：`setOverrideScript` 抛的 `Invalid`（消息以 `override_invalid:` 开头）→ `override_invalid`；其余 `MobileError` 按默认列（`SubscriptionNotFound` → `subscription_not_found`，`Io` → `internal` / `storage_full`）。`testOverrideScript` 的 `SubscriptionInvalid` → `subscription_invalid`。
+- 未新增 `MobileError` 变体（三端穷举匹配不受影响）。
+
+### 26.f 构建与运行位置
+- core-mobile 新增可选 feature **`script`**（clash-prism-script 0.3.1 → rquickjs 0.15 / QuickJS-ng，用 cc 编译 C 源码），**默认开启**：`default = ["uniffi", "unlock", "script"]`。iOS xcframework 与 Android .so 都带上（估计每架构 +1–1.5 MB）。
+- 只在 App 进程执行（iOS 主 App、Android App 进程、鸿蒙 App 进程）。iOS `PacketTunnel` 不链接 core-mobile（§24.e），NE 内存不受影响。iOS 后台刷新（BGAppRefresh）里更新订阅时单个脚本最多 3 秒（外加 1 秒宽限），超时按 26.c 跳过。
+- rquickjs-sys 0.15 自带绑定不含 `*-apple-ios*` / `*-linux-android` / `*-linux-ohos`：这些目标经 Cargo 目标条件依赖打开 `rquickjs-sys/bindgen`，构建机需要 **libclang**。macOS（Xcode 自带）、Android（`cargo ndk` 设好 sysroot，libclang 用 runner 的 LLVM）、鸿蒙（`BINDGEN_EXTRA_CLANG_ARGS_aarch64_unknown_linux_ohos=--sysroot=$OHOS_NDK_HOME/sysroot`）。主机（macOS / Linux x86_64 / aarch64）用自带绑定，不需要 libclang。
+- 鸿蒙：core-ohos 依赖 core-mobile 时 `default-features = false`，**`script` 默认不编进 libcore_ohos**，`overrideScriptSupported()` 返回 false、`setOverrideScript` 抛 `override_invalid: unsupported`。CI ohos 任务另有一步（不阻塞）交叉编译 `--features script` 验证；D 需要时在 core-ohos 打开 `features = ["script"]`。
+
+### 26.g 未做（后续，与桌面覆写管理对齐时再追加）
+- 桌面的覆写列表模型（`OverrideItem`：多脚本、全局 / 指定订阅作用域、排序、远程 URL、Prism YAML）与 `exportOverrides` / `importOverrides`（桌面导出 JSON 互通）。v1 只有"每订阅一段 JS"。
+- 平台 UI（B / C / D）：订阅详情里「覆写脚本」入口（`overrideScriptSupported()` 为 false 时隐藏）；等宽编辑器，保存前 `testOverrideScript` 显示日志、`ignoredKeys`、节点 / 规则增减；保存 = `setOverrideScript`，清除 = 传 null；`overrideScriptStatus.ok = false` 标红；首次启用时提示"脚本可修改节点与规则"。MockEngine：`overrideScriptSupported` = false 或返回固定成功记录均可。
