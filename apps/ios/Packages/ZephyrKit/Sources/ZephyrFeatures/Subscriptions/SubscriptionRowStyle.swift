@@ -27,10 +27,31 @@ struct SubscriptionRowStyle: ViewModifier {
                     Label { Text("更新") } icon: { Image(systemName: "arrow.clockwise") }
                 }
                 .tint(accent.color)
+                // 契约 §26：覆写脚本（本构建不带脚本引擎时不显示）。
+                if model.scriptSupported {
+                    Button { model.editScript(sub) } label: {
+                        Label { Text(verbatim: ZL.tr("覆写脚本")) } icon: { Image(systemName: "curlybraces") }
+                    }
+                    .tint(ZTokens.Colors.screenT3)
+                }
             }
             .accessibilityAction(named: Text("设为当前订阅")) { Task { await model.activate(sub) } }
             .accessibilityAction(named: Text("更新")) { Task { await model.update(sub) } }
             .accessibilityAction(named: Text("删除")) { model.deleting = sub }
+            .accessibilityAction(named: Text(verbatim: ZL.tr("覆写脚本"))) { model.editScript(sub) }
+    }
+}
+
+/// 契约 §26.b：最近一次更新时覆写脚本失败、已跳过 → 行内标红一行（文字 + 图标，不只靠颜色）。
+struct ScriptSkippedLine: View {
+    var body: some View {
+        Label { Text(verbatim: OverrideScriptText.skipped) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
+            .labelStyle(.titleAndIcon)
+            .zType(.caption)
+            .foregroundStyle(ZTokens.Colors.textDanger)
+            .padding(.horizontal, ZTokens.Space.n5 - ZTokens.Space.n1 / 2)
+            .padding(.bottom, ZTokens.Space.n3)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

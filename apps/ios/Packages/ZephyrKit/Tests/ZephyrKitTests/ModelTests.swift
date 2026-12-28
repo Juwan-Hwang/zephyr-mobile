@@ -24,7 +24,8 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(try json(ZephyrError(code: .vpnPermissionDenied, message: "x"))["code"] as? String, "vpn_permission_denied")
         XCTAssertEqual(SceneSource.subscriptionGroup.rawValue, "subscription_group")
         XCTAssertEqual(CommandKind.openNodeQuery.rawValue, "open_node_query")
-        XCTAssertEqual(ErrorCode.allCases.count, 14)
+        XCTAssertEqual(ErrorCode.allCases.count, 15)   // §26.e 追加 override_invalid
+        XCTAssertEqual(ErrorCode.overrideInvalid.rawValue, "override_invalid")
         XCTAssertEqual(ErrorCode.subscriptionNotFound.rawValue, "subscription_not_found")
     }
 
@@ -104,5 +105,16 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(secs.locate(row: 6), .node(section: 1, indexInSection: 1, ordinal: 4))
         XCTAssertNil(secs.locate(row: 7))
         XCTAssertEqual(LogLevel.warning > LogLevel.info, true)
+    }
+
+    /// 契约 §26.b：从 `override_invalid: <类别>: <原文>`（可能带 MobileError 外层包装）取类别。
+    func testOverrideScriptErrorKindFromMessage() {
+        XCTAssertEqual(OverrideScriptErrorKind.from(message: "override_invalid: syntax: SyntaxError: unexpected token"), .syntax)
+        XCTAssertEqual(OverrideScriptErrorKind.from(message: #"Invalid("override_invalid: bad_return: main returned null")"#), .badReturn)
+        XCTAssertEqual(OverrideScriptErrorKind.from(message: "override_invalid: too_large: 2 MB"), .tooLarge)
+        XCTAssertNil(OverrideScriptErrorKind.from(message: "override_invalid: wat: x"))
+        XCTAssertNil(OverrideScriptErrorKind.from(message: "subscription_invalid"))
+        XCTAssertEqual(OverrideScriptErrorKind.allCases.map(\.rawValue),
+                       ["syntax", "runtime", "timeout", "memory", "bad_return", "rejected", "too_large", "invalid_output", "unsupported"])
     }
 }

@@ -32,6 +32,8 @@ public final class MockEngine: ZephyrEngine, @unchecked Sendable {
         /// 契约 §16.g ①：Mock 固定凭据；reset 后按种子确定性生成同格式新值。
         var proxyCredential = MockEngine.mockProxyCredential
         var credentialResets: UInt64 = 0
+        /// 契约 §26：每个订阅的覆写脚本源码。
+        var overrideScripts: [String: String] = [:]
     }
 
     let lock = NSLock()

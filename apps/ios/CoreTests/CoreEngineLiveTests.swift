@@ -36,7 +36,12 @@ final class FakeTunnel: TunnelPort, @unchecked Sendable {
     func stop() async throws { lock.withLock { stopped += 1; status = .disconnected } }
     func setMode(_ m: ZephyrKit.ProxyMode) async throws { lock.withLock { mode = m } }
     func rate() async -> (up: Int64, down: Int64)? { lock.withLock { status == .connected ? (10, 2048) : nil } }
-    func reloadConfig() async throws { lock.withLock { reloads += 1 } }
+    /// true = 扩展热重载失败（覆写脚本回滚用例）。
+    var failReload = false
+    func reloadConfig() async throws {
+        let fail = lock.withLock { () -> Bool in reloads += 1; return failReload }
+        if fail { throw ZephyrError(code: .coreCrashed, message: "reload failed (test)") }
+    }
     struct OnDemandCall: Equatable { var onDemand: Bool, trusted: [String], disconnectOnTrusted: Bool, create: Bool }
     var onDemandCalls: [OnDemandCall] = []
     func applyOnDemand(onDemand: Bool, trustedNetworks: [String], disconnectOnTrusted: Bool, create: Bool) async {

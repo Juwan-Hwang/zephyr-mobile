@@ -47398,6 +47398,276 @@
           }
         }
       }
+    },
+    "覆写脚本" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Override script"
+          }
+        }
+      }
+    },
+    "试运行" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test run"
+          }
+        }
+      }
+    },
+    "清除脚本" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove script"
+          }
+        }
+      }
+    },
+    "保存#脚本" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存"
+          }
+        }
+      }
+    },
+    "脚本运行成功" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Script ran successfully"
+          }
+        }
+      }
+    },
+    "覆写脚本无法运行" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The override script couldn't run"
+          }
+        }
+      }
+    },
+    "脚本已跳过，其余照常" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Script skipped; everything else as usual"
+          }
+        }
+      }
+    },
+    "脚本可修改节点与规则；DNS、TUN、模式等由 Zephyr 管理，脚本改了也会被恢复。" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scripts can change nodes and rules. DNS, TUN, mode and similar settings are managed by Zephyr and are restored if a script changes them."
+          }
+        }
+      }
+    },
+    "已恢复由 Zephyr 管理的键：%@" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restored keys managed by Zephyr: %@"
+          }
+        }
+      }
+    },
+    "节点 %@ / %@" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nodes %@ / %@"
+          }
+        }
+      }
+    },
+    "规则变更 %@" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rule changes %@"
+          }
+        }
+      }
+    },
+    "已保存 %@ 的覆写脚本" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved the override script for %@"
+          }
+        }
+      }
+    },
+    "已清除 %@ 的覆写脚本" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed the override script for %@"
+          }
+        }
+      }
+    },
+    "脚本有语法错误" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The script has a syntax error"
+          }
+        }
+      }
+    },
+    "脚本运行时出错" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The script threw an error"
+          }
+        }
+      }
+    },
+    "脚本运行超过 3 秒，已中止" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The script ran longer than 3 seconds and was stopped"
+          }
+        }
+      }
+    },
+    "脚本占用内存超过 32 MB，已中止" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The script used more than 32 MB of memory and was stopped"
+          }
+        }
+      }
+    },
+    "脚本需要定义 main(config) 并返回配置对象" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The script must define main(config) and return a config object"
+          }
+        }
+      }
+    },
+    "脚本用到了不允许的功能（如 eval、fetch）" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The script uses a blocked feature (such as eval or fetch)"
+          }
+        }
+      }
+    },
+    "脚本或订阅内容过大" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The script or subscription is too large"
+          }
+        }
+      }
+    },
+    "脚本结果不是可用的订阅（如没有节点）" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The script's result isn't a usable subscription (for example, it has no nodes)"
+          }
+        }
+      }
+    },
+    "此版本不支持覆写脚本" : {
+      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Override scripts aren't supported in this build"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

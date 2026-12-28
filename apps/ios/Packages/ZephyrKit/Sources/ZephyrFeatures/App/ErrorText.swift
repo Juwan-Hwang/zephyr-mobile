@@ -7,6 +7,8 @@ public extension ZephyrError {
     var userMessage: String {
         // #1：内核因缺地理数据起不来，给专门提示（原文在首页“错误详情”里）。
         if isGeodataMissing { return String(localized: "缺少地理数据") }
+        // 契约 §26.e：覆写脚本失败按类别细分（message 形如 `override_invalid: <类别>: …`，原文只进日志）。
+        if code == .overrideInvalid, let kind = OverrideScriptErrorKind.from(message: message) { return OverrideScriptText.error(kind) }
         return Self.message(for: code)
     }
 
@@ -25,6 +27,7 @@ public extension ZephyrError {
         case .ruleInputInvalid: return String(localized: "请输入域名或 IP")
         case .coreCrashed: return String(localized: "核心意外退出，已自动重启")
         case .storageFull: return String(localized: "存储空间不足")
+        case .overrideInvalid: return ZL.tr("覆写脚本无法运行")
         case .cancelled: return String(localized: "已取消")
         case .internal: return String(localized: "出了点问题，请稍后再试")
         }

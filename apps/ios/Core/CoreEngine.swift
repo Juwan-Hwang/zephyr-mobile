@@ -842,6 +842,7 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
         let s = try await run(.subscriptionInvalid) {
             try c.importSubscription(name: name, url: urlString, fetched: fetched, autoUpdateHours: autoUpdateHours, progress: nil)
         }
+        cacheScriptSample(got.body, id: s.id)
         return CoreEngine.sub(s)
     }
 
@@ -967,6 +968,7 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
         let got = try await fetchFor(id, c)
         let fetched = FetchedSubscription(body: got.body, userinfo: got.userInfo, nowMillis: clock())
         let d = try await run(.subscriptionInvalid) { try c.updateSubscription(id: id, fetched: fetched, progress: nil) }
+        cacheScriptSample(got.body, id: id)
         invalidateLibrary()
         await publishSubs()
         await bumpScenes()
@@ -977,9 +979,104 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
     public func deleteSubscription(id: String) async throws {
         guard let c = core else { return try await fallback.deleteSubscription(id: id) }
         try await run(.subscriptionInvalid) { try c.deleteSubscription(id: id) }
+        try? FileManager.default.removeItem(at: scriptSampleURL(id))
         invalidateLibrary()
         await publishSubs()
         await bumpScenes()
+    }
+
+    // MARK: §26 订阅覆写脚本
+
+    public func overrideScriptSupported() async -> Bool {
+        guard core != nil else { return await fallback.overrideScriptSupported() }
+        return coreOverrideScriptSupported()
+    }
+
+    public func overrideScript(subscriptionId: String) async throws -> String? {
+        guard let c = core else { return try await fallback.overrideScript(subscriptionId: subscriptionId) }
+        return try await run(.subscriptionNotFound) { try c.overrideScript(subscriptionId: subscriptionId) }
+    }
+
+    public func overrideScriptStatus(subscriptionId: String) async -> ZephyrKit.OverrideScriptRun? {
+        guard let c = core else { return await fallback.overrideScriptStatus(subscriptionId: subscriptionId) }
+        let status: OverrideScriptRun? = await runQuiet { try? c.overrideScriptStatus(subscriptionId: subscriptionId) }
+        return status.map(CoreEngine.scriptRun)
+    }
+
+    /// 样本 = 该订阅最近一次拉取到的原始正文（导入 / 更新时缓存）；没有缓存时按订阅地址拉一次（本地配置没有地址 → subscription_invalid）。
+    public func testOverrideScript(subscriptionId: String, source: String) async throws -> ZephyrKit.OverrideScriptRun {
+        guard let c = core else { return try await fallback.testOverrideScript(subscriptionId: subscriptionId, source: source) }
+        let sample = try await scriptSample(subscriptionId, c)
+        return CoreEngine.scriptRun(try await runScript { try c.testOverrideScript(source: source, sampleYaml: sample) })
+    }
+
+    /// 契约 §26.b：设置成功后节点库 / 订阅规则已由核心重建；隧道运行中重写配置并热重载，重载失败 → undoOverrideScript 回滚、
+    /// 再按旧配置重写一次，抛 core_crashed（§16.b③）。
+    public func setOverrideScript(subscriptionId: String, source: String?) async throws -> ZephyrKit.OverrideScriptRun? {
+        guard let c = core else { return try await fallback.setOverrideScript(subscriptionId: subscriptionId, source: source) }
+        let result = try await runScript { try c.setOverrideScript(subscriptionId: subscriptionId, source: source) }
+        invalidateLibrary()
+        await publishSubs()
+        await bumpScenes()
+        if let t = tunnel {
+            do {
+                try await reloadTunnelChecked(t)
+            } catch {
+                appLog(.error, "override script reload failed, undo: \(error)")
+                _ = await runQuiet { (try? c.undoOverrideScript(subscriptionId: subscriptionId)) != nil }
+                invalidateLibrary()
+                await publishSubs()
+                await bumpScenes()
+                await reloadTunnelIfRunning(t)
+                throw ZephyrError(code: .coreCrashed, message: "reload after setOverrideScript: \(error)")
+            }
+        }
+        appLog(.info, source?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true ? "覆写脚本已清除" : "覆写脚本已保存")
+        return result.map(CoreEngine.scriptRun)
+    }
+
+    /// 同 `reloadTunnelIfRunning`，但已连接时把扩展的重载失败抛出来（覆写脚本要据此回滚）。
+    func reloadTunnelChecked(_ t: any TunnelPort) async throws {
+        let st = await t.currentStatus()
+        try await writeTunnelConfig(to: t.configURL, controllerSocket: t.controllerSocketPath)
+        switch st {
+        case .connected: try await t.reloadConfig()
+        case .connecting: afterConnect(t) { try? await t.reloadConfig() }
+        default: break
+        }
+    }
+
+    /// 脚本相关调用：`Invalid("override_invalid: …")` → override_invalid（§26.e），其余按默认映射（SubscriptionNotFound 等）。
+    private func runScript<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
+        do { return try await run(.subscriptionNotFound, body) } catch let e as ZephyrError {
+            throw CoreEngine.scriptError(e)
+        }
+    }
+
+    static func scriptError(_ e: ZephyrError) -> ZephyrError {
+        guard let r = e.message.range(of: "override_invalid:") else { return e }
+        var msg = String(e.message[r.lowerBound...])
+        if msg.hasSuffix("\")") { msg.removeLast(2) }
+        return ZephyrError(code: .overrideInvalid, message: msg)
+    }
+
+    func scriptSampleURL(_ id: String) -> URL {
+        let safe = id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? id
+        return settingsURL.deletingLastPathComponent().appendingPathComponent("script-samples/\(safe).txt")
+    }
+
+    /// 导入 / 更新成功后缓存原始正文，供覆写脚本试运行做样本（契约 §26.b「平台可从拉取缓存」）。失败忽略。
+    private func cacheScriptSample(_ body: String, id: String) {
+        let url = scriptSampleURL(id)
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? Data(body.utf8).write(to: url, options: .atomic)
+    }
+
+    private func scriptSample(_ id: String, _ c: MobileCore) async throws -> String {
+        if let cached = try? String(contentsOf: scriptSampleURL(id), encoding: .utf8) { return cached }
+        let got = try await fetchFor(id, c)
+        cacheScriptSample(got.body, id: id)
+        return got.body
     }
 
     /// 契约 §22.a：设为生效订阅。核心把它移到第一位、落盘并同步第 2 层规则（节点库不重建）；
@@ -1380,6 +1477,27 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
                                    overridesKept: d.overridesKept, scenesRetested: d.scenesRetested)
     }
 
+    static func scriptRun(_ r: OverrideScriptRun) -> ZephyrKit.OverrideScriptRun {
+        ZephyrKit.OverrideScriptRun(ok: r.ok, error: r.error.map(scriptErrorKind), message: r.message,
+                                    logs: r.logs.map { ZephyrKit.OverrideScriptLog(level: $0.level, message: $0.message) },
+                                    ignoredKeys: r.ignoredKeys, durationMs: r.durationMs, nodeCount: r.nodeCount,
+                                    diff: r.diff.map(diff), outputYaml: r.outputYaml)
+    }
+
+    static func scriptErrorKind(_ k: OverrideScriptErrorKind) -> ZephyrKit.OverrideScriptErrorKind {
+        switch k {
+        case .syntax: .syntax
+        case .runtime: .runtime
+        case .timeout: .timeout
+        case .memory: .memory
+        case .badReturn: .badReturn
+        case .rejected: .rejected
+        case .tooLarge: .tooLarge
+        case .invalidOutput: .invalidOutput
+        case .unsupported: .unsupported
+        }
+    }
+
     static func sub(_ s: Subscription) -> ZephyrKit.Subscription {
         ZephyrKit.Subscription(id: s.id, name: s.name, url: s.url, nodeCount: s.nodeCount, usedBytes: s.usedBytes,
                                totalBytes: s.totalBytes, remainingBytes: s.remainingBytes, expiresAt: s.expiresAt,
@@ -1419,6 +1537,9 @@ final class LockedBox<T>: @unchecked Sendable {
     func get() -> T { lock.lock(); defer { lock.unlock() }; return value }
     func set(_ v: T) { lock.lock(); value = v; lock.unlock() }
 }
+
+/// 文件作用域转发：CoreEngine 自己也有 `overrideScriptSupported()`，在类里直接写会解析成方法自身。
+private func coreOverrideScriptSupported() -> Bool { overrideScriptSupported() }
 
 /// 文件作用域转发：CoreEngine 自己也有 `redactDiagnostic(text:)`，在类里直接写会解析成方法自身。
 private func coreRedactDiagnostic(_ text: String) -> String { redactDiagnostic(text: text) }
