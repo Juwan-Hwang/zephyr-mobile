@@ -36,7 +36,8 @@ import { CoreRuntimeConfig } from './CoreRuntimeConfig';
 import { BundledGeodata } from './BundledGeodata';
 import { LiveSampler, ReloadOutcome } from './LiveSampler';
 import { CoreCall, CoreErrors } from '../engine/CoreErrors';
-import type { MobileCore } from 'libcore_ohos.so';
+import type { MobileCore, TraceTarget as CoreTraceTarget } from 'libcore_ohos.so';
+import { SessionOverridesStore } from './SessionOverrides';
 import { CARD_LIVE_REFRESH_MS } from '../widget/CardSnapshot';
 import { CardPush } from '../widget/CardPush';
 
@@ -141,6 +142,9 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
       const core = await CoreRuntimeConfig.load(filesDir);
       this.check(intent.generation);
       this.core = core;
+      if (core !== undefined) {
+        this.applySessionOverrides(core);
+      }
       const cred = core !== undefined ? await CoreRuntimeConfig.credentialFor(intent) : undefined;
       this.check(intent.generation);
       this.configProvider = core !== undefined ? CoreRuntimeConfig.provider(core, intent, cred) : undefined;
@@ -243,6 +247,9 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
     const fresh = await CoreRuntimeConfig.load(this.context.filesDir);
     const live = fresh !== undefined ? fresh : core;
     this.core = live;
+    if (fresh !== undefined) {
+      this.applySessionOverrides(fresh);
+    }
     const cred = await CoreRuntimeConfig.credentialFor(intent);
     const r = await bridge.reload(CoreRuntimeConfig.provider(live, intent, cred), onlyIfChanged);
     if (r.error === undefined) {
@@ -253,6 +260,18 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
       : new ZephyrError(ErrorCode.CORE_CRASHED, r.error);
     const o: ReloadOutcome = { skipped: false, error: err };
     return o;
+  }
+
+  /** 会话级主机例外不落盘：重新打开的核心按 UI 写的 session-overrides.json 补上（persistent=false），再生成配置。 */
+  private applySessionOverrides(core: MobileCore): void {
+    const items = new SessionOverridesStore(this.context.filesDir).read();
+    for (const it of items) {
+      try {
+        core.overrideHost(it.host, it.target as CoreTraceTarget, it.sceneId, false);
+      } catch (e) {
+        this.extLog('warning', 'session override failed: ' + it.host + ': ' + CoreErrors.from(e as Object, CoreCall.OTHER).message);
+      }
+    }
   }
 
   private extLog(level: string, message: string): void {

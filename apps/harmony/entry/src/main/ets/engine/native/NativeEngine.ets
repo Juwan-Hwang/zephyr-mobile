@@ -22,6 +22,7 @@ import {
   KernelLogLine, KernelLogTail, LiveStore, RateSample, TrafficHistory, UsageLedger, UsageState
 } from '../../vpn/LiveChannel';
 import { LocalProxyCredentials } from '../../vpn/LocalProxyCredentials';
+import { SessionOverrideItem } from '../../vpn/SessionOverrides';
 import { Mihomo, MihomoNative } from '../../vpn/MihomoNative';
 import type {
   ConnectionInfo as CoreConnectionInfo, ExitChange as CoreExitChange, FetchedSubscription, GroupMember,
@@ -42,6 +43,8 @@ export interface RuntimeHooks {
   amend(settings: Settings, mode: ProxyMode): void;
   /** 已连接：请扩展重建运行配置并 zm_reload；true = reload 了，false = onlyIfChanged 且配置没变。失败抛 ZephyrError。 */
   reload(onlyIfChanged: boolean): Promise<boolean>;
+  /** 会话级主机例外的当前全集（核心不落盘，扩展重新打开核心后按它补上）。 */
+  setSessionOverrides(items: SessionOverrideItem[]): void;
 }
 
 /** 自动更新间隔回滚用：订阅 id + 原小时数。 */
@@ -113,6 +116,8 @@ export class NativeEngine implements ZephyrEngine {
   private history: TrafficHistory = new TrafficHistory(300);
   private logTail: KernelLogTail;
   private hooks: RuntimeHooks | undefined = undefined;
+  /** 会话级（persistent=false）且不是 unchanged 的主机例外，与 UI 核心里的一致。 */
+  private sessionOverrides: Map<string, SessionOverrideItem> = new Map<string, SessionOverrideItem>();
   private pending: PendingReload = new PendingReload();
   private names: Map<bigint, string> = new Map<bigint, string>();
   private credentials: LocalProxyCredentials | undefined = undefined;
@@ -284,6 +289,25 @@ export class NativeEngine implements ZephyrEngine {
   /** AppServices 注入（真机有 VpnController 时）；undefined = 没有扩展（预览器 / 测试），不重载。 */
   setRuntimeHooks(h: RuntimeHooks | undefined): void {
     this.hooks = h;
+    // UI 进程里的核心刚打开，会话级例外是空的：文件同步清空（上次会话遗留的不能让扩展再补上）。
+    this.sessionOverrides.clear();
+    this.publishSessionOverrides();
+  }
+
+  private publishSessionOverrides(): void {
+    const h = this.hooks;
+    if (h === undefined) {
+      return;
+    }
+    const items: SessionOverrideItem[] = [];
+    this.sessionOverrides.forEach((v: SessionOverrideItem) => {
+      items.push(v);
+    });
+    try {
+      h.setSessionOverrides(items);
+    } catch (e) {
+      this.appLog(LogLevel.WARNING, 'session overrides publish failed: ' + ZephyrError.from(e as Object).message);
+    }
   }
 
   /** 测试注入：凭据存储、UI 进程测速内核。 */
@@ -1806,14 +1830,37 @@ export class NativeEngine implements ZephyrEngine {
     }
     this.call(CoreCall.OVERRIDE_HOST, (c: MobileCore) => c.overrideHost(host, NativeEngine.coreTarget(target), sceneId, persistent));
     const prev = old;
-    await this.rollbackOnFailure(() => {
-      const c = this.requireCore();
-      if (prev !== null) {
-        c.overrideHost(prev.host, prev.target, prev.sceneId, prev.persistent);
-      } else {
-        c.overrideHost(host, 'unchanged', undefined, persistent);
-      }
-    }, () => this.reloadIfRunning());
+    const before = this.sessionOverrides.get(host);
+    this.trackSession(host, NativeEngine.coreTarget(target), sceneId, persistent);
+    try {
+      await this.rollbackOnFailure(() => {
+        const c = this.requireCore();
+        if (prev !== null) {
+          c.overrideHost(prev.host, prev.target, prev.sceneId, prev.persistent);
+        } else {
+          c.overrideHost(host, 'unchanged', undefined, persistent);
+        }
+        if (before !== undefined) {
+          this.sessionOverrides.set(host, before);
+        } else {
+          this.sessionOverrides.delete(host);
+        }
+      }, () => this.reloadIfRunning());
+    } finally {
+      // 重载（含回滚后）以文件里的全集为准：成功 = 新集合，失败 = 回滚后的旧集合。
+      this.publishSessionOverrides();
+    }
+  }
+
+  /** 会话级例外记账：persistent 的在核心磁盘上，不记；target = unchanged 等于撤掉。 */
+  private trackSession(host: string, target: CoreTraceTarget, sceneId: string | undefined, persistent: boolean): void {
+    if (persistent || target === 'unchanged') {
+      this.sessionOverrides.delete(host);
+    } else {
+      const it: SessionOverrideItem = { host: host, target: target, sceneId: sceneId };
+      this.sessionOverrides.set(host, it);
+    }
+    this.publishSessionOverrides();
   }
 
   logs(): EventStream<LogLine> {
