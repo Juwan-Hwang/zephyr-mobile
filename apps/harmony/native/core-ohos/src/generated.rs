@@ -1296,6 +1296,9 @@ pub struct RuntimeOptions {
     /// mihomo 内核目录（`zm_start` 的 home_dir）。可选：给了且里面有非空 `GeoSite.dat` 时，DNS 分流防泄漏（§25）
     /// 用 `geosite:cn` / `geosite:private`；None 或没有该文件 → 用后缀策略（订阅本身已用 geosite 时除外）。
     pub kernel_home: Option<String>,
+    /// WebRTC 防泄漏（§28，桌面设置 `webrtc_leak_protection`，默认关）：开 = `rules` 最前面插入
+    /// STUN UDP 3478 / 19302 走代理目标的规则，规则模式下网页 WebRTC 拿不到直连出口 IP。
+    pub webrtc_leak_protection: Option<bool>,
 }
 
 pub fn runtime_options_to_js(v: zc::runtime_config::RuntimeOptions) -> RuntimeOptions {
@@ -1308,6 +1311,7 @@ pub fn runtime_options_to_js(v: zc::runtime_config::RuntimeOptions) -> RuntimeOp
         log_level: v.log_level,
         local_proxy: v.local_proxy.map(|v| local_proxy_to_js(v)),
         kernel_home: v.kernel_home,
+        webrtc_leak_protection: Some(v.webrtc_leak_protection),
     }
 }
 
@@ -1321,6 +1325,7 @@ pub fn runtime_options_from_js(v: RuntimeOptions) -> Result<zc::runtime_config::
         log_level: v.log_level,
         local_proxy: v.local_proxy.map(|v| -> Result<_> { Ok(local_proxy_from_js(v)?) }).transpose()?,
         kernel_home: v.kernel_home,
+        webrtc_leak_protection: v.webrtc_leak_protection.unwrap_or(false),
     })
 }
 

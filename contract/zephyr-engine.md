@@ -224,6 +224,7 @@ v0.1 追加：`stale_token`（查询句柄已淘汰，UI 重新 queryNodes 即�
 - v0.12（2026-12-28）追加 §25：规则模式 DNS 分流防泄漏（移植桌面 `runtime_dns.rs`；用户 fallback 非空时境外 DoH 升为 nameserver + `respect-rules`，国内走 `nameserver-policy` `#DIRECT`）、`RuntimeOptions.kernelHome`（可选）、订阅 `respect-rules` 缺 `proxy-server-nameserver` 时补上、JSON 格式 Clash 订阅、`<<` 继承的 DNS 键可被覆盖。只追加，不改名。
 - v0.13（2026-12-29）追加 §26：订阅覆写脚本（JS，复用桌面 clash-prism-script 0.3.1 / QuickJS）——`setOverrideScript` / `overrideScript` / `overrideScriptStatus` / `testOverrideScript` / `undoOverrideScript` / `overrideScriptSupported`，订阅物化时执行，脚本改不了 dns / tun / mode / 控制面，内存 32 MB、3 秒，无跨运行 KV；ErrorCode += `override_invalid`；core-mobile 可选 feature `script`（默认开，鸿蒙默认构建不带）。只追加，不改名。
 - v0.14（2026-12-29）追加 §27：内核选择（3.0 多内核）——`KernelKind`（mihomo 默认 / singbox）与设置项 `kernel`、能力矩阵 `KernelCaps` / `availableKernels`、`zs_*` C 导出（默认构建为桩）、sing-box clash_api 控制面（loopback TCP + secret）、`runtimeConfigFor` / `RuntimeConfig`、不支持节点的处理、ErrorCode `kernel_unavailable` / `kernel_unsupported`、构建变体 `--with-singbox` / `ZEPHYR_KERNELS`。只追加，不改名。
+- v0.15（2026-12-29）追加 §28：WebRTC 防泄漏（移植桌面 92b2d229 `inject_webrtc_leak_protection_rules`）——`RuntimeOptions.webrtcLeakProtection`（默认 false），开启时 `rules` 最前面插入 STUN UDP 3478 / 19302 走代理目标的两条规则；设置项 `webrtcLeakProtection`（§16.c 追加一行，热重载）。只追加，不改名。
 - v0.10（2026-11-26）追加 §22：`setActiveSubscription`（订阅列表点选设为生效订阅）；U27 修订——折叠的「错误详情」可显示经 `redactDiagnostic` 脱敏的原文。只追加，不改名。
 - v0.5（2026-11-21）追加 §17：鸿蒙（HarmonyOS，角色 D，#241）列——§11 平台层、§16.a②④⑤、§16.f、§16.i④ 的鸿蒙行为，鸿蒙平台差异（无控制中心磁贴、无实况窗、无换图标），导航结构与内部深链的决定。只追加，不改名。
 
@@ -1353,3 +1354,44 @@ availableKernels() / kernelCaps(kind)                                 // 27.b（
 | 第二步前置 | PacketTunnel 内存实测：合并变体空载 / 大订阅 RSS，给出 iOS 是否开 sing-box 的结论 | VpnService 按 `RuntimeConfig.kernel` 分派 `zm_*` / `zs_*`；实现 `zs_set_platform` 回调（与 A 对签名）；`MihomoClient` TCP + Bearer 传输；ABI 分包；合并变体真机回归（TUN、fake-ip、DNS、分应用） | sing-box 在 ohos 的编译 / `sagernet/gvisor` fstat / 静态 TLS 验证（只出结论，3.0 不上） |
 | 设置页 | 等门控 | 内核选择（`availableKernels()` 有两项时才显示）、"需重连"提示、节点灰显、"改用 mihomo"提示；文案走 glossary，用户选定 | 不显示 |
 - MockEngine：`availableKernels()` 返回 `[mihomo]`，`kernelCaps` 按上表常量；不生成运行配置，无需改动 fixtures。
+
+## 28. v0.15 追加（2026-12-29，WebRTC 防泄漏，移植桌面 92b2d229，#1，只追加）
+本节自成一体。
+
+### 28.a 现象与原因
+规则模式下浏览器 / App 里的 WebRTC 会向 STUN 服务器（UDP）问"我的公网地址"。订阅规则常把国内 IP、`stun.*` 之类域名直连，STUN 包就经直连出去，网页拿到的是**真实出口 IP**（WebRTC 泄漏检测站即测这个）。桌面 v2.6.x 加了可选开关"WebRTC 防泄漏"，默认关。
+
+### 28.b 规则（core `build_runtime_config_with`，与桌面 `inject_webrtc_leak_protection_rules` 同逻辑）
+- 端口：UDP `3478`（RFC 5389 默认）、`19302`（Google STUN）——常量 `WEBRTC_STUN_UDP_PORTS`。
+- 开启时在最终 `rules`（含 Zephyr 场景注入的规则、`<<` 继承的规则）**最前面**插入：
+  ```
+  AND,((NETWORK,UDP),(DST-PORT,3478)),<目标>
+  AND,((NETWORK,UDP),(DST-PORT,19302)),<目标>
+  ```
+  **走代理，不是 REJECT**：语音 / 视频通话仍可用，只是出口变成代理 IP。
+- `<目标>`：`MATCH` 目标——须是订阅里存在的组 / 节点、名字可写进规则（非空、两端无空白、无逗号与控制字符）、静态解析后走代理**且支持 UDP**；否则按 §25.b③ 的顺序挑兜底组（select → 自动组 → 单个节点，跳过 `hidden`、`GLOBAL`，Zephyr 场景组排在订阅自己的组之后，同样要求 UDP）。"走代理"的静态判断与 §25.b 相同（桌面读运行中内核 `/proxies`，移动端生成时不读）。
+- 不改的情况：找不到合格目标（只有直连的订阅、全是 HTTP 节点或 `disable-udp` 的组），或没有规则。不会插入指向 DIRECT 或不存在目标的坏规则。
+- 幂等：`rules` 最前面**连续**已有保护某端口的规则（`AND,((NETWORK,UDP),(DST-PORT,p)),…` 两种参数顺序，或 `DST-PORT,p,…`；目标为 `REJECT` / `REJECT-DROP` 或走代理且支持 UDP 的组 / 节点）时，该端口不再插。夹在其它规则之后的、或目标是 `DIRECT` / `PASS` / `COMPATIBLE` 的 STUN 规则不算（它们会被前面的规则或直连遮住），照插。
+- 与模式无关（桌面同）：全局 / 直连模式下规则不起作用，同一份配置 `setMode` 热切即可。
+- 与 §25 的先后：DNS 分流（§25）之后、序列化之前；两者互不依赖。
+
+### 28.c 接口
+```
+record RuntimeOptions { …, webrtcLeakProtection: Bool = false }
+```
+- UniFFI 字段带默认值（Swift / Kotlin 旧调用照常编译）。core-ohos：`webrtcLeakProtection?: boolean`，缺省 = false（`gen-bindings.mjs` 起对带 `uniffi(default = 字面量)` 的标量字段生成可缺省字段）。
+- 诊断：core 内部有 `rules_protect_webrtc(config)`（最终配置最前面是否已覆盖两个端口），暂不导出；桌面在热重载结果里带 `webrtc_protection_active`，移动端需要时再追加。
+
+### 28.d 设置（§16.c 追加一行）
+| 字段 | 默认 | 取值 / 选项 | 改动后生效方式 | 依据 |
+|---|---|---|---|---|
+| `webrtcLeakProtection` | **false** | — | 隧道运行中热重载（同 `dns`） | 桌面 `webrtc_leak_protection` 默认关 |
+- 平台把它原样传进 `RuntimeOptions.webrtcLeakProtection`（iOS：App Group 设置 → 扩展生成配置时读；Android / 鸿蒙：VPN 服务 / 扩展生成配置时读）。宽松解码（§16.c E42）：旧设置没有该字段 = false。
+- 设置页位置：§16.c 的 DNS / 网络相关分组下（与 DNS 设置相邻），一个开关 + 一行说明。**文案由各端各自提出，用户比较选定后进 glossary**（glossary 暂未定键名；桌面原文："WebRTC 防泄漏"，说明大意为"规则模式下让 STUN 走代理，防止网页通过 WebRTC 获取真实 IP；可能影响部分 P2P 通话的连通性"）。
+
+### 28.e 三端列
+| | iOS（B） | Android（C） | 鸿蒙（D） |
+|---|---|---|---|
+| 必须改动 | 无（不传 = 关） | 无 | 无（字段可缺省） |
+| 3.0 前 | Settings 加 `webrtcLeakProtection`，扩展生成配置时传入；设置页开关（文案提议发 #1） | 同左（VPN 服务读设置） | 同左（扩展按启动意图 / 设置传入） |
+- MockEngine：设置字段照常持久化，不生成配置，无其它改动。

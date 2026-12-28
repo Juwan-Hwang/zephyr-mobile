@@ -65,6 +65,10 @@ pub struct RuntimeOptions {
     /// 用 `geosite:cn` / `geosite:private`；None 或没有该文件 → 用后缀策略（订阅本身已用 geosite 时除外）。
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub kernel_home: Option<String>,
+    /// WebRTC 防泄漏（§28，桌面设置 `webrtc_leak_protection`，默认关）：开 = `rules` 最前面插入
+    /// STUN UDP 3478 / 19302 走代理目标的规则，规则模式下网页 WebRTC 拿不到直连出口 IP。
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
+    pub webrtc_leak_protection: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -372,6 +376,10 @@ pub fn build_runtime_config_with(subscription_yaml: &str, o: &RuntimeOptions, pl
     let has_geosite = o.kernel_home.as_deref().is_some_and(kernel_has_geosite) || crate::runtime_dns::config_uses_geosite(m);
     let scene_groups: Vec<String> = plan.groups.iter().map(|g| g.0.clone()).collect();
     crate::runtime_dns::apply(m, &o.dns.nameservers, effective_fallback(&o.dns.fallback), has_geosite, &scene_groups);
+    // WebRTC 防泄漏（§28）：同样在场景计划之后，插在全部规则（含场景规则）之前；与模式无关（桌面同）
+    if o.webrtc_leak_protection {
+        crate::runtime_dns::inject_webrtc_leak_protection_rules(m, &scene_groups);
+    }
     serde_yaml::to_string(&v).map_err(|e| MobileError::Invalid(e.to_string()))
 }
 
@@ -417,6 +425,7 @@ mod tests {
             log_level: "warning".into(),
             local_proxy: None,
             kernel_home: None,
+            webrtc_leak_protection: false,
         }
     }
 
@@ -791,5 +800,27 @@ mod tests {
         let m = v.as_mapping().unwrap();
         assert!(m.get(Value::from("mixed-port")).is_some_and(|x| x.is_null()), "{out}");
         assert_eq!(v["rules"][0].as_str(), Some("MATCH,P"), "只经 << 继承的 rules 不被 MATCH,DIRECT 顶掉：{out}");
+    }
+
+    // ── §28 WebRTC 防泄漏：开关默认关；开 = 插在场景规则之前 ─────────────
+
+    #[test]
+    fn webrtc_leak_protection_default_off_and_prepends_when_on() {
+        let sub = "proxies:\n  - {name: JP, type: trojan, server: 192.0.2.1, port: 443, password: x, udp: true}\nproxy-groups:\n  - {name: Proxy, type: select, proxies: [JP]}\nrules:\n  - GEOIP,CN,DIRECT\n  - MATCH,Proxy\n";
+        let rules = |o: &RuntimeOptions| -> Vec<String> {
+            let v: Value = serde_yaml::from_str(&build_runtime_config(sub, o).unwrap()).unwrap();
+            v["rules"].as_sequence().unwrap().iter().filter_map(|x| x.as_str().map(String::from)).collect()
+        };
+        let mut o = opts(Some(3));
+        assert!(!o.webrtc_leak_protection);
+        assert_eq!(rules(&o), vec!["GEOIP,CN,DIRECT", "MATCH,Proxy"]);
+        o.webrtc_leak_protection = true;
+        assert_eq!(
+            rules(&o),
+            vec!["AND,((NETWORK,UDP),(DST-PORT,3478)),Proxy", "AND,((NETWORK,UDP),(DST-PORT,19302)),Proxy", "GEOIP,CN,DIRECT", "MATCH,Proxy"]
+        );
+        // 与模式无关（桌面同）：全局 / 直连模式下规则不生效，但同一份配置 setMode 热切即可
+        o.mode = ProxyMode::Global;
+        assert_eq!(rules(&o).len(), 4);
     }
 }

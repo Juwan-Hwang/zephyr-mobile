@@ -6829,6 +6829,12 @@ data class RuntimeOptions (
      * 用 `geosite:cn` / `geosite:private`；None 或没有该文件 → 用后缀策略（订阅本身已用 geosite 时除外）。
      */
     var `kernelHome`: kotlin.String? = null 
+    , 
+    /**
+     * WebRTC 防泄漏（§28，桌面设置 `webrtc_leak_protection`，默认关）：开 = `rules` 最前面插入
+     * STUN UDP 3478 / 19302 走代理目标的规则，规则模式下网页 WebRTC 拿不到直连出口 IP。
+     */
+    var `webrtcLeakProtection`: kotlin.Boolean = false 
     
 ){
     
@@ -6853,6 +6859,7 @@ public object FfiConverterTypeRuntimeOptions: FfiConverterRustBuffer<RuntimeOpti
             FfiConverterString.read(buf),
             FfiConverterOptionalTypeLocalProxy.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -6864,7 +6871,8 @@ public object FfiConverterTypeRuntimeOptions: FfiConverterRustBuffer<RuntimeOpti
             FfiConverterBoolean.allocationSize(value.`findProcess`) +
             FfiConverterString.allocationSize(value.`logLevel`) +
             FfiConverterOptionalTypeLocalProxy.allocationSize(value.`localProxy`) +
-            FfiConverterOptionalString.allocationSize(value.`kernelHome`)
+            FfiConverterOptionalString.allocationSize(value.`kernelHome`) +
+            FfiConverterBoolean.allocationSize(value.`webrtcLeakProtection`)
     )
 
     override fun write(value: RuntimeOptions, buf: ByteBuffer) {
@@ -6876,6 +6884,7 @@ public object FfiConverterTypeRuntimeOptions: FfiConverterRustBuffer<RuntimeOpti
             FfiConverterString.write(value.`logLevel`, buf)
             FfiConverterOptionalTypeLocalProxy.write(value.`localProxy`, buf)
             FfiConverterOptionalString.write(value.`kernelHome`, buf)
+            FfiConverterBoolean.write(value.`webrtcLeakProtection`, buf)
     }
 }
 

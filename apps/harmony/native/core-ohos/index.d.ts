@@ -374,6 +374,8 @@ export interface RuntimeOptions {
   localProxy?: LocalProxy;
   /** mihomo 内核目录（`zm_start` 的 home_dir）。可选：给了且里面有非空 `GeoSite.dat` 时，DNS 分流防泄漏（§25） 用 `geosite:cn` / `geosite:private`；None 或没有该文件 → 用后缀策略（订阅本身已用 geosite 时除外）。 */
   kernelHome?: string;
+  /** WebRTC 防泄漏（§28，桌面设置 `webrtc_leak_protection`，默认关）：开 = `rules` 最前面插入 STUN UDP 3478 / 19302 走代理目标的规则，规则模式下网页 WebRTC 拿不到直连出口 IP。 */
+  webrtcLeakProtection?: boolean;
 }
 
 export interface Scene {

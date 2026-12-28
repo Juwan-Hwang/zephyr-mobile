@@ -10,7 +10,7 @@
 //   String→string，bool→boolean，i32/u32/u16/f32/f64/i64→number；
 //   u64：标识（字段 / 参数名 id、ids、node_id、previous，及 scanTargets / globalNode / clearGlobalNode 的返回）→ bigint，
 //        其余（计数、字节、耗时、token、offset）→ number；
-//   Option<T>：对象字段可缺省（undefined），返回值与数组元素为 null，入参 undefined / null 都收；Vec<T>→T[]，HashMap<String,String>→Record<string,string>；
+//   Option<T> 与带 `uniffi(default = 字面量)` 的标量字段：对象字段可缺省（undefined；后者缺省取该默认值），返回值与数组元素为 null，入参 undefined / null 都收；Vec<T>→T[]，HashMap<String,String>→Record<string,string>；
 //   枚举→字符串，取契约 contract/zephyr-engine.md 的序列化名（snake_case；ImportPayloadKind.clashInstall 照契约）；
 //   BuildProgress 回调→(phase, done, total) => boolean | void；返回 false 取消；
 //   MobileError→Error，message = `<变体名>: <详情>`（见 src/support.rs to_napi）。
@@ -80,8 +80,10 @@ for (const f of files) {
     const doc = docBefore(src, m.index + m[0].indexOf('pub '));
     if (m[1] === 'Record') {
       const fields = [];
-      for (const fm of body.matchAll(/((?:[ \t]*\/\/\/[^\n]*\n)*)(?:[ \t]*#\[[^\n]*\n)*[ \t]*pub (\w+):\s*([^\n]+?),[ \t]*(?:\/\/[^\n]*)?(?=\n|$)/g)) {
-        fields.push({ name: fm[2], type: fm[3].trim(), doc: fm[1].split('\n').map((l) => l.trim().replace(/^\/\/\/\s?/, '')).filter(Boolean) });
+      for (const fm of body.matchAll(/((?:[ \t]*\/\/\/[^\n]*\n)*)((?:[ \t]*#\[[^\n]*\n)*)[ \t]*pub (\w+):\s*([^\n]+?),[ \t]*(?:\/\/[^\n]*)?(?=\n|$)/g)) {
+        // 非 Option 标量字段带 `uniffi(default = <字面量>)`：JS 侧可缺省，缺省取该默认值（与 Swift / Kotlin 的默认参数一致，旧调用照常编译）
+        const dm = fm[2].match(/uniffi\(default\s*=\s*(true|false|-?\d+(?:\.\d+)?)\s*\)/);
+        fields.push({ name: fm[3], type: fm[4].trim(), doc: fm[1].split('\n').map((l) => l.trim().replace(/^\/\/\/\s?/, '')).filter(Boolean), dflt: dm ? dm[1] : undefined });
       }
       records.set(name, { mod, fields, doc });
     } else {
@@ -254,18 +256,18 @@ for (const name of sorted(records)) {
   const ft = fields.map((f) => ({ ...f, t: parseType(f.type), id: ID_NAMES.has(f.name) }));
   rs.push(`${docLines(doc)}#[napi(object)]
 pub struct ${name} {
-${ft.map((f) => `${docLines(f.doc, '    ')}    pub ${f.name}: ${jsRust(f.t, f.id)},`).join('\n')}
+${ft.map((f) => `${docLines(f.doc, '    ')}    pub ${f.name}: ${f.dflt !== undefined ? `Option<${jsRust(f.t, f.id)}>` : jsRust(f.t, f.id)},`).join('\n')}
 }
 
 pub fn ${s}_to_js(v: ${c}) -> ${name} {
     ${name} {
-${ft.map((f) => `        ${f.name}: ${toJs(`v.${f.name}`, f.t, f.id)},`).join('\n')}
+${ft.map((f) => `        ${f.name}: ${f.dflt !== undefined ? `Some(${toJs(`v.${f.name}`, f.t, f.id)})` : toJs(`v.${f.name}`, f.t, f.id)},`).join('\n')}
     }
 }
 
 pub fn ${s}_from_js(v: ${name}) -> Result<${c}> {
     Ok(${c} {
-${ft.map((f) => `        ${f.name}: ${fromJs(`v.${f.name}`, f.t, f.id, `${name}.${camel(f.name)}`)},`).join('\n')}
+${ft.map((f) => `        ${f.name}: ${f.dflt !== undefined ? `v.${f.name}.unwrap_or(${f.dflt})` : fromJs(`v.${f.name}`, f.t, f.id, `${name}.${camel(f.name)}`)},`).join('\n')}
     })
 }
 `);
@@ -332,7 +334,7 @@ for (const name of sorted(records)) {
   d.push(`${jsDoc(doc)}export interface ${name} {\n${fields.map((f) => {
     const t = parseType(f.type), id = ID_NAMES.has(f.name);
     const opt = t.n === 'Option';
-    return `${jsDoc(f.doc, '  ')}  ${camel(f.name)}${opt ? '?' : ''}: ${dts(opt ? t.a[0] : t, id)};`;
+    return `${jsDoc(f.doc, '  ')}  ${camel(f.name)}${opt || f.dflt !== undefined ? '?' : ''}: ${dts(opt ? t.a[0] : t, id)};`;
   }).join('\n')}\n}\n`);
 }
 function dtsFn(f, ind) {

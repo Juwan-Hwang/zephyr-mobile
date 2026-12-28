@@ -641,6 +641,7 @@ pub(crate) mod tests {
             log_level: "warning".into(),
             local_proxy: None,
             kernel_home: None,
+            webrtc_leak_protection: false,
         }
     }
 
