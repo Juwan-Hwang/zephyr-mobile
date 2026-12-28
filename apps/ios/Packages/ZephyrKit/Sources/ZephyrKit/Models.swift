@@ -24,6 +24,8 @@ public enum ErrorCode: String, Sendable, Hashable, Codable, CaseIterable {
     case ruleInputInvalid = "rule_input_invalid"
     case coreCrashed = "core_crashed"
     case storageFull = "storage_full"
+    /// 契约 v0.13 §26.e：覆写脚本语法 / 沙箱 / 运行失败（文案按 `OverrideScriptErrorKind` 细分，message 只进日志）。
+    case overrideInvalid = "override_invalid"
     case cancelled
     case `internal`
 }
@@ -752,5 +754,54 @@ public struct HostOverrideInfo: Sendable, Hashable {
     public var persistent: Bool
     public init(target: TraceTarget, sceneId: String? = nil, persistent: Bool) {
         self.target = target; self.sceneId = sceneId; self.persistent = persistent
+    }
+}
+
+// MARK: - §26 订阅覆写脚本
+
+/// 契约 §26.a：脚本失败的类别（序列化名与核心 `override_invalid: <类别>: …` 一致）。
+public enum OverrideScriptErrorKind: String, Sendable, Hashable, Codable, CaseIterable {
+    case syntax, runtime, timeout, memory
+    case badReturn = "bad_return"
+    case rejected
+    case tooLarge = "too_large"
+    case invalidOutput = "invalid_output"
+    case unsupported
+
+    /// 从 `override_invalid: <类别>: <原文>` 里取类别（ZephyrError.message 里可能带外层包装）；认不出为 nil。
+    public static func from(message: String) -> OverrideScriptErrorKind? {
+        guard let r = message.range(of: "override_invalid:") else { return nil }
+        let rest = message[r.upperBound...].drop(while: { $0 == " " })
+        let name = rest.prefix(while: { $0.isLetter || $0 == "_" })
+        return OverrideScriptErrorKind(rawValue: String(name))
+    }
+}
+
+public struct OverrideScriptLog: Sendable, Hashable, Codable {
+    /// debug / info / warn / error
+    public var level: String
+    public var message: String
+    public init(level: String, message: String) { self.level = level; self.message = message }
+}
+
+/// 契约 §26.a：一次执行（试运行 / 设置 / 最近一次订阅更新）的记录。
+public struct OverrideScriptRun: Sendable, Hashable, Codable {
+    public var ok: Bool
+    public var error: OverrideScriptErrorKind?
+    /// 引擎原文，只进日志 / 折叠的错误详情。
+    public var message: String?
+    public var logs: [OverrideScriptLog]
+    /// 脚本改了、执行后被恢复的顶层键（dns / tun / mode / 控制面…）。
+    public var ignoredKeys: [String]
+    public var durationMs: UInt32
+    public var nodeCount: Int64
+    public var diff: SubscriptionDiff?
+    /// 生效正文，只有试运行填。
+    public var outputYaml: String?
+    public init(ok: Bool, error: OverrideScriptErrorKind? = nil, message: String? = nil, logs: [OverrideScriptLog] = [],
+                ignoredKeys: [String] = [], durationMs: UInt32 = 0, nodeCount: Int64 = 0, diff: SubscriptionDiff? = nil,
+                outputYaml: String? = nil) {
+        self.ok = ok; self.error = error; self.message = message; self.logs = logs; self.ignoredKeys = ignoredKeys
+        self.durationMs = durationMs; self.nodeCount = nodeCount; self.diff = diff; self.outputYaml = outputYaml
     }
 }

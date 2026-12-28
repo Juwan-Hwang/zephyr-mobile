@@ -42,6 +42,12 @@ final class SubscriptionsModel {
     var toast: ZToastItem?
     /// 失败提示（顶部横幅，REVIEW L-P2-11：错误一律走横幅）。
     var error: PageError?
+    /// 契约 §26：本构建带脚本引擎（false 时不显示「覆写脚本」入口）。
+    private(set) var scriptSupported = false
+    /// 最近一次更新时覆写脚本失败、已跳过的订阅（行内标红）。
+    private(set) var scriptSkipped: Set<String> = []
+    /// 正在编辑覆写脚本的订阅。
+    var editingScript: Subscription?
 
     /// 全部预览时的并发上限：真实引擎的 previewUpdate 会拉取远端订阅。
     static let previewConcurrency = 6
@@ -63,10 +69,37 @@ final class SubscriptionsModel {
     }
 
     private func observeSubscriptions() async {
+        scriptSupported = await engine.overrideScriptSupported()
         for await subs in engine.subscriptions() {
             subscriptions = subs
             loaded = true
+            await refreshScriptStatus(subs)
         }
+    }
+
+    // MARK: §26 覆写脚本
+
+    /// 读每个订阅最近一次物化的脚本记录：`ok == false` 标红「脚本已跳过」。不支持脚本时什么都不做。
+    func refreshScriptStatus(_ subs: [Subscription]) async {
+        guard scriptSupported else { return }
+        var skipped: Set<String> = []
+        for s in subs {
+            if let r = await engine.overrideScriptStatus(subscriptionId: s.id), !r.ok { skipped.insert(s.id) }
+        }
+        scriptSkipped = skipped
+    }
+
+    func isScriptSkipped(_ s: Subscription) -> Bool { scriptSkipped.contains(s.id) }
+
+    func editScript(_ s: Subscription) {
+        guard scriptSupported else { return }
+        editingScript = s
+    }
+
+    /// 编辑器保存 / 清除后：吐司 + 重读标红状态。
+    func didFinishScript(_ sub: Subscription, saved: Bool) async {
+        toast = ZToastItem(saved ? ZL.s("已保存 %@ 的覆写脚本", sub.name) : ZL.s("已清除 %@ 的覆写脚本", sub.name))
+        await refreshScriptStatus(subscriptions)
     }
 
     // MARK: 派生

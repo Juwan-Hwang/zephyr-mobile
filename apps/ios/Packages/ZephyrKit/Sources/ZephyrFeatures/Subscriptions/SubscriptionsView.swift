@@ -74,10 +74,13 @@ public struct SubscriptionsView: View {
 
     @ViewBuilder private var traffic: some View {
         ForEach(model.metered) { sub in
-            ZProfileCard(name: sub.name, detail: model.detail(sub),
-                         remaining: sub.remainingBytes.map(ZFormat.bytes),
-                         usage: model.usage(sub), isWarning: model.isWarning(sub))
-                .subscriptionRow(sub, model: model)
+            VStack(spacing: 0) {
+                ZProfileCard(name: sub.name, detail: model.detail(sub),
+                             remaining: sub.remainingBytes.map(ZFormat.bytes),
+                             usage: model.usage(sub), isWarning: model.isWarning(sub))
+                if model.isScriptSkipped(sub) { ScriptSkippedLine() }
+            }
+            .subscriptionRow(sub, model: model)
         }
         if !model.others.isEmpty {
             Button { showsAll = true } label: {

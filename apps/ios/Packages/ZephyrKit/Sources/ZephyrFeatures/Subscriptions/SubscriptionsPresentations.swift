@@ -23,6 +23,11 @@ struct SubscriptionsPresentations: ViewModifier {
             } message: {
                 Text("将移除它提供的节点与规则。覆写与场景设置保持不变。")
             }
+            .sheet(item: scriptBinding) { sub in
+                OverrideScriptSheet(model: OverrideScriptModel(engine: model.engine, subscription: sub)) { saved in
+                    Task { await model.didFinishScript(sub, saved: saved) }
+                }
+            }
             .zToast(toastBinding, bottomInset: ZTokens.Space.n6)
             .pageErrorBanner(errorBinding, isActive: isActive)
     }
@@ -30,6 +35,10 @@ struct SubscriptionsPresentations: ViewModifier {
     // 不可见页的绑定恒为 nil / false，视图结构不随 isActive 变化（不丢滚动位置）。
     private var reviewBinding: Binding<SubscriptionsModel.Review?> {
         Binding(get: { isActive ? model.review : nil }, set: { if isActive { model.review = $0 } })
+    }
+
+    private var scriptBinding: Binding<Subscription?> {
+        Binding(get: { isActive ? model.editingScript : nil }, set: { if isActive { model.editingScript = $0 } })
     }
 
     private var toastBinding: Binding<ZToastItem?> {

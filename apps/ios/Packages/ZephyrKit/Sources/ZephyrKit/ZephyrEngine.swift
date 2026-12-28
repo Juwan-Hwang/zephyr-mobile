@@ -94,6 +94,17 @@ public protocol ZephyrEngine: AnyObject, Sendable {
     /// 契约 §22.b：首页折叠的「错误详情」显示前的脱敏（折叠空白、URL 走 redactUrl、截断 240 字），
     /// 真实引擎调用核心 `redactDiagnostic`，平台不各自实现。
     func redactDiagnostic(text: String) -> String
+    /// 契约 v0.13 §26：本构建是否带脚本引擎；false → 隐藏「覆写脚本」入口。
+    func overrideScriptSupported() async -> Bool
+    /// 该订阅当前的覆写脚本源码；没有为 nil。
+    func overrideScript(subscriptionId: String) async throws -> String?
+    /// 最近一次物化时的执行记录（`ok == false` = 最近一次订阅更新时脚本失败、已跳过）；没有脚本为 nil。
+    func overrideScriptStatus(subscriptionId: String) async -> OverrideScriptRun?
+    /// 试运行（不落盘）：样本为该订阅的当前原始正文。脚本失败体现在返回值（`ok == false`），不抛错。
+    func testOverrideScript(subscriptionId: String, source: String) async throws -> OverrideScriptRun
+    /// 设置（`source` 为 nil / 空白 = 清除，返回 nil）：失败什么都不改，抛 `override_invalid`。
+    /// 隧道运行中随后重写配置并热重载；重载失败则撤销这次设置并抛 `core_crashed`。
+    func setOverrideScript(subscriptionId: String, source: String?) async throws -> OverrideScriptRun?
 
     // MARK: §8 连接、日志、设置
     /// 最多 200 条最新。
@@ -194,6 +205,17 @@ public extension ZephyrEngine {
         }
         if out.isEmpty, let firstError { throw firstError }
         return out
+    }
+
+    /// 没有实现即不支持覆写脚本（入口隐藏）。
+    func overrideScriptSupported() async -> Bool { false }
+    func overrideScript(subscriptionId: String) async throws -> String? { nil }
+    func overrideScriptStatus(subscriptionId: String) async -> OverrideScriptRun? { nil }
+    func testOverrideScript(subscriptionId: String, source: String) async throws -> OverrideScriptRun {
+        throw ZephyrError(code: .overrideInvalid, message: "override_invalid: unsupported: no script engine")
+    }
+    func setOverrideScript(subscriptionId: String, source: String?) async throws -> OverrideScriptRun? {
+        throw ZephyrError(code: .overrideInvalid, message: "override_invalid: unsupported: no script engine")
     }
     /// 没有实现即无需扫描。
     func scanLatency(query: String) -> AsyncStream<ScanProgress> { AsyncStream { $0.finish() } }

@@ -17,8 +17,11 @@ struct SubscriptionsAllView: View {
         List {
             Section {
                 ForEach(filtered) { sub in
-                    ZSettingsRow(verbatim: sub.name, subtitle: model.detail(sub), accessory: .none)
-                        .subscriptionRow(sub, model: model)
+                    VStack(spacing: 0) {
+                        ZSettingsRow(verbatim: sub.name, subtitle: model.detail(sub), accessory: .none)
+                        if model.isScriptSkipped(sub) { ScriptSkippedLine() }
+                    }
+                    .subscriptionRow(sub, model: model)
                 }
             } footer: {
                 Text("\(ZFormat.count(Int64(filtered.count))) 个订阅 · \(ZFormat.count(nodeCount)) 个节点")
