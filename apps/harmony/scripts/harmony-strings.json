@@ -39,8 +39,8 @@
     "hm_subs_in_use": "In Use",
     "hm_home_global_change_note": "All apps will exit through %1$s.",
     "hm_home_global_change_to": "Change to %1$s",
-    "hm_settings_webrtc_leak": "Prevent WebRTC IP leaks",
-    "hm_settings_webrtc_leak_hint": "Sends WebRTC's STUN requests through the proxy in rule mode, so websites can't see your real IP. Some peer-to-peer calls may connect less reliably."
+    "hm_settings_webrtc_leak": "Route WebRTC via proxy",
+    "hm_settings_webrtc_leak_hint": "Hides your real IP from WebRTC. Some calls may not connect."
   },
   "zh": {
     "module_desc": "Zephyr 应用模块",
@@ -82,7 +82,7 @@
     "hm_subs_in_use": "使用中",
     "hm_home_global_change_note": "所有 App 的出口都将变为%1$s。",
     "hm_home_global_change_to": "更改为%1$s",
-    "hm_settings_webrtc_leak": "防止 WebRTC 泄露真实 IP",
-    "hm_settings_webrtc_leak_hint": "规则模式下让 WebRTC 的 STUN 请求走代理，网页无法借此获取你的真实 IP；部分点对点通话的连通性可能受影响。"
+    "hm_settings_webrtc_leak": "WebRTC 走代理",
+    "hm_settings_webrtc_leak_hint": "网页无法通过 WebRTC 看到真实 IP，部分通话可能连不上"
   }
 }
