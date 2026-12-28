@@ -275,13 +275,13 @@ verify-android-so)
   ;;
 smoke-singbox)
   # 合并变体在 linux（本机架构）上跑 mihomo-mobile 的 go test：测试二进制同时链进两个内核，
-  # init 重复注册会在这里直接 panic；再跑 sing-box 起停 / 重载 / 两内核互斥（kernel_singbox_test.go）。
+  # init 重复注册会在这里直接 panic；再跑 sing-box 起停 / 重载 / 两内核互斥（kernel_singbox_test.go）与平台回调（zsplatform_singbox_test.go，§30）。
   [[ $WITH_SINGBOX == 1 ]] || { echo "错误：smoke-singbox 需要 --with-singbox 或 ZEPHYR_KERNELS=mihomo,singbox" >&2; exit 2; }
   export GOFLAGS=-mod=mod
   WITH_TESTS=1 patched_src "${BUILD_DIR:-$ROOT/build/singbox-smoke}" linux
   singbox_flags
   go vet -tags "$TAGS" .
-  go test -count=1 -tags "$TAGS" -ldflags "$LDFLAGS" -run 'Singbox' -v .
+  go test -count=1 -tags "$TAGS" -ldflags "$LDFLAGS" -run 'Singbox|ZsPlatform' -v .
   ;;
 *) echo "用法：$0 [--with-singbox] android|ios|ohos|check-patches|verify-android-so [jniLibs 目录]|smoke-singbox"; exit 2;;
 esac
