@@ -431,6 +431,8 @@
     <!-- ── Settings ── -->
     <string name="settings_trusted_wifi">پراکسی کے بغیر Wi‑Fi</string>
     <string name="settings_local_proxy">مقامی پراکسی پورٹ</string>
+    <string name="settings_webrtc_proxy">WebRTC پراکسی کے ذریعے</string>
+    <string name="settings_webrtc_proxy_hint">آپ کا اصل IP ‏WebRTC سے چھپاتا ہے۔ کچھ کالز شاید منسلک نہ ہوں۔</string>
     <string name="settings_section_connection">کنکشن</string>
     <string name="settings_on_demand">ضرورت پر منسلک کریں</string>
     <string name="settings_on_demand_hint">رابطہ ٹوٹنے پر خود بخود دوبارہ منسلک ہوتا ہے</string>

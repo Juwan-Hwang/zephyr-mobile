@@ -407,6 +407,8 @@
     <string name="onboarding_change_later">Bunu istediğiniz zaman Ayarlar’dan değiştirebilirsiniz.</string>
     <string name="settings_trusted_wifi">Proxy kullanılmayan Wi‑Fi</string>
     <string name="settings_local_proxy">Yerel proxy portu</string>
+    <string name="settings_webrtc_proxy">WebRTC\'yi proxy üzerinden</string>
+    <string name="settings_webrtc_proxy_hint">Gerçek IP\'nizi WebRTC\'den gizler. Bazı aramalar bağlanmayabilir.</string>
     <string name="settings_section_connection">Bağlantı</string>
     <string name="settings_on_demand">İsteğe bağlı bağlan</string>
     <string name="settings_on_demand_hint">Bağlantı koparsa otomatik olarak yeniden bağlanır</string>

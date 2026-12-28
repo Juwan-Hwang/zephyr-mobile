@@ -376,6 +376,8 @@
     <string name="onboarding_change_later">「設定」でいつでも変更できます。</string>
     <string name="settings_trusted_wifi">プロキシを使わない Wi‑Fi</string>
     <string name="settings_local_proxy">ローカルプロキシポート</string>
+    <string name="settings_webrtc_proxy">WebRTC をプロキシ経由に</string>
+    <string name="settings_webrtc_proxy_hint">WebRTC から実際の IP が見えなくなります。一部の通話がつながらない場合があります</string>
     <string name="settings_section_connection">接続</string>
     <string name="settings_on_demand">オンデマンド接続</string>
     <string name="settings_on_demand_hint">切断されたら自動で再接続</string>

@@ -404,6 +404,8 @@ data class Settings(
      * ([Kernels.effective]) without overwriting this value. Changing it takes effect on reconnect.
      */
     val kernel: KernelKind = KernelKind.MIHOMO,
+    /** Contract §28.d: STUN (UDP 3478 / 19302) goes through a proxy in rule mode. Off by default; hot-reloads. */
+    val webrtcLeakProtection: Boolean = false,
 )
 
 /**

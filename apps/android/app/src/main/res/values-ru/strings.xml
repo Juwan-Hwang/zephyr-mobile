@@ -469,6 +469,8 @@
     <string name="onboarding_change_later">Это можно изменить в любой момент в настройках.</string>
     <string name="settings_trusted_wifi">Wi‑Fi без прокси</string>
     <string name="settings_local_proxy">Порт локального прокси</string>
+    <string name="settings_webrtc_proxy">WebRTC через прокси</string>
+    <string name="settings_webrtc_proxy_hint">Скрывает реальный IP от WebRTC. Некоторые звонки могут не соединяться.</string>
     <string name="settings_section_connection">Подключение</string>
     <string name="settings_on_demand">Подключение по запросу</string>
     <string name="settings_on_demand_hint">Автоматически переподключается при обрыве</string>

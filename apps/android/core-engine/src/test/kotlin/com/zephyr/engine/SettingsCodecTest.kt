@@ -29,6 +29,7 @@ class SettingsCodecTest {
         assertFalse(s.shareDiagnostics)
         assertFalse(s.shareAnonymousPattern)
         assertEquals(emptyList<String>(), s.tun.excludedApps)
+        assertFalse(s.webrtcLeakProtection) // §28.d
     }
 
     /** A blob as v0.3 builds stored it: no shareDiagnostics, old field set, user's own values. */
@@ -60,6 +61,7 @@ class SettingsCodecTest {
         assertEquals(Accent.PINK, s.accent)
         assertEquals(Appearance.DARK, s.appearance)
         assertFalse(s.shareDiagnostics) // new field → default
+        assertFalse(s.webrtcLeakProtection) // §28.d: older settings without the field = off
     }
 
     @Test fun oneBadFieldFallsBackAlone() {
@@ -77,6 +79,13 @@ class SettingsCodecTest {
         assertTrue(s.tun.ipv6)
         assertEquals(Appearance.LIGHT, s.appearance)
         assertEquals(listOf("Home"), s.trustedWifi)
+    }
+
+    @Test fun webrtcLeakProtectionRoundTripsAndFallsBackAlone() {
+        assertTrue(SettingsCodec.decode(SettingsCodec.encode(Settings(webrtcLeakProtection = true))).webrtcLeakProtection)
+        val s = SettingsCodec.decode("""{"webrtcLeakProtection":"yes","onDemand":false}""")
+        assertFalse(s.webrtcLeakProtection)
+        assertFalse(s.onDemand)
     }
 
     @Test fun garbageIsDefaults() {
