@@ -30,6 +30,36 @@ pub struct SubscriptionDiff {
     pub overrides_kept: bool,
     /// 平台层在更新后对受影响场景重测时置 true
     pub scenes_retested: bool,
+    /// 生效正文（§26：有脚本时是脚本结果）的内容变了：按 YAML 结构比较，键顺序算变化，注释 / 缩进 / 引号不算
+    /// （桌面 f157078f `profile_changed`）。false = 只有用量 / 到期等元数据变了，运行配置不变，不必重载（契约 §29）。
+    /// 首次导入恒 true。
+    #[serde(default)]
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
+    pub content_changed: bool,
+    /// 该订阅是生效订阅（订阅列表第一个，§22.a，运行配置读它）。与 `content_changed` 同为 true 时隧道运行中需要重载（§29）。
+    #[serde(default)]
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
+    pub is_active: bool,
+}
+
+/// 两份 YAML 是否结构相同且映射键顺序一致（桌面 `same_in_order`：`nameserver-policy` 等按顺序匹配，换序也是变化）。
+fn same_in_order(a: &serde_yaml::Value, b: &serde_yaml::Value) -> bool {
+    use serde_yaml::Value;
+    match (a, b) {
+        (Value::Mapping(x), Value::Mapping(y)) => x.len() == y.len() && x.iter().zip(y).all(|((ka, va), (kb, vb))| ka == kb && same_in_order(va, vb)),
+        (Value::Sequence(x), Value::Sequence(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same_in_order(p, q)),
+        (Value::Tagged(x), Value::Tagged(y)) => x.tag == y.tag && same_in_order(&x.value, &y.value),
+        _ => a == b,
+    }
+}
+
+/// 正文内容是否变了（任一方解析失败或缺失按变了处理，宁可多重载一次）。
+pub fn body_changed(old: Option<&str>, new: &str) -> bool {
+    let parse = |s: &str| serde_yaml::from_str::<serde_yaml::Value>(s).ok();
+    match (old.and_then(parse), parse(new)) {
+        (Some(a), Some(b)) => !same_in_order(&a, &b),
+        _ => true,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -185,7 +215,19 @@ pub fn diff_bodies(old: Option<&str>, new: &str) -> Result<(SubscriptionDiff, i6
     let added = nf.difference(&of).count() as i64;
     let removed = of.difference(&nf).count() as i64;
     let rule_changes = nrules.symmetric_difference(&orules).count() as i64;
-    Ok((SubscriptionDiff { added_nodes: added, removed_nodes: removed, rule_changes, overrides_kept: true, scenes_retested: false }, n))
+    let content_changed = body_changed(old, new);
+    Ok((
+        SubscriptionDiff {
+            added_nodes: added,
+            removed_nodes: removed,
+            rule_changes,
+            overrides_kept: true,
+            scenes_retested: false,
+            content_changed,
+            is_active: false,
+        },
+        n,
+    ))
 }
 
 impl SubStore {
@@ -292,7 +334,8 @@ impl SubStore {
             zephyr_core::config::subscription::validate_subscription_name(&name).map_err(|e| MobileError::SubscriptionInvalid(e.to_string()))?;
         }
         let body = normalize_body(&f.body)?;
-        let (diff, n) = diff_bodies(None, &body)?;
+        let (mut diff, n) = diff_bodies(None, &body)?;
+        diff.is_active = self.entries.is_empty();
         if n == 0 {
             return Err(MobileError::SubscriptionInvalid("没有可用节点".into()));
         }
@@ -324,7 +367,9 @@ impl SubStore {
         let e = &self.entries[self.find(id)?];
         let raw = normalize_body(&f.body)?;
         let (eff, _) = self.materialize(e.slot, &raw);
-        Ok(diff_bodies(self.body(e.slot).as_deref(), eff.as_deref().unwrap_or(&raw))?.0)
+        let mut d = diff_bodies(self.body(e.slot).as_deref(), eff.as_deref().unwrap_or(&raw))?.0;
+        d.is_active = self.entries.first().is_some_and(|f| f.meta.id == id);
+        Ok(d)
     }
 
     pub fn update(&mut self, id: &str, f: &FetchedSubscription) -> Result<SubscriptionDiff, MobileError> {
@@ -337,7 +382,8 @@ impl SubStore {
         }
         // 有脚本时比较的是生效正文（脚本失败则跳过脚本，用原始正文）
         let (eff, status) = self.materialize(slot, &body);
-        let (diff, n) = diff_bodies(self.body(slot).as_deref(), eff.as_deref().unwrap_or(&body))?;
+        let (mut diff, n) = diff_bodies(self.body(slot).as_deref(), eff.as_deref().unwrap_or(&body))?;
+        diff.is_active = i == 0;
         // 原始正文与生效正文要么都换新、要么都保持旧版本
         let (old_raw, old_eff) = (self.raw_body(slot), std::fs::read_to_string(self.effective_path(slot)).ok());
         if let Err(e) = self.write_body(slot, &body).and_then(|_| self.write_effective(slot, eff.as_deref())) {
@@ -638,6 +684,45 @@ mod tests {
         s3.delete(&sub.id).unwrap();
         assert!(matches!(s3.delete(&sub.id), Err(MobileError::SubscriptionNotFound(_))));
         assert_eq!(SubStore::open(d.path()).unwrap().summary().count, 0);
+    }
+
+    #[test]
+    fn update_reports_content_changed_and_active_for_reload() {
+        // 契约 §29：后台更新后平台据 contentChanged && isActive 决定是否重载（桌面 f157078f）
+        let d = tempfile::tempdir().unwrap();
+        let mut s = SubStore::open(d.path()).unwrap();
+        let v1 = y(&[("香港 01", "a.example", 443)], &["MATCH,P"]);
+        let a = s.import("A".into(), Some("https://a.example/s".into()), &f(v1.clone(), 1000), 24).unwrap();
+        assert!(a.last_diff.as_ref().is_some_and(|x| x.content_changed && x.is_active), "首个导入 = 生效订阅、内容新");
+        let b = s.import("B".into(), Some("https://b.example/s".into()), &f(v1.clone(), 1000), 24).unwrap();
+        assert!(!b.last_diff.unwrap().is_active);
+
+        // 同内容（只换了注释 / 缩进 / 用量头）→ 不变
+        let same = format!("# updated 11:00\n{}", v1.replace("  - ", "    - "));
+        let mut fs = f(same, 2000);
+        fs.userinfo = Some("upload=5; download=5; total=100".into());
+        let u = s.update(&a.id, &fs).unwrap();
+        assert!(!u.content_changed && u.is_active, "{u:?}");
+        assert_eq!((u.added_nodes, u.removed_nodes, u.rule_changes), (0, 0, 0));
+        assert!(!s.preview(&a.id, &f(v1.clone(), 2500)).unwrap().content_changed);
+
+        // 节点参数变了但指纹不变（增删计数为 0）→ 仍算内容变化
+        let v2 = v1.replace("type: vless}", "type: vless, udp: true}");
+        assert_ne!(v1, v2);
+        let u = s.update(&a.id, &f(v2, 3000)).unwrap();
+        assert_eq!((u.added_nodes, u.removed_nodes, u.rule_changes), (0, 0, 0));
+        assert!(u.content_changed && u.is_active);
+
+        // 非生效订阅变了：content_changed 但 is_active = false → 不必重载
+        let u = s.update(&b.id, &f(y(&[("日本 01", "j.example", 443)], &["MATCH,P"]), 4000)).unwrap();
+        assert!(u.content_changed && !u.is_active);
+
+        // 旧版本落盘的 last_diff（无新字段）照常读出
+        let legacy: SubscriptionDiff =
+            serde_json::from_str(r#"{"added_nodes":1,"removed_nodes":0,"rule_changes":0,"overrides_kept":true,"scenes_retested":false}"#).unwrap();
+        assert!(!legacy.content_changed && !legacy.is_active);
+        assert!(body_changed(Some("a: 1\nb: 2\n"), "b: 2\na: 1\n"), "键换序算变化（桌面同）");
+        assert!(body_changed(Some("::bad"), "a: 1\n"));
     }
 
     #[test]
