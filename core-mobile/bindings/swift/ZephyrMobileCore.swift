@@ -1186,6 +1186,12 @@ public protocol MobileCoreProtocol: AnyObject, Sendable {
     
     func applySceneChange(sceneId: String, nodeId: UInt64, nowMillis: Int64) throws  -> SceneApply
     
+    /**
+     * 清空全局模式出口（回滚用：首次设置失败时没有"原节点"可恢复）。返回原出口。
+     * 已连接时平台按需重载；不清空也不影响运行，只是配置里会多留一个节点。
+     */
+    func clearGlobalNode() throws  -> UInt64?
+    
     func globalNode()  -> UInt64?
     
     func hostOverride(host: String)  -> HostOverride?
@@ -1275,6 +1281,11 @@ public protocol MobileCoreProtocol: AnyObject, Sendable {
      * 已是最优或没有测速数据时返回 None。Manual / SubscriptionGroup：只记录。
      */
     func setSceneSource(sceneId: String, source: SceneSource, nowMillis: Int64) throws  -> SceneApply?
+    
+    /**
+     * 只记录来源，不触发 Auto 换点（回滚用：`setSceneSource(Auto)` 会立即换到最优节点）。
+     */
+    func setSceneSourceQuiet(sceneId: String, source: SceneSource) throws 
     
     func storageInfo()  -> StorageInfo
     
@@ -1951,6 +1962,19 @@ open func applySceneChange(sceneId: String, nodeId: UInt64, nowMillis: Int64)thr
 })
 }
     
+    /**
+     * 清空全局模式出口（回滚用：首次设置失败时没有"原节点"可恢复）。返回原出口。
+     * 已连接时平台按需重载；不清空也不影响运行，只是配置里会多留一个节点。
+     */
+open func clearGlobalNode()throws  -> UInt64?  {
+    return try  FfiConverterOptionUInt64.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_clear_global_node(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
 open func globalNode() -> UInt64?  {
     return try!  FfiConverterOptionUInt64.lift(try! rustCall() {
         uniffiCallStatus in
@@ -2212,6 +2236,19 @@ open func setSceneSource(sceneId: String, source: SceneSource, nowMillis: Int64)
         FfiConverterInt64.lower(nowMillis),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * 只记录来源，不触发 Auto 换点（回滚用：`setSceneSource(Auto)` 会立即换到最优节点）。
+     */
+open func setSceneSourceQuiet(sceneId: String, source: SceneSource)throws   {try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_source_quiet(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sceneId),
+        FfiConverterTypeSceneSource_lower(source),uniffiCallStatus
+    )
+}
 }
     
 open func storageInfo() -> StorageInfo  {
@@ -8813,6 +8850,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_apply_scene_change() != 8117) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_clear_global_node() != 1514) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_global_node() != 24597) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8871,6 +8911,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_source() != 7360) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_source_quiet() != 18430) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_storage_info() != 64872) {

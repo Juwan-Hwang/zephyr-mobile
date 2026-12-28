@@ -857,6 +857,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_apply_scene_change(
     ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_clear_global_node(
+    ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_global_node(
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_host_override(
@@ -896,6 +898,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_node_filter(
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_source(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_source_quiet(
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_storage_info(
     ): Int
@@ -1059,6 +1063,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_apply_scene_change(`ptr`: Long,`sceneId`: RustBuffer.ByValue,`nodeId`: Long,`nowMillis`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_clear_global_node(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_global_node(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_host_override(`ptr`: Long,`host`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1099,6 +1105,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_source(`ptr`: Long,`sceneId`: RustBuffer.ByValue,`source`: RustBuffer.ByValue,`nowMillis`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_source_quiet(`ptr`: Long,`sceneId`: RustBuffer.ByValue,`source`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_storage_info(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_record_unlock(`ptr`: Long,`nodeId`: Long,`results`: RustBuffer.ByValue,`nowMillis`: Long,uniffi_out_err: Pointer, 
@@ -1433,6 +1441,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_apply_scene_change() and 0xFFFF) != 8117) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_clear_global_node() and 0xFFFF) != 1514) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_global_node() and 0xFFFF) != 24597) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1491,6 +1502,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_source() and 0xFFFF) != 7360) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_source_quiet() and 0xFFFF) != 18430) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_storage_info() and 0xFFFF) != 64872) {
@@ -2798,6 +2812,12 @@ public interface MobileCoreInterface {
     
     fun `applySceneChange`(`sceneId`: kotlin.String, `nodeId`: kotlin.ULong, `nowMillis`: kotlin.Long): SceneApply
     
+    /**
+     * 清空全局模式出口（回滚用：首次设置失败时没有"原节点"可恢复）。返回原出口。
+     * 已连接时平台按需重载；不清空也不影响运行，只是配置里会多留一个节点。
+     */
+    fun `clearGlobalNode`(): kotlin.ULong?
+    
     fun `globalNode`(): kotlin.ULong?
     
     fun `hostOverride`(`host`: kotlin.String): HostOverride?
@@ -2887,6 +2907,11 @@ public interface MobileCoreInterface {
      * 已是最优或没有测速数据时返回 None。Manual / SubscriptionGroup：只记录。
      */
     fun `setSceneSource`(`sceneId`: kotlin.String, `source`: SceneSource, `nowMillis`: kotlin.Long): SceneApply?
+    
+    /**
+     * 只记录来源，不触发 Auto 换点（回滚用：`setSceneSource(Auto)` 会立即换到最优节点）。
+     */
+    fun `setSceneSourceQuiet`(`sceneId`: kotlin.String, `source`: SceneSource)
     
     fun `storageInfo`(): StorageInfo
     
@@ -3834,6 +3859,24 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface
     }
     
 
+    
+    /**
+     * 清空全局模式出口（回滚用：首次设置失败时没有"原节点"可恢复）。返回原出口。
+     * 已连接时平台按需重载；不清空也不影响运行，只是配置里会多留一个节点。
+     */
+    @Throws(MobileException::class)override fun `clearGlobalNode`(): kotlin.ULong? {
+            return FfiConverterOptionalULong.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_clear_global_node(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
     override fun `globalNode`(): kotlin.ULong? {
             return FfiConverterOptionalULong.lift(
     callWithHandle {
@@ -4190,6 +4233,24 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface
     }
     )
     }
+    
+
+    
+    /**
+     * 只记录来源，不触发 Auto 换点（回滚用：`setSceneSource(Auto)` 会立即换到最优节点）。
+     */
+    @Throws(MobileException::class)override fun `setSceneSourceQuiet`(`sceneId`: kotlin.String, `source`: SceneSource)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_set_scene_source_quiet(
+        it,
+        
+        FfiConverterString.lower(`sceneId`),
+        FfiConverterTypeSceneSource.lower(`source`),_status)
+}
+    }
+    
     
 
     override fun `storageInfo`(): StorageInfo {
