@@ -1,0 +1,77 @@
+//go:build with_singbox
+
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+// 合并变体冒烟（tools/build-mihomo.sh smoke-singbox，CI android-singbox 作业）：测试二进制同时链进
+// mihomo 与 sing-box，能跑到这里就说明 init 没有重复注册 panic（tailscale-expvar-once-*.patch）。
+const sbDirect = `{"log":{"level":"warn"},"outbounds":[{"type":"direct","tag":"direct"}],"route":{"final":"direct"}}`
+
+// §27.d：core 渲染的配置总带 clash_api（loopback TCP + secret）。
+const sbClash = `{"log":{"level":"warn"},"experimental":{"clash_api":{"external_controller":"127.0.0.1:0","secret":"t"}},"outbounds":[{"type":"direct","tag":"direct"}],"route":{"final":"direct"}}`
+
+func TestSingboxVersion(t *testing.T) {
+	if v := singboxVersion(); v == "" {
+		t.Fatal("singboxVersion empty in with_singbox build")
+	} else {
+		t.Logf("sing-box %s", v)
+	}
+}
+
+func TestSingboxCheck(t *testing.T) {
+	if err := singboxCheck(sbDirect); err != nil {
+		t.Fatal(err)
+	}
+	err := singboxCheck(`{"outbounds":[{"type":"no-such-type","tag":"x"}]}`)
+	if err == nil || !strings.HasPrefix(err.Error(), errConfigInvalid) {
+		t.Fatalf("want %q prefix, got %v", errConfigInvalid, err)
+	}
+}
+
+// 起停、重载、两内核互斥（§27.c）、tun fd 在平台回调接上之前拒绝。
+func TestSingboxStartReloadStopExclusive(t *testing.T) {
+	if err := singboxStart("", sbDirect, 3); err == nil || !strings.HasPrefix(err.Error(), errPlatformRequired) {
+		t.Fatalf("tun fd: want %q prefix, got %v", errPlatformRequired, err)
+	}
+	if err := singboxReload(sbDirect); err == nil || !strings.HasPrefix(err.Error(), errNotRunning) {
+		t.Fatalf("reload before start: want %q prefix, got %v", errNotRunning, err)
+	}
+	if err := singboxStart("", sbDirect, -1); err != nil {
+		t.Fatal(err)
+	}
+	defer singboxStop()
+	if err := start(t.TempDir(), "mode: direct\nlog-level: warning\nrules:\n  - MATCH,DIRECT\n", ""); err == nil || !strings.HasPrefix(err.Error(), errKernelBusy) {
+		t.Fatalf("zm_start while sing-box runs: want %q prefix, got %v", errKernelBusy, err)
+	}
+	if err := singboxReload(sbClash); err != nil {
+		t.Fatal(err)
+	}
+	if u, d, tu, td := singboxTraffic(); u < 0 || d < 0 || tu < 0 || td < 0 {
+		t.Fatalf("traffic: %d %d %d %d", u, d, tu, td)
+	}
+	mu.Lock()
+	hasMgr := sbTraffic != nil
+	mu.Unlock()
+	if !hasMgr {
+		t.Fatal("clash_api config should register trafficcontrol.Manager (zs_traffic would always be 0)")
+	}
+	singboxStop()
+	mu.Lock()
+	r := singboxRunningLocked()
+	mu.Unlock()
+	if r {
+		t.Fatal("still running after stop")
+	}
+	// 反过来：mihomo 在跑时 sing-box 起不来。
+	if err := start(t.TempDir(), "mode: direct\nlog-level: warning\nrules:\n  - MATCH,DIRECT\n", ""); err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	if err := singboxStart("", sbDirect, -1); err == nil || !strings.HasPrefix(err.Error(), errKernelBusy) {
+		t.Fatalf("zs_start while mihomo runs: want %q prefix, got %v", errKernelBusy, err)
+	}
+}

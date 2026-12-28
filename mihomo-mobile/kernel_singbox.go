@@ -1,0 +1,148 @@
+//go:build with_singbox
+
+// sing-box（experimental/libbox）与 mihomo 编进同一个库（契约 §27）。只在 tools/build-mihomo.sh 带
+// --with-singbox / ZEPHYR_KERNELS=mihomo,singbox 时编进来（-tags with_singbox，用 kernels/singbox.mod）；
+// 默认构建走 kernel_singbox_stub.go。
+//
+// 第一步（本文件）：box.New + libbox 注册表起停，配置里的 clash_api 提供控制面；tun fd 交给内核要平台回调
+// （libbox PlatformInterface，zs_set_platform，§27.c 第二步），在那之前 tun_fd >= 0 返回 platform_required。
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	box "github.com/sagernet/sing-box"
+	"github.com/sagernet/sing-box/common/trafficcontrol"
+	"github.com/sagernet/sing-box/experimental/libbox"
+	"github.com/sagernet/sing-box/include"
+	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing/common/json"
+	"github.com/sagernet/sing/service"
+)
+
+const hasSingbox = true
+
+// 以下状态都由 zmihomo.go 的 mu 保护（两个内核共用一把锁，§27.c 同一时刻只跑一个内核）。
+var (
+	sbInstance *box.Box
+	sbCancel   context.CancelFunc
+	sbHome     string
+	// 流量：sing-box 的 trafficcontrol.Manager（配置里有 clash_api 时 box.New 注册），速率由两次 zs_traffic 之差算出。
+	sbTraffic          *trafficcontrol.Manager
+	sbLastUp, sbLastDn int64
+	sbLastAt           time.Time
+)
+
+func singboxVersion() string { return libbox.Version() }
+
+func singboxCheck(cfg string) error {
+	if err := libbox.CheckConfig(cfg); err != nil {
+		return fmt.Errorf("%s %w", errConfigInvalid, err)
+	}
+	return nil
+}
+
+func singboxRunningLocked() bool { return sbInstance != nil }
+
+func singboxStart(homeDir, cfg string, tunFd int) error {
+	mu.Lock()
+	defer mu.Unlock()
+	if running {
+		return errors.New(errKernelBusy + " mihomo is running")
+	}
+	if tunFd >= 0 {
+		return errors.New(errPlatformRequired + " tun fd needs the platform bridge (zs_set_platform, contract §27.c step 2)")
+	}
+	stopSingboxLocked()
+	if homeDir != "" {
+		// sing-box 按进程工作目录解析相对路径（cache_file、本地 rule_set）；core 渲染时尽量写绝对路径。
+		if err := os.MkdirAll(homeDir, 0o700); err != nil {
+			return err
+		}
+		if err := os.Chdir(homeDir); err != nil {
+			return err
+		}
+	}
+	return startSingboxLocked(homeDir, cfg)
+}
+
+func startSingboxLocked(homeDir, cfg string) error {
+	// 先放好 service 注册表（box.New 发现已有就沿用），起来后才能从同一个 ctx 取到 trafficcontrol.Manager。
+	ctx, cancel := context.WithCancel(service.ContextWithDefaultRegistry(box.Context(context.Background(),
+		include.InboundRegistry(), include.OutboundRegistry(), include.EndpointRegistry(),
+		include.DNSTransportRegistry(), include.ServiceRegistry(), include.CertificateProviderRegistry())))
+	opts, err := json.UnmarshalExtendedContext[option.Options](ctx, []byte(cfg))
+	if err != nil {
+		cancel()
+		return fmt.Errorf("%s %w", errConfigInvalid, err)
+	}
+	inst, err := box.New(box.Options{Context: ctx, Options: opts})
+	if err != nil {
+		cancel()
+		return fmt.Errorf("%s %w", errConfigInvalid, err)
+	}
+	if err := inst.Start(); err != nil {
+		inst.Close()
+		cancel()
+		return err
+	}
+	sbInstance, sbCancel, sbHome = inst, cancel, homeDir
+	sbTraffic = service.PtrFromContext[trafficcontrol.Manager](ctx)
+	sbLastUp, sbLastDn, sbLastAt = 0, 0, time.Now()
+	return nil
+}
+
+// sing-box 没有进程内换配置：reload = 停 + 用新配置起（会断开现有连接，§27.b reloadIsDisruptive）。
+// 新配置起不来时内核保持停止，返回错误，由平台按 §16.b③ 处理。
+func singboxReload(cfg string) error {
+	if err := libbox.CheckConfig(cfg); err != nil {
+		return fmt.Errorf("%s %w", errConfigInvalid, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if sbInstance == nil {
+		return errors.New(errNotRunning + " sing-box is not running")
+	}
+	home := sbHome
+	stopSingboxLocked()
+	return startSingboxLocked(home, cfg)
+}
+
+func singboxStop() {
+	mu.Lock()
+	defer mu.Unlock()
+	stopSingboxLocked()
+}
+
+func stopSingboxLocked() {
+	if sbInstance != nil {
+		sbInstance.Close()
+		sbCancel()
+		sbInstance, sbCancel, sbTraffic = nil, nil, nil
+	}
+}
+
+// zs_traffic：与 zm_traffic 同形状。总量 = 本次运行累计；速率 = 距上次调用的平均（平台按 1 s 轮询，与 zm_traffic 一致）。
+// 配置里没有 clash_api（拿不到 Manager）或内核没在跑时全 0。
+func singboxTraffic() (upBps, downBps, upTotal, downTotal int64) {
+	mu.Lock()
+	defer mu.Unlock()
+	if sbTraffic == nil {
+		return 0, 0, 0, 0
+	}
+	upTotal, downTotal = sbTraffic.Total()
+	now := time.Now()
+	if dt := now.Sub(sbLastAt).Seconds(); dt > 0 {
+		upBps = int64(float64(upTotal-sbLastUp) / dt)
+		downBps = int64(float64(downTotal-sbLastDn) / dt)
+	}
+	sbLastUp, sbLastDn, sbLastAt = upTotal, downTotal, now
+	return
+}
+
+// 让 libbox 的移动端入口（CommandServer，平台回调的第二步要用）也链进来，体积数字接近最终产物。
+var _ = libbox.NewCommandServer

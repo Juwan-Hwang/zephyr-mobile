@@ -122,6 +122,11 @@ def count(rows, i):
     for r in rows: c[r[i]] = c.get(r[i], 0) + 1
     return sorted(c.items(), key=lambda x: (-x[1], x[0]))
 def esc(s): return s.replace("|", "\\|")
+# 可选合并变体（--with-singbox）：sing-box 版本取 kernels/singbox.mod，许可原文为仓库里逐字保存的
+# mihomo-mobile/kernels/singbox.LICENSE（取自 SagerNet/sing-box 对应 tag 的 LICENSE）
+sb_ver = next((l.split()[1] for l in open(f"{root}/mihomo-mobile/kernels/singbox.mod")
+               if l.split()[:1] == ["github.com/sagernet/sing-box"]), "?")
+sb_lic = open(f"{root}/mihomo-mobile/kernels/singbox.LICENSE").read().replace("\r\n", "\n").strip() + "\n"
 mihomo_ver = next((v for (p, v) in go if p == "github.com/metacubex/mihomo"), "?")
 L = []
 L.append("# 第三方许可声明（Third-Party Notices）\n")
@@ -139,6 +144,9 @@ L.append("- **MPL-2.0**（`uniffi*` 等）：文件级 copyleft。分发二进�
 L.append(f"- Go 标准库与运行时（{gover}）：BSD-3-Clause。")
 for p, v, _, _ in go_rows:
     if p in GO_NOTES: L.append(f"- ⚠️ `{p}` {v}：{GO_NOTES[p]}。")
+L.append(f"- ⚠️ **sing-box**（`github.com/sagernet/sing-box` `{sb_ver}`）：只在可选的合并变体（`tools/build-mihomo.sh --with-singbox` / `ZEPHYR_KERNELS=mihomo,singbox`）里链接，"
+         "默认构建（下方依赖表）不含。许可为 GPL-3.0-or-later，**另附名称使用限制条款**（衍生作品未经事先同意不得使用其名称或暗示与其有关联），原文见文末。"
+         "合并变体随 App 分发前须由项目所有者做许可决定（见契约 §27.g）。")
 L.append("")
 L.append(f"## Rust 运行时依赖（core-mobile，{len(rust_rows)} 个）\n")
 L.append("目标：" + "、".join(f"`{t}`" for t in rtargets) + "；不含 dev / build 依赖与 proc-macro。\n")
@@ -150,6 +158,11 @@ L.append(f"目标：android/arm64、android/amd64、ios/arm64、ios/amd64，buil
 L.append("许可分布：" + "，".join(f"{k} ×{v}" for k, v in count(go_rows, 2)) + "\n")
 L.append("| 模块 | 版本 | 许可 |\n|---|---|---|")
 for p, v, lic, _ in go_rows: L.append(f"| {p} | {v} | {esc(lic)} |")
+L.append("")
+L.append("## 可选构建变体：sing-box（仅 `--with-singbox`）\n")
+L.append(f"`github.com/sagernet/sing-box` `{sb_ver}`：GPL-3.0-or-later + 名称使用限制条款。只适用于合并变体，默认构建不链接。"
+         "合并变体额外引入的 Go 依赖（`mihomo-mobile/kernels/singbox.sum`）未在上表逐个登记，发版前补齐。LICENSE 原文：\n")
+L.append("```text\n" + sb_lic + "```")
 open(f"{tmp}/THIRD_PARTY_NOTICES.md", "w").write("\n".join(L) + "\n")
 
 # ---------- 写 LICENSES 全文（相同文本合并）----------
@@ -184,6 +197,10 @@ if missing:
         out.append(f"Standard license text: {k}")
         out.append("-" * 78)
         out.append(std[k])
+out.append("=" * 78)
+out.append(f"Used by: github.com/sagernet/sing-box {sb_ver} (Go) -- only in the optional --with-singbox build, not in the default build")
+out.append("-" * 78)
+out.append(sb_lic)
 open(f"{tmp}/THIRD_PARTY_LICENSES.txt", "w").write("\n".join(out) + "\n")
 PY
 
