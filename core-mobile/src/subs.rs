@@ -10,7 +10,7 @@
 //! subs/<id>.override.js     覆写脚本（契约 §26，可无）
 //! subs/<id>.effective.yaml  脚本处理后的生效正文（有脚本且最近一次执行成功时才有）
 //! ```
-//! 节点库、运行配置、订阅规则一律读生效正文（[`SubStore::body`]）。
+//! 节点库、运行配置、订阅规则一律读生效正文（`SubStore::body`）。
 
 use crate::error::MobileError;
 use crate::nodes::fingerprint;

@@ -1290,6 +1290,31 @@ public protocol MobileCoreProtocol: AnyObject, Sendable {
     func storageInfo()  -> StorageInfo
     
     /**
+     * 订阅当前的覆写脚本源码；没有为 None。
+     */
+    func overrideScript(subscriptionId: String) throws  -> String?
+    
+    /**
+     * 最近一次物化（设置脚本 / 更新订阅）时脚本的执行记录；没有脚本为 None。
+     * `ok = false` 表示最近一次更新时脚本失败、已跳过（订阅照常用原始正文），UI 标红。
+     */
+    func overrideScriptStatus(subscriptionId: String) throws  -> OverrideScriptRun?
+    
+    /**
+     * 设置（Some）或清除（None / 空白）订阅的覆写脚本，立即对该订阅的原始正文执行并重建节点库、同步订阅规则。
+     * 脚本失败 → `Invalid("override_invalid: <类别>: …")`，不做任何改动（平台映射为 `override_invalid`，§26.e）。
+     * 成功返回执行记录（diff 相对设置前的生效正文）；清除返回 None。隧道运行中平台随后重写配置并 reload（§16.b ③）。
+     */
+    func setOverrideScript(subscriptionId: String, source: String?) throws  -> OverrideScriptRun?
+    
+    /**
+     * 试运行：对 `sample_yaml`（订阅正文，可为 base64 / JSON，先按导入规则规整）执行脚本，不落盘。
+     * 脚本失败体现在返回值（`ok = false` + `error`），不抛错；正文本身无效才抛 `SubscriptionInvalid`。
+     * 成功时 `output_yaml` 是生效正文，`diff` 相对规整后的样本。
+     */
+    func testOverrideScript(source: String, sampleYaml: String) throws  -> OverrideScriptRun
+    
+    /**
      * 记下某节点的一次检测结果（覆盖旧的；与旧结果合并由平台决定，只跑了部分 id 时平台先合并再记）。
      * 落盘到数据目录，最多保留 256 个节点。
      */
@@ -2256,6 +2281,65 @@ open func storageInfo() -> StorageInfo  {
         uniffiCallStatus in
     uniffi_zephyr_mobile_core_fn_method_mobilecore_storage_info(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 订阅当前的覆写脚本源码；没有为 None。
+     */
+open func overrideScript(subscriptionId: String)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_override_script(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(subscriptionId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 最近一次物化（设置脚本 / 更新订阅）时脚本的执行记录；没有脚本为 None。
+     * `ok = false` 表示最近一次更新时脚本失败、已跳过（订阅照常用原始正文），UI 标红。
+     */
+open func overrideScriptStatus(subscriptionId: String)throws  -> OverrideScriptRun?  {
+    return try  FfiConverterOptionTypeOverrideScriptRun.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_override_script_status(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(subscriptionId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 设置（Some）或清除（None / 空白）订阅的覆写脚本，立即对该订阅的原始正文执行并重建节点库、同步订阅规则。
+     * 脚本失败 → `Invalid("override_invalid: <类别>: …")`，不做任何改动（平台映射为 `override_invalid`，§26.e）。
+     * 成功返回执行记录（diff 相对设置前的生效正文）；清除返回 None。隧道运行中平台随后重写配置并 reload（§16.b ③）。
+     */
+open func setOverrideScript(subscriptionId: String, source: String?)throws  -> OverrideScriptRun?  {
+    return try  FfiConverterOptionTypeOverrideScriptRun.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_set_override_script(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(subscriptionId),
+        FfiConverterOptionString.lower(source),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 试运行：对 `sample_yaml`（订阅正文，可为 base64 / JSON，先按导入规则规整）执行脚本，不落盘。
+     * 脚本失败体现在返回值（`ok = false` + `error`），不抛错；正文本身无效才抛 `SubscriptionInvalid`。
+     * 成功时 `output_yaml` 是生效正文，`diff` 相对规整后的样本。
+     */
+open func testOverrideScript(source: String, sampleYaml: String)throws  -> OverrideScriptRun  {
+    return try  FfiConverterTypeOverrideScriptRun_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_test_override_script(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(source),
+        FfiConverterString.lower(sampleYaml),uniffiCallStatus
     )
 })
 }
@@ -4291,6 +4375,187 @@ public func FfiConverterTypeNodeRow_lift(_ buf: RustBuffer) throws -> NodeRow {
 #endif
 @Sendable public func FfiConverterTypeNodeRow_lower(_ value: NodeRow) -> RustBuffer {
     return FfiConverterTypeNodeRow.lower(value)
+}
+
+
+public struct OverrideScriptLog: Equatable, Hashable {
+    /**
+     * debug / info / warn / error
+     */
+    public var level: String
+    public var message: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * debug / info / warn / error
+         */level: String, message: String) {
+        self.level = level
+        self.message = message
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension OverrideScriptLog: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOverrideScriptLog: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OverrideScriptLog {
+        return
+            try OverrideScriptLog(
+                level: FfiConverterString.read(from: &buf), 
+                message: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OverrideScriptLog, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.level, into: &buf)
+        FfiConverterString.write(value.message, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOverrideScriptLog_lift(_ buf: RustBuffer) throws -> OverrideScriptLog {
+    return try FfiConverterTypeOverrideScriptLog.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeOverrideScriptLog_lower(_ value: OverrideScriptLog) -> RustBuffer {
+    return FfiConverterTypeOverrideScriptLog.lower(value)
+}
+
+
+/**
+ * 一次脚本执行的结果（契约 §26.a）。
+ */
+public struct OverrideScriptRun: Equatable, Hashable {
+    public var ok: Bool
+    public var error: OverrideScriptErrorKind?
+    /**
+     * 引擎原文（只进日志 / 折叠的错误详情，§16.b ①）
+     */
+    public var message: String?
+    /**
+     * 脚本 `log.*` 输出（最多 200 条）
+     */
+    public var logs: [OverrideScriptLog]
+    /**
+     * 脚本改了但被恢复的键（[`FORBIDDEN_KEYS`]），只有键名
+     */
+    public var ignoredKeys: [String]
+    public var durationMs: UInt32
+    /**
+     * 生效正文的节点数（失败为 0）
+     */
+    public var nodeCount: Int64
+    /**
+     * 相对脚本输入（原始正文）的增减
+     */
+    public var diff: SubscriptionDiff?
+    /**
+     * 生效正文 YAML（只有 `testOverrideScript` 填；状态里恒为 null）
+     */
+    public var outputYaml: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(ok: Bool, error: OverrideScriptErrorKind?, 
+        /**
+         * 引擎原文（只进日志 / 折叠的错误详情，§16.b ①）
+         */message: String?, 
+        /**
+         * 脚本 `log.*` 输出（最多 200 条）
+         */logs: [OverrideScriptLog], 
+        /**
+         * 脚本改了但被恢复的键（[`FORBIDDEN_KEYS`]），只有键名
+         */ignoredKeys: [String], durationMs: UInt32, 
+        /**
+         * 生效正文的节点数（失败为 0）
+         */nodeCount: Int64, 
+        /**
+         * 相对脚本输入（原始正文）的增减
+         */diff: SubscriptionDiff?, 
+        /**
+         * 生效正文 YAML（只有 `testOverrideScript` 填；状态里恒为 null）
+         */outputYaml: String?) {
+        self.ok = ok
+        self.error = error
+        self.message = message
+        self.logs = logs
+        self.ignoredKeys = ignoredKeys
+        self.durationMs = durationMs
+        self.nodeCount = nodeCount
+        self.diff = diff
+        self.outputYaml = outputYaml
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension OverrideScriptRun: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOverrideScriptRun: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OverrideScriptRun {
+        return
+            try OverrideScriptRun(
+                ok: FfiConverterBool.read(from: &buf), 
+                error: FfiConverterOptionTypeOverrideScriptErrorKind.read(from: &buf), 
+                message: FfiConverterOptionString.read(from: &buf), 
+                logs: FfiConverterSequenceTypeOverrideScriptLog.read(from: &buf), 
+                ignoredKeys: FfiConverterSequenceString.read(from: &buf), 
+                durationMs: FfiConverterUInt32.read(from: &buf), 
+                nodeCount: FfiConverterInt64.read(from: &buf), 
+                diff: FfiConverterOptionTypeSubscriptionDiff.read(from: &buf), 
+                outputYaml: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OverrideScriptRun, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.ok, into: &buf)
+        FfiConverterOptionTypeOverrideScriptErrorKind.write(value.error, into: &buf)
+        FfiConverterOptionString.write(value.message, into: &buf)
+        FfiConverterSequenceTypeOverrideScriptLog.write(value.logs, into: &buf)
+        FfiConverterSequenceString.write(value.ignoredKeys, into: &buf)
+        FfiConverterUInt32.write(value.durationMs, into: &buf)
+        FfiConverterInt64.write(value.nodeCount, into: &buf)
+        FfiConverterOptionTypeSubscriptionDiff.write(value.diff, into: &buf)
+        FfiConverterOptionString.write(value.outputYaml, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOverrideScriptRun_lift(_ buf: RustBuffer) throws -> OverrideScriptRun {
+    return try FfiConverterTypeOverrideScriptRun.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeOverrideScriptRun_lower(_ value: OverrideScriptRun) -> RustBuffer {
+    return FfiConverterTypeOverrideScriptRun.lower(value)
 }
 
 
@@ -6709,6 +6974,151 @@ public func FfiConverterTypeMobileError_lift(_ buf: RustBuffer) throws -> Mobile
 }
 
 
+/**
+ * 失败类别（契约 §26.c）。平台按它选文案；对应 ErrorCode 一律 `override_invalid`（§26.e）。
+ */
+
+public enum OverrideScriptErrorKind: Equatable, Hashable {
+    
+    /**
+     * 语法错误（SyntaxError）
+     */
+    case syntax
+    /**
+     * 运行时异常（TypeError / ReferenceError / throw …）
+     */
+    case runtime
+    /**
+     * 超过 3 秒
+     */
+    case timeout
+    /**
+     * 超过 32 MB
+     */
+    case memory
+    /**
+     * 没有 `main(config)`，或返回值不是普通对象（数组 / Promise / null …）
+     */
+    case badReturn
+    /**
+     * 沙箱静态检查拒绝（eval / Function / fetch / require 等）
+     */
+    case rejected
+    /**
+     * 脚本或订阅过大（脚本 > 1 MB，配置 > 10 MB）
+     */
+    case tooLarge
+    /**
+     * 脚本结果不是可用的订阅（没有节点、无法序列化）
+     */
+    case invalidOutput
+    /**
+     * 本构建没有脚本引擎（feature `script` 未开，如鸿蒙默认构建）
+     */
+    case unsupported
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension OverrideScriptErrorKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOverrideScriptErrorKind: FfiConverterRustBuffer {
+    typealias SwiftType = OverrideScriptErrorKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OverrideScriptErrorKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .syntax
+        
+        case 2: return .runtime
+        
+        case 3: return .timeout
+        
+        case 4: return .memory
+        
+        case 5: return .badReturn
+        
+        case 6: return .rejected
+        
+        case 7: return .tooLarge
+        
+        case 8: return .invalidOutput
+        
+        case 9: return .unsupported
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: OverrideScriptErrorKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .syntax:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .runtime:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .timeout:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .memory:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .badReturn:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .rejected:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .tooLarge:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .invalidOutput:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .unsupported:
+            writeInt(&buf, Int32(9))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOverrideScriptErrorKind_lift(_ buf: RustBuffer) throws -> OverrideScriptErrorKind {
+    return try FfiConverterTypeOverrideScriptErrorKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeOverrideScriptErrorKind_lower(_ value: OverrideScriptErrorKind) -> RustBuffer {
+    return FfiConverterTypeOverrideScriptErrorKind.lower(value)
+}
+
+
+
 
 public enum ProxyMode: Equatable, Hashable {
     
@@ -7849,6 +8259,30 @@ fileprivate struct FfiConverterOptionTypeNodeRow: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeOverrideScriptRun: FfiConverterRustBuffer {
+    typealias SwiftType = OverrideScriptRun?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeOverrideScriptRun.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeOverrideScriptRun.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeSceneApply: FfiConverterRustBuffer {
     typealias SwiftType = SceneApply?
 
@@ -7913,6 +8347,30 @@ fileprivate struct FfiConverterOptionTypeSubscriptionDiff: FfiConverterRustBuffe
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeSubscriptionDiff.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeOverrideScriptErrorKind: FfiConverterRustBuffer {
+    typealias SwiftType = OverrideScriptErrorKind?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeOverrideScriptErrorKind.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeOverrideScriptErrorKind.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -8186,6 +8644,31 @@ fileprivate struct FfiConverterSequenceTypeNodeRow: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeNodeRow.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeOverrideScriptLog: FfiConverterRustBuffer {
+    typealias SwiftType = [OverrideScriptLog]
+
+    public static func write(_ value: [OverrideScriptLog], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeOverrideScriptLog.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [OverrideScriptLog] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [OverrideScriptLog]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeOverrideScriptLog.read(from: &buf))
         }
         return seq
     }
@@ -8672,6 +9155,16 @@ public func parseImportPayload(payload: String)throws  -> ImportPayload  {
 })
 }
 /**
+ * 本构建是否带脚本引擎（feature `script`）。false 时平台隐藏「覆写脚本」入口（如鸿蒙默认构建）。
+ */
+public func overrideScriptSupported() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_func_override_script_supported(uniffiCallStatus
+    )
+})
+}
+/**
  * 全部检测项，按展示顺序。
  */
 public func unlockCatalog() -> [UnlockSpec]  {
@@ -8710,6 +9203,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_func_parse_import_payload() != 9072) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_func_override_script_supported() != 23926) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_func_unlock_catalog() != 1319) {
@@ -8917,6 +9413,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_storage_info() != 64872) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_override_script() != 39706) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_override_script_status() != 39858) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_override_script() != 30096) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_test_override_script() != 6102) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_unlock() != 51917) {

@@ -209,7 +209,7 @@ jobs:
         continue-on-error: true
         run: |
           sudo apt-get install -y --no-install-recommends libclang-dev >/dev/null
-          LIBCLANG_PATH=$(dirname "$(ls /usr/lib/llvm-*/lib/libclang.so | sort -V | tail -1)")
+          for f in /usr/lib/llvm-*/lib/libclang.so; do LIBCLANG_PATH=$(dirname "$f"); done
           export LIBCLANG_PATH
           export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_LINKER=$OHOS_LLVM_BIN/aarch64-unknown-linux-ohos-clang
           export CC_aarch64_unknown_linux_ohos=$OHOS_LLVM_BIN/aarch64-unknown-linux-ohos-clang
@@ -405,7 +405,8 @@ jobs:
         if: steps.ncache.outputs.cache-hit != 'true'
         run: |
           sudo apt-get install -y --no-install-recommends libclang-dev >/dev/null
-          echo "LIBCLANG_PATH=$(dirname "$(ls /usr/lib/llvm-*/lib/libclang.so | sort -V | tail -1)")" >> "$GITHUB_ENV"
+          for f in /usr/lib/llvm-*/lib/libclang.so; do d=$(dirname "$f"); done
+          echo "LIBCLANG_PATH=$d" >> "$GITHUB_ENV"
       - name: core-mobile .so（→ core-engine/src/main/jniLibs，不入库）
         if: steps.ncache.outputs.cache-hit != 'true'
         run: cargo install cargo-ndk --locked && ABIS="arm64-v8a x86_64" tools/build-android-libs.sh
