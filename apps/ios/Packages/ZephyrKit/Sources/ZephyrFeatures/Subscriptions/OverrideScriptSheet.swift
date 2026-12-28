@@ -248,7 +248,7 @@ struct OverrideScriptSheet: View {
     let engine = MockEngine(seed: 0, clock: .frozen941)
     return OverrideScriptSheet(model: OverrideScriptModel(
         engine: engine,
-        subscription: Subscription(id: "nebula", name: "Nebula Cloud", nodeCount: 8204)), onFinish: { _ in })
+        subscription: Subscription(id: "nebula", name: "Nebula Cloud", nodeCount: 8204, autoUpdateHours: 24)), onFinish: { _ in })
         .preferredColorScheme(.dark)
 }
 #endif
