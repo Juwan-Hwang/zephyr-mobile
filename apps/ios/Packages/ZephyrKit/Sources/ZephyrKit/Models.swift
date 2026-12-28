@@ -805,3 +805,79 @@ public struct OverrideScriptRun: Sendable, Hashable, Codable {
         self.durationMs = durationMs; self.nodeCount = nodeCount; self.diff = diff; self.outputYaml = outputYaml
     }
 }
+
+// MARK: - §24 解锁检测
+
+/// 契约 §24.a：服务自己的判定。partial = 如 Netflix 仅自制剧；undetermined = 挑战页 / WAF / 限流 / 网络错误 / 超时。
+public enum UnlockVerdict: String, Sendable, Hashable, Codable, CaseIterable {
+    case available, restricted, partial, undetermined
+}
+
+/// 由强到弱；officialList / inferred 在 UI 上标「推断」（§24.d）。
+public enum UnlockBasis: String, Sendable, Hashable, Codable, CaseIterable {
+    case serviceResponse, officialList, inferred, unknown
+    /// 不是服务对这次请求的直接回应。
+    public var isInferred: Bool { self == .officialList || self == .inferred }
+}
+
+public enum UnlockCategory: String, Sendable, Hashable, Codable { case ai, streaming }
+public enum UnlockSurface: String, Sendable, Hashable, Codable { case web, app, api, cli, ide, stream }
+
+public struct UnlockSpec: Sendable, Hashable, Codable, Identifiable {
+    public var id: String
+    public var name: String
+    public var category: UnlockCategory
+    public var surface: UnlockSurface
+    public init(id: String, name: String, category: UnlockCategory, surface: UnlockSurface) {
+        self.id = id; self.name = name; self.category = category; self.surface = surface
+    }
+}
+
+/// 公开服务的请求与状态（已截断，不含凭据，§24.d 不脱敏）。
+public struct UnlockEvidence: Sendable, Hashable, Codable {
+    public var request: String
+    public var observed: String
+    public init(request: String, observed: String) { self.request = request; self.observed = observed }
+}
+
+public struct UnlockResult: Sendable, Hashable, Codable, Identifiable {
+    public var id: String
+    public var name: String
+    public var category: UnlockCategory
+    public var surface: UnlockSurface
+    public var verdict: UnlockVerdict
+    public var basis: UnlockBasis
+    /// ISO 3166-1 alpha-2
+    public var region: String?
+    /// 服务给的原因，或无判定的原因（timeout / google_sorry）。
+    public var reason: String?
+    /// 提示语的稳定键（桌面 i18n `unlockNote_<key>`）。
+    public var noteKey: String?
+    public var evidence: [UnlockEvidence]
+    public var elapsedMs: UInt64
+    /// 规则最近一次在真实出口上确认的日期 YYYY-MM-DD。
+    public var verifiedAt: String
+    /// 规则可能已过期：UI 弱化显示。
+    public var ruleStale: Bool
+    public init(id: String, name: String, category: UnlockCategory, surface: UnlockSurface, verdict: UnlockVerdict,
+                basis: UnlockBasis, region: String? = nil, reason: String? = nil, noteKey: String? = nil,
+                evidence: [UnlockEvidence] = [], elapsedMs: UInt64 = 0, verifiedAt: String = "", ruleStale: Bool = false) {
+        self.id = id; self.name = name; self.category = category; self.surface = surface; self.verdict = verdict
+        self.basis = basis; self.region = region; self.reason = reason; self.noteKey = noteKey; self.evidence = evidence
+        self.elapsedMs = elapsedMs; self.verifiedAt = verifiedAt; self.ruleStale = ruleStale
+    }
+
+    /// 部分检测时把新结果并入旧结果（核心 `recordUnlock` 整体覆盖，不合并，§24.b）：同 id 取新，顺序按 `order`（目录顺序），
+    /// 目录里没有的旧结果丢弃。
+    public static func merging(_ old: [UnlockResult], with fresh: [UnlockResult], order: [String]) -> [UnlockResult] {
+        var byId: [String: UnlockResult] = [:]
+        for r in old { byId[r.id] = r }
+        for r in fresh { byId[r.id] = r }
+        let known = order.isEmpty ? (old + fresh).map(\.id) : order
+        var seen = Set<String>()
+        return known.compactMap { id in
+            guard seen.insert(id).inserted else { return nil }
+            return byId[id]
+        }
+    }
+}

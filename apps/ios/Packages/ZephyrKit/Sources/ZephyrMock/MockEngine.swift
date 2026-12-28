@@ -34,6 +34,8 @@ public final class MockEngine: ZephyrEngine, @unchecked Sendable {
         var credentialResets: UInt64 = 0
         /// 契约 §26：每个订阅的覆写脚本源码。
         var overrideScripts: [String: String] = [:]
+        /// 契约 §24：每个节点最近一次解锁检测结果。
+        var unlock: [NodeId: [UnlockResult]] = [:]
     }
 
     let lock = NSLock()

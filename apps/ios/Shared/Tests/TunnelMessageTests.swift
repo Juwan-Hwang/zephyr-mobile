@@ -6,7 +6,8 @@ final class TunnelMessageTests: XCTestCase {
     private let since = Date(timeIntervalSince1970: 1_793_921_213)
 
     private var allRequests: [TunnelRequest] {
-        [.status, .traffic, .reloadConfig] + SharedState.Mode.allCases.map { .setMode($0) }
+        [.status, .traffic, .reloadConfig, .probeOpen(file: "probe-1.json"), .probeClose(id: "a1")]
+            + SharedState.Mode.allCases.map { .setMode($0) }
     }
 
     private func sampleResponse() -> TunnelResponse {
@@ -44,6 +45,8 @@ final class TunnelMessageTests: XCTestCase {
         XCTAssertEqual(try json(.traffic), #"{"traffic":{}}"#)
         XCTAssertEqual(try json(.reloadConfig), #"{"reloadConfig":{}}"#)
         XCTAssertEqual(try json(.setMode(.global)), #"{"setMode":{"_0":"global"}}"#)
+        XCTAssertEqual(try json(.probeOpen(file: "p.json")), #"{"probeOpen":{"file":"p.json"}}"#)
+        XCTAssertEqual(try json(.probeClose(id: "a1")), #"{"probeClose":{"id":"a1"}}"#)
 
         XCTAssertEqual(TunnelMessageCodec.decodeRequest(Data(#"{"setMode":{"_0":"direct"}}"#.utf8)), .setMode(.direct))
     }

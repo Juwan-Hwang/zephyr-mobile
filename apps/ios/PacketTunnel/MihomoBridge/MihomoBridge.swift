@@ -233,6 +233,30 @@ final class MihomoBridge: @unchecked Sendable {
         #endif
     }
 
+    /// 契约 §24.c：单节点出站的 SOCKS5 监听（127.0.0.1:0，随机用户名 / 密码，只做 CONNECT）。
+    /// 成功 `{"id","port","user","pass"}`，失败 `{"error":"..."}`。不依赖 zm_start、不改运行配置。
+    func probeListenerOpen(proxyJSON: String, idleMs: Int64) -> String {
+        #if MIHOMO_LINKED
+        return proxyJSON.withCString { pj in
+            guard let p = zm_probe_listener_open(UnsafeMutablePointer(mutating: pj), idleMs) else { return #"{"error":"null"}"# }
+            defer { zm_free(p) }
+            return String(cString: p)
+        }
+        #else
+        return #"{"error":"mihomo not linked"}"#
+        #endif
+    }
+
+    /// 1 = 已关闭，0 = 不存在（已空闲关闭 / 从未打开）。
+    @discardableResult
+    func probeListenerClose(id: String) -> Bool {
+        #if MIHOMO_LINKED
+        return id.withCString { zm_probe_listener_close(UnsafeMutablePointer(mutating: $0)) } == 1
+        #else
+        return false
+        #endif
+    }
+
     /// 增量日志：`{"seq":N,"lines":[{seq,level,msg,at}]}`。
     func logs(since: Int64, minLevel: String, limit: Int32) -> String {
         #if MIHOMO_LINKED

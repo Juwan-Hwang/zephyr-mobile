@@ -671,6 +671,24 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
         return ZephyrKit.NodeDetail(summary: summary, server: d.server, port: d.port, subscription: d.subscription, extra: d.extra)
     }
 
+    // MARK: §24 解锁检测（CoreEngine+Unlock.swift）
+
+    public func unlockCatalog() async -> [ZephyrKit.UnlockSpec] {
+        guard core != nil else { return await fallback.unlockCatalog() }
+        return coreUnlockCatalog().map(CoreEngine.unlock)
+    }
+
+    public func unlockResults(nodeId: NodeId) async -> [ZephyrKit.UnlockResult] {
+        guard let c = core else { return await fallback.unlockResults(nodeId: nodeId) }
+        return await runQuiet { c.unlockResults(nodeId: nodeId, maxAgeMillis: 0) }.map(CoreEngine.unlock)
+    }
+
+    public func runUnlockCheck(nodeId: NodeId, ids: [String]) async throws -> [ZephyrKit.UnlockResult] {
+        guard let c = core else { return try await fallback.runUnlockCheck(nodeId: nodeId, ids: ids) }
+        guard let t = tunnel else { throw ZephyrError(code: .notRunning, message: "no tunnel (simulator)") }
+        return try await liveUnlockCheck(c, t, nodeId: nodeId, ids: ids)
+    }
+
     /// 契约 §5：分批（≤512）由核心给出代理定义，扩展里 zm_url_test 实测，结果入核心延迟缓存并推给 latencyUpdates。
     /// 隧道未连接时改测 TCP 握手（契约 §14.u，CoreEngine+TcpPing.swift）。
     public func testLatency(ids: [NodeId]) async {

@@ -1,4 +1,4 @@
-// 订阅（原型 24）、设置（25）、资料库（13）、引导（01–03）快照。
+// 订阅（原型 24）、设置（25）、资料库（13）、引导（01–03）、节点详情解锁检测（§24）快照。
 
 import SwiftUI
 import XCTest
@@ -32,6 +32,25 @@ final class L2PagesSnapshotTests: XCTestCase {
         await zAssertSnapshots(named: "library", variants: ZSnapshotVariant.standardPlusAccent(.pink) + ZSnapshotVariant.multilingual, settle: 0.8) { variant in
             let engine = await SnapshotFixtures.engine(accent: variant.accent)
             return LibrarySheet(engine: engine, onOpen: { _ in })
+        }
+    }
+
+    /// 契约 §24：节点详情里的解锁检测面板。已连接、已检测（Mock 固定样本 5 条：可用 / 官方拒绝 / 仅自制剧 / 推断且规则过期 / 待定）；
+    /// 未连接时按钮禁用并提示连接后可检测。
+    func testUnlockPanel() async {
+        let node: NodeId = 100_000_000
+        await zAssertSnapshots(named: "unlock", variants: [.dark, .light, .englishDark], layout: .fitWidth(393), settle: 0.8) { variant in
+            let engine = await SnapshotFixtures.engine(accent: variant.accent)
+            _ = try? await engine.runUnlockCheck(nodeId: node, ids: [])
+            return UnlockPanel(engine: engine, nodeId: node)
+                .padding(.horizontal, ZTokens.Layout.pageMargin)
+                .padding(.bottom, ZTokens.Space.n5)
+        }
+        await zAssertSnapshots(named: "unlock-offline", variants: [.dark], layout: .fitWidth(393), settle: 0.8) { variant in
+            let engine = await SnapshotFixtures.engine(connected: false, accent: variant.accent)
+            return UnlockPanel(engine: engine, nodeId: node)
+                .padding(.horizontal, ZTokens.Layout.pageMargin)
+                .padding(.bottom, ZTokens.Space.n5)
         }
     }
 

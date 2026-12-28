@@ -56,6 +56,14 @@ final class FakeTunnel: TunnelPort, @unchecked Sendable {
         lock.withLock { logCalls += 1 }
         return since == 0 ? #"{"seq":2,"lines":[{"seq":1,"level":"warning","msg":"dial timeout","at":5},{"seq":2,"level":"error","msg":"x","at":6}]}"# : #"{"seq":2,"lines":[]}"#
     }
+    /// §24.d：probeOpen 的回复（nil = 扩展不支持 / 未连接）与收到的定义、关闭过的 id。
+    var probeReply: String? = #"{"id":"p1","port":1,"user":"u","pass":"p w"}"#
+    var probeDefs: [String] = []
+    var probeClosed: [String] = []
+    func probeOpen(definitionJSON: String) async -> String? {
+        lock.withLock { probeDefs.append(definitionJSON); return status == .connected ? probeReply : nil }
+    }
+    func probeClose(id: String) async { lock.withLock { probeClosed.append(id) } }
     var urlTestInputs: [String] = []
     func urlTest(proxiesJSON: String, url: String, timeoutMs: Int32) async -> String? {
         let connected = lock.withLock { () -> Bool in urlTestInputs.append(proxiesJSON); return status == .connected }

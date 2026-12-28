@@ -39,12 +39,19 @@ public protocol TunnelPort: AnyObject, Sendable {
     func applyOnDemand(onDemand: Bool, trustedNetworks: [String], disconnectOnTrusted: Bool, create: Bool) async
     /// 默认底层网络变化（扩展已去抖 2 s 并 closeAll，契约 §16.a③）。订阅方取消即停。默认不支持（单测、模拟器）。
     func networkChanges() -> AsyncStream<Void>
+    /// 契约 §24.d：在扩展里开解锁检测用的单节点 SOCKS5 监听（zm_probe_listener_open），返回其原样 JSON
+    /// （`{"id","port","user","pass"}` 或 `{"error"}`）。隧道未连接或不支持为 nil。默认不支持（单测、模拟器）。
+    func probeOpen(definitionJSON: String) async -> String?
+    /// 关闭 `probeOpen` 开的监听。默认什么都不做。
+    func probeClose(id: String) async
 }
 
 public extension TunnelPort {
     func applyOnDemand(onDemand: Bool, trustedNetworks: [String], disconnectOnTrusted: Bool, create: Bool) async {}
     func networkChanges() -> AsyncStream<Void> { AsyncStream { _ in } }
     func failureLogs() async -> String? { nil }
+    func probeOpen(definitionJSON: String) async -> String? { nil }
+    func probeClose(id: String) async {}
 }
 
 extension CoreEngine {

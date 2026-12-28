@@ -71,6 +71,8 @@ final class ZephyrPacketTunnelProvider: NEPacketTunnelProvider, @unchecked Senda
     }
 
     static let goMemoryLimitBytes: Int64 = 30 * 1024 * 1024
+    /// 解锁检测监听无连接多久自动关（§24.c；App 正常会在 finally 里 probeClose，这里兜底 App 被杀的情况）。
+    static let probeIdleMillis: Int64 = 60_000
     static let publishInterval: TimeInterval = 5
 
     private let logger = Logger(subsystem: "com.juwanh.zephyr.PacketTunnel", category: "tunnel")
@@ -238,6 +240,20 @@ final class ZephyrPacketTunnelProvider: NEPacketTunnelProvider, @unchecked Senda
                 var r = self.response(.ok); r.payload = out
                 reply?(TunnelMessageCodec.encode(r))
             }
+        case .probeOpen(let file):
+            // 契约 §24.d：只接受 core 目录下的纯文件名（同 urlTest，防路径穿越）；监听只做转发，内存小。
+            guard !file.contains("/"), !file.hasPrefix("."),
+                  let json = try? String(contentsOf: AppGroup.coreDirectory.appendingPathComponent(file), encoding: .utf8) else {
+                var r = response(.failed); r.errorCode = "internal"
+                completionHandler?(TunnelMessageCodec.encode(r))
+                return
+            }
+            var r = response(.ok)
+            r.payload = bridge.probeListenerOpen(proxyJSON: json, idleMs: Self.probeIdleMillis)
+            completionHandler?(TunnelMessageCodec.encode(r))
+        case .probeClose(let id):
+            bridge.probeListenerClose(id: id)
+            completionHandler?(TunnelMessageCodec.encode(response(.ok)))
         case .logs(let since, let minLevel, let limit):
             var r = response(.ok)
             r.payload = bridge.logs(since: since, minLevel: minLevel, limit: max(1, min(limit, 500)))
