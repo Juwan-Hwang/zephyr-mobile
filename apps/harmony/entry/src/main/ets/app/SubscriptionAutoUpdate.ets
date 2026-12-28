@@ -18,7 +18,7 @@ import { StateStream, Subscription as StreamSub } from '../engine/Stream';
 
 /** NativeEngine.updateDue 的最小面（测试用替身）。 */
 export interface AutoUpdateTarget {
-  updateDue(): Promise<string[]>;
+  updateDue: () => Promise<string[]>;
 }
 
 export interface AutoUpdateEnv {
