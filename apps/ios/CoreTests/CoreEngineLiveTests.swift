@@ -444,8 +444,8 @@ final class CoreEngineLiveTests: XCTestCase {
         let e = CoreEngine(dataDir: dir.appendingPathComponent("core"), mockData: false, fetcher: { _ in
             CoreEngine.FetchedBody(body: """
             proxies:
-              - {name: "hk", server: hk.example, port: 443, type: vless, uuid: 00000000-0000-0000-0000-000000000001}
-              - {name: "jp", server: jp.example, port: 443, type: vless, uuid: 00000000-0000-0000-0000-000000000002}
+              - {name: "hk", server: hk.example, port: 443, type: vless, uuid: 00000000-0000-0000-0000-000000000001, udp: true}
+              - {name: "jp", server: jp.example, port: 443, type: vless, uuid: 00000000-0000-0000-0000-000000000002, udp: true}
             proxy-groups:
               - {name: Proxy, type: select, proxies: [hk, jp]}
             rules:
