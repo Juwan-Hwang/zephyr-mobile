@@ -505,16 +505,17 @@ jobs:
           b=$RUNNER_TEMP/base/arm64-v8a/libzmihomo.so; c=$RUNNER_TEMP/combined/arm64-v8a/libzmihomo.so
           gzip -9 -k "$b" "$c"
           sz() { stat -c %s "$1"; }; mib() { awk -v x="$1" 'BEGIN{printf "%.2f", x/1048576}'; }
-          db=$(( $(sz "$c") - $(sz "$b") )); dg=$(( $(sz "$c.gz") - $(sz "$b.gz") ))
+          sb=$(sz "$b"); sc=$(sz "$c"); gb=$(sz "$b.gz"); gc=$(sz "$c.gz")
+          db=$(( sc - sb )); dg=$(( gc - gb ))
           {
             echo "### libzmihomo.so android/arm64：mihomo vs mihomo + sing-box（契约 §27.g）"
             echo "| | 只有 mihomo | mihomo + sing-box | 增量 |"; echo "|---|---|---|---|"
-            echo "| .so | $(mib $(sz "$b")) MiB | $(mib $(sz "$c")) MiB | +$(mib $db) MiB |"
-            echo "| gzip -9（≈APK 内） | $(mib $(sz "$b.gz")) MiB | $(mib $(sz "$c.gz")) MiB | +$(mib $dg) MiB（预算 ${SINGBOX_GZIP_BUDGET_MIB} MiB） |"
+            echo "| .so | $(mib "$sb") MiB | $(mib "$sc") MiB | +$(mib "$db") MiB |"
+            echo "| gzip -9（≈APK 内） | $(mib "$gb") MiB | $(mib "$gc") MiB | +$(mib "$dg") MiB（预算 ${SINGBOX_GZIP_BUDGET_MIB} MiB） |"
             echo; echo '导出：'; echo '```'
             "$(echo "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin)/llvm-nm" -D --defined-only "$c" | awk '{print $NF}' | grep -E '^z[ms]_' | sort
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "$dg" -gt $(( SINGBOX_GZIP_BUDGET_MIB * 1048576 )) ]; then
-            echo "::warning::sing-box 压缩后增量 $(mib $dg) MiB 超过预算 ${SINGBOX_GZIP_BUDGET_MIB} MiB"
+            echo "::warning::sing-box 压缩后增量 $(mib "$dg") MiB 超过预算 ${SINGBOX_GZIP_BUDGET_MIB} MiB"
           fi
