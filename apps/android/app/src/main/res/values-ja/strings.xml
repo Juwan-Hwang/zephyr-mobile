@@ -385,6 +385,9 @@
     <string name="settings_trusted_wifi_always_on">システムの「常時接続 VPN」で管理されています</string>
     <string name="notif_paused_trusted">「%1$s」で自動切断しました。離れると再接続します</string>
     <string name="settings_password_required">パスワードを要求</string>
+    <string name="settings_kernel">コア</string>
+    <string name="settings_kernel_hint">変更すると再接続します</string>
+    <string name="settings_kernel_unavailable">このデバイスは %1$s に対応していません。%2$s を使用しています</string>
     <string name="trusted_wifi_disconnect">これらの Wi‑Fi に接続したら切断</string>
     <string name="trusted_wifi_footer">これらの Wi‑Fi では自動で切断し、離れると再接続します。</string>
     <string name="trusted_wifi_networks">ネットワーク</string>

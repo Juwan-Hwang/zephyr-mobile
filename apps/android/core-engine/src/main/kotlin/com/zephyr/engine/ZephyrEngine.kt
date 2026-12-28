@@ -127,6 +127,9 @@ interface ZephyrEngine {
      */
     fun redactDiagnostic(text: String): String = Diagnostics.fallbackRedact(text)
 
+    /** Contract §27.b `availableKernels()`; MockEngine and builds without sing-box answer mihomo only. */
+    fun availableKernels(): List<KernelKind> = listOf(KernelKind.MIHOMO)
+
     // 8. Connections, logs, settings
     fun activeConnections(): Flow<List<ConnectionInfo>>
     suspend fun closeConnection(id: String)

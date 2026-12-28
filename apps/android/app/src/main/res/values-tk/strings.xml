@@ -416,6 +416,9 @@
     <string name="settings_trusted_wifi_always_on">Ulgamyň «Hemişe açyk VPN» sazlamasy dolandyrýar</string>
     <string name="notif_paused_trusted">«%1$s» ulgamynda kesildi. Çykanyňyzda täzeden birigýär.</string>
     <string name="settings_password_required">Parol talap et</string>
+    <string name="settings_kernel">Ýadro</string>
+    <string name="settings_kernel_hint">Üýtgedilende täzeden birigýär</string>
+    <string name="settings_kernel_unavailable">Bu enjam %1$s goldamaýar. %2$s ulanylýar.</string>
     <string name="trusted_wifi_disconnect">Şu Wi‑Fi torlarynda birikmäni kes</string>
     <string name="trusted_wifi_footer">Bu Wi‑Fi torlarynda birikmäni kesýär we çykanyňyzda täzeden birigýär.</string>
     <string name="trusted_wifi_networks">Torlar</string>

@@ -484,6 +484,9 @@
     <string name="settings_trusted_wifi_always_on">Managed by the system’s Always‑on VPN</string>
     <string name="notif_paused_trusted">Disconnected on “%1$s”. Reconnects when you leave.</string>
     <string name="settings_password_required">Require password</string>
+    <string name="settings_kernel">Core</string>
+    <string name="settings_kernel_hint">Reconnects when changed</string>
+    <string name="settings_kernel_unavailable">%1$s isn’t supported on this device. Using %2$s.</string>
     <string name="trusted_wifi_disconnect">Disconnect on these Wi‑Fi networks</string>
     <string name="trusted_wifi_footer">Disconnects on these Wi‑Fi networks and reconnects when you leave.</string>
     <string name="trusted_wifi_networks">Networks</string>

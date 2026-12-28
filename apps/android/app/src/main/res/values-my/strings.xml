@@ -385,6 +385,9 @@
     <string name="settings_trusted_wifi_always_on">စနစ်၏ «အမြဲဖွင့် VPN» က စီမံထားသည်</string>
     <string name="notif_paused_trusted">«%1$s» တွင် အဆက်ဖြတ်ထားသည်။ ထွက်သွားလျှင် ပြန်ချိတ်မည်။</string>
     <string name="settings_password_required">စကားဝှက် လိုအပ်သည်</string>
+    <string name="settings_kernel">Core</string>
+    <string name="settings_kernel_hint">ပြောင်းလိုက်ပါက ပြန်ချိတ်ဆက်ပါမည်</string>
+    <string name="settings_kernel_unavailable">ဤစက်တွင် %1$s ကို မပံ့ပိုးပါ။ %2$s ကို အသုံးပြုနေသည်</string>
     <string name="trusted_wifi_disconnect">ဤ Wi‑Fi များတွင် အဆက်ဖြတ်ရန်</string>
     <string name="trusted_wifi_footer">ဤ Wi‑Fi များတွင် အဆက်ဖြတ်ပြီး ထွက်သွားလျှင် ပြန်ချိတ်သည်။</string>
     <string name="trusted_wifi_networks">ကွန်ရက်များ</string>

@@ -440,6 +440,9 @@
     <string name="settings_trusted_wifi_always_on">سسٹم کے «ہمیشہ آن VPN» کے زیرِ انتظام</string>
     <string name="notif_paused_trusted">«%1$s» پر منقطع کیا گیا۔ نکلنے پر دوبارہ منسلک ہو گا۔</string>
     <string name="settings_password_required">پاس ورڈ درکار</string>
+    <string name="settings_kernel">کور</string>
+    <string name="settings_kernel_hint">تبدیل کرنے پر دوبارہ جڑ جاتا ہے</string>
+    <string name="settings_kernel_unavailable">یہ آلہ %1$s کو سپورٹ نہیں کرتا۔ %2$s استعمال ہو رہا ہے۔</string>
     <string name="trusted_wifi_disconnect">ان Wi‑Fi نیٹ ورکس پر منقطع کریں</string>
     <string name="trusted_wifi_footer">ان Wi‑Fi نیٹ ورکس پر منقطع ہوتا ہے اور نکلنے پر دوبارہ منسلک ہوتا ہے۔</string>
     <string name="trusted_wifi_networks">نیٹ ورکس</string>

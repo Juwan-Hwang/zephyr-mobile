@@ -416,6 +416,9 @@
     <string name="settings_trusted_wifi_always_on">Inasimamiwa na «VPN inayowashwa kila wakati» ya mfumo</string>
     <string name="notif_paused_trusted">Imetenganishwa kwenye «%1$s». Itaunganisha tena ukiondoka.</string>
     <string name="settings_password_required">Hitaji nenosiri</string>
+    <string name="settings_kernel">Kiini</string>
+    <string name="settings_kernel_hint">Huunganisha upya ukibadilisha</string>
+    <string name="settings_kernel_unavailable">%1$s haitumiki kwenye kifaa hiki. Inatumia %2$s.</string>
     <string name="trusted_wifi_disconnect">Tenganisha kwenye Wi‑Fi hizi</string>
     <string name="trusted_wifi_footer">Hutenganisha kwenye Wi‑Fi hizi na kuunganisha tena ukiondoka.</string>
     <string name="trusted_wifi_networks">Mitandao</string>

@@ -399,7 +399,39 @@ data class Settings(
     val shareAnonymousPattern: Boolean = false,
     /** §16.c: only adds a diagnostics summary to the log export; read nowhere else. */
     val shareDiagnostics: Boolean = false,
+    /**
+     * Contract §27.a: the selected kernel, kept as chosen. A kernel this build does not have runs as mihomo
+     * ([Kernels.effective]) without overwriting this value. Changing it takes effect on reconnect.
+     */
+    val kernel: KernelKind = KernelKind.MIHOMO,
 )
+
+/**
+ * Contract §27.a `KernelKind`: serialized `mihomo` / `singbox`; the desktop spelling `sing-box` reads as singbox.
+ * Any other value fails this field only (SettingsCodec falls back to mihomo).
+ */
+@Serializable(with = KernelKindSerializer::class)
+enum class KernelKind(val id: String) {
+    MIHOMO("mihomo"),
+    SINGBOX("singbox");
+
+    companion object {
+        fun parse(raw: String): KernelKind? = when (raw.trim().lowercase()) {
+            "mihomo" -> MIHOMO
+            "singbox", "sing-box" -> SINGBOX
+            else -> null
+        }
+    }
+}
+
+object KernelKindSerializer : kotlinx.serialization.KSerializer<KernelKind> {
+    override val descriptor = kotlinx.serialization.descriptors.PrimitiveSerialDescriptor("KernelKind", kotlinx.serialization.descriptors.PrimitiveKind.STRING)
+    override fun serialize(encoder: kotlinx.serialization.encoding.Encoder, value: KernelKind) = encoder.encodeString(value.id)
+    override fun deserialize(decoder: kotlinx.serialization.encoding.Decoder): KernelKind {
+        val raw = decoder.decodeString()
+        return KernelKind.parse(raw) ?: throw kotlinx.serialization.SerializationException("unknown kernel: $raw")
+    }
+}
 
 @Serializable
 data class StorageInfo(val nodesBytes: Long, val rulesBytes: Long, val freeBytes: Long)

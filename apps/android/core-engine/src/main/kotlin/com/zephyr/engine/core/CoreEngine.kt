@@ -391,6 +391,19 @@ class CoreEngine(
         return list
     }
 
+    /**
+     * Contract §27.e transition: core cannot render sing-box config until the desktop `zephyr-kernel` renderer is
+     * vendored (`runtimeConfigFor` / `singboxRendererAvailable()` are not in core-mobile yet). Until then sing-box is
+     * never offered, even in the merged library variant.
+     */
+    val singboxRendererAvailable: Boolean get() = false
+
+    /** Contract §27.b: intersect what the library links (`zs_version`) with what core can render. */
+    override fun availableKernels(): List<com.zephyr.engine.KernelKind> = com.zephyr.engine.Kernels.available(
+        singboxLinked = isNative && !Mihomo.singboxVersion.isNullOrEmpty(),
+        singboxRenderer = singboxRendererAvailable,
+    )
+
     /** Contract §22.b: core `redactDiagnostic`; the Kotlin fallback only when the native library is not loaded. */
     override fun redactDiagnostic(text: String): String {
         if (core == null) return com.zephyr.engine.Diagnostics.fallbackRedact(text)

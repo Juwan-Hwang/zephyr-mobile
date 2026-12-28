@@ -26,6 +26,7 @@ object Mihomo {
         fun zm_logs(since: Long, minLevel: String, limit: Int): Pointer?
         fun zm_url_test(proxiesJson: String, url: String, timeoutMs: Int, concurrency: Int): Pointer?
         fun zm_set_geodata_timeout(ms: Long)
+        fun zs_version(): Pointer?
     }
 
     private val lib: Lib? by lazy { runCatching { Native.load("zmihomo", Lib::class.java) }.getOrNull() }
@@ -53,6 +54,12 @@ object Mihomo {
     val running: Boolean get() = (lib?.zm_running() ?: 0) != 0
     val version: String? get() = lib?.run { take(zm_version()) }
     val memory: Long get() = lib?.zm_memory() ?: 0
+
+    /**
+     * Contract §27.c `zs_version()`: "sing-box 1.14.10" when the library is the merged variant, "" for the default
+     * build's stub, null without the library or with one older than the symbol (JNA resolves it on first call).
+     */
+    val singboxVersion: String? get() = lib?.let { l -> runCatching { l.take(l.zs_version()) ?: "" }.getOrNull() }
 
     /** Soft Go heap cap; keeps the VPN process well under low-memory-killer pressure on 4 GB devices. */
     fun setMemoryLimit(bytes: Long) { lib?.zm_set_memory_limit(bytes) }

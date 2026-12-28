@@ -447,6 +447,9 @@
     <string name="settings_trusted_wifi_always_on">Gestionado por «VPN siempre activada» del sistema</string>
     <string name="notif_paused_trusted">Desconectado en «%1$s». Se reconecta al salir.</string>
     <string name="settings_password_required">Solicitar contraseña</string>
+    <string name="settings_kernel">Núcleo</string>
+    <string name="settings_kernel_hint">Se reconecta al cambiarlo</string>
+    <string name="settings_kernel_unavailable">%1$s no es compatible con este dispositivo. Se usa %2$s.</string>
     <string name="trusted_wifi_disconnect">Desconectar en estas redes Wi‑Fi</string>
     <string name="trusted_wifi_footer">Se desconecta en estas redes Wi‑Fi y se reconecta al salir.</string>
     <string name="trusted_wifi_networks">Redes</string>

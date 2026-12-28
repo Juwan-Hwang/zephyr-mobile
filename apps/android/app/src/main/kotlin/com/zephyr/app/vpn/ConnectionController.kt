@@ -76,6 +76,20 @@ class ConnectionController(private val context: Context, private val engine: Zep
         )
     }
 
+    /**
+     * Contract §27.a: settings that apply on reconnect (the kernel). Only a running tunnel restarts; when the service
+     * is not up there is nothing to do — the next connect reads the new settings.
+     */
+    fun reconnect() {
+        if (!ZephyrVpnService.running) return
+        attempt(
+            what = "reconnect vpn service",
+            start = { context.startService(Intent(context, ZephyrVpnService::class.java).setAction(ZephyrVpnService.ACTION_RECONNECT)) },
+            fallback = {},
+            report = com.zephyr.app.di.AppGraph::report,
+        )
+    }
+
     companion object {
         /** Not exported as a filter: only this app's own explicit intents carry it. */
         const val ACTION_OPEN_IMPORT = "com.juwanh.zephyr.OPEN_IMPORT"

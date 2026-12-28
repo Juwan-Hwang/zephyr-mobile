@@ -416,6 +416,9 @@
     <string name="settings_trusted_wifi_always_on">Sistemin «Her zaman açık VPN» ayarı tarafından yönetiliyor</string>
     <string name="notif_paused_trusted">«%1$s» ağında bağlantı kesildi. Ayrıldığınızda yeniden bağlanır.</string>
     <string name="settings_password_required">Parola gerektir</string>
+    <string name="settings_kernel">Çekirdek</string>
+    <string name="settings_kernel_hint">Değiştirince yeniden bağlanır</string>
+    <string name="settings_kernel_unavailable">%1$s bu cihazda desteklenmiyor. %2$s kullanılıyor.</string>
     <string name="trusted_wifi_disconnect">Bu Wi‑Fi ağlarında bağlantıyı kes</string>
     <string name="trusted_wifi_footer">Bu Wi‑Fi ağlarında bağlantıyı keser, ayrıldığınızda yeniden bağlanır.</string>
     <string name="trusted_wifi_networks">Ağlar</string>
