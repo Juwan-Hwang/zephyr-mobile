@@ -305,6 +305,10 @@ export interface SubscriptionDiff {
   ruleChanges: number;
   overridesKept: boolean;
   scenesRetested: boolean;
+  /** §29.b：生效正文变了（按 YAML 结构比较；首次导入恒 true）。Mock 不填。 */
+  contentChanged?: boolean;
+  /** §29.b：该订阅是生效订阅（列表第一个）。 */
+  isActive?: boolean;
 }
 
 export interface Subscription {

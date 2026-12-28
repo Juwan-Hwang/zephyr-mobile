@@ -100,6 +100,10 @@ export class VpnRuntimeHooks implements RuntimeHooks {
   setSessionOverrides(items: SessionOverrideItem[]): void {
     this.vpn.setSessionOverrides(items);
   }
+
+  stop(): Promise<void> {
+    return this.vpn.stop();
+  }
 }
 
 export class VpnController {
@@ -110,6 +114,8 @@ export class VpnController {
   private live: LiveStore;
   private timer: number = -1;
   private deadline: number = 0;
+  /** 热重载串行（HeyDeer #367）：请求文件只有一份，上一个回结果前不写下一个，否则被覆盖的请求永远等不到回应。 */
+  private reloadChain: Promise<void> = Promise.resolve();
 
   constructor(context: common.UIAbilityContext) {
     this.context = context;
@@ -222,7 +228,13 @@ export class VpnController {
    * 扩展回报失败 → 它给的码（生成配置 → storage_full / internal，zm_reload → core_crashed）；超时 / 扩展没了 → core_crashed。
    * 返回 true = 真的 reload 了，false = onlyIfChanged 且配置没变。
    */
-  async reload(onlyIfChanged: boolean): Promise<boolean> {
+  reload(onlyIfChanged: boolean): Promise<boolean> {
+    const run = this.reloadChain.then(() => this.reloadOnce(onlyIfChanged));
+    this.reloadChain = run.then(() => {}, () => {});
+    return run;
+  }
+
+  private async reloadOnce(onlyIfChanged: boolean): Promise<boolean> {
     const st = this.stateStream.value;
     if (st.phase !== VpnPhase.RUNNING) {
       throw new ZephyrError(ErrorCode.NOT_RUNNING, 'tunnel not running');

@@ -202,8 +202,8 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
   }
 
   /**
-   * §20.d，每次 zm_start 前：rawfile 快照里内核目录缺的拷进去 → seedKernelGeodata（核心 geo/ 下已有的）→ 快照齐全时
-   * zm_set_geodata_timeout(0)（不联网），否则默认 15 s。都不阻断启动：仍缺时 zm_start 报 `geodata missing:`。
+   * §20.d，每次 zm_start 前：rawfile 快照里内核目录缺的拷进去 → seedKernelGeodata（核心 geo/ 下已有的）→ 快照与 ASN.mmdb / GeoIP.dat
+   * 都在时 zm_set_geodata_timeout(0)（不联网），否则默认 15 s。都不阻断启动：仍缺时 zm_start 报 `geodata missing:`。
    */
   private async prepareGeodata(mihomo: MihomoNative, home: string): Promise<void> {
     const rm = this.context.resourceManager;
@@ -226,7 +226,7 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
       }
     }
     try {
-      mihomo.setGeodataTimeout(BundledGeodata.allPresent(bundled, home) ? 0 : -1);
+      mihomo.setGeodataTimeout(BundledGeodata.timeoutIn(bundled, home));
     } catch (e) {
       // 旧库没有该符号：保持默认。
     }
