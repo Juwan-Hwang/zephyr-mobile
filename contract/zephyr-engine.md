@@ -225,6 +225,7 @@ v0.1 追加：`stale_token`（查询句柄已淘汰，UI 重新 queryNodes 即�
 - v0.13（2026-12-29）追加 §26：订阅覆写脚本（JS，复用桌面 clash-prism-script 0.3.1 / QuickJS）——`setOverrideScript` / `overrideScript` / `overrideScriptStatus` / `testOverrideScript` / `undoOverrideScript` / `overrideScriptSupported`，订阅物化时执行，脚本改不了 dns / tun / mode / 控制面，内存 32 MB、3 秒，无跨运行 KV；ErrorCode += `override_invalid`；core-mobile 可选 feature `script`（默认开，鸿蒙默认构建不带）。只追加，不改名。
 - v0.14（2026-12-29）追加 §27：内核选择（3.0 多内核）——`KernelKind`（mihomo 默认 / singbox）与设置项 `kernel`、能力矩阵 `KernelCaps` / `availableKernels`、`zs_*` C 导出（默认构建为桩）、sing-box clash_api 控制面（loopback TCP + secret）、`runtimeConfigFor` / `RuntimeConfig`、不支持节点的处理、ErrorCode `kernel_unavailable` / `kernel_unsupported`、构建变体 `--with-singbox` / `ZEPHYR_KERNELS`。只追加，不改名。
 - v0.15（2026-12-29）追加 §28：WebRTC 防泄漏（移植桌面 92b2d229 `inject_webrtc_leak_protection_rules`）——`RuntimeOptions.webrtcLeakProtection`（默认 false），开启时 `rules` 最前面插入 STUN UDP 3478 / 19302 走代理目标的两条规则；设置项 `webrtcLeakProtection`（§16.c 追加一行，热重载）。只追加，不改名。
+- v0.16（2026-12-29）追加 §29：后台订阅更新后的重载条件（移植桌面 f157078f）——`SubscriptionDiff.contentChanged` / `isActive`（可选，UniFFI 默认 false），隧道运行中仅当（`isActive && contentChanged`）或重新生成的运行配置文本与当前不同才 `reloadConfig`；三端列。只追加，不改名。
 - v0.10（2026-11-26）追加 §22：`setActiveSubscription`（订阅列表点选设为生效订阅）；U27 修订——折叠的「错误详情」可显示经 `redactDiagnostic` 脱敏的原文。只追加，不改名。
 - v0.5（2026-11-21）追加 §17：鸿蒙（HarmonyOS，角色 D，#241）列——§11 平台层、§16.a②④⑤、§16.f、§16.i④ 的鸿蒙行为，鸿蒙平台差异（无控制中心磁贴、无实况窗、无换图标），导航结构与内部深链的决定。只追加，不改名。
 
@@ -1396,3 +1397,34 @@ record RuntimeOptions { …, webrtcLeakProtection: Bool = false }
 | 必须改动 | 无（不传 = 关） | 无 | 无（字段可缺省） |
 | 3.0 前 | Settings 加 `webrtcLeakProtection`，扩展生成配置时传入；设置页开关（文案提议发 #1） | 同左（VPN 服务读设置） | 同左（扩展按启动意图 / 设置传入） |
 - MockEngine：设置字段照常持久化，不生成配置，无其它改动。
+
+## 29. v0.16 追加（2026-12-29，后台订阅自动更新后按需重载，移植桌面 f157078f，#1，只追加）
+本节自成一体。（§28 是 v0.15 WebRTC 防泄漏。）
+
+### 29.a 现象与原因
+后台自动更新订阅（定时 / 到期）时，多数订阅正文其实没变，只有用量头（`subscription-userinfo`）、到期时间或注释 / 缩进变了。此前若一律重写配置并 `reloadConfig`，隧道运行中会无谓重载：现有连接可能被打断、延迟测速与 `store-selected` 之外的临时状态丢失。桌面 f157078f 起只在配置内容真正变化时重载。
+
+### 29.b 接口
+```
+record SubscriptionDiff { …, contentChanged: Bool = false, isActive: Bool = false }
+```
+- `contentChanged`：**生效正文**（§26：有覆写脚本时是脚本结果）内容变了。按 YAML 结构比较（桌面 `same_in_order`）：映射键顺序变化算变化（`nameserver-policy` 等按顺序匹配）；注释、缩进、引号风格不算。任一方解析失败或旧正文缺失按"变了"处理（宁可多重载一次）。首次导入恒 true。节点参数变了而增删计数为 0 时也是 true。
+- `isActive`：该订阅是生效订阅（订阅列表第一个，§22.a，运行配置读它）。
+- `importSubscription` / `previewSubscriptionUpdate` / `updateSubscription` 返回的 diff 均带这两个字段。
+- UniFFI 字段带默认值（Swift / Kotlin 旧调用照常编译）；core-ohos：`contentChanged?: boolean`、`isActive?: boolean`（`gen-bindings.mjs` 对带字面量默认值的标量字段生成可缺省字段，§28.c）。MockEngine：可恒填 `contentChanged = true`、`isActive` 按列表位置。
+
+### 29.c 规则（平台层）
+后台（或"全部更新"）订阅更新完成后：
+1. 隧道未运行：不重载（下次启动读新配置）。
+2. 隧道运行中：重新生成运行配置（§20 / §25 / §28 同一路径），**仅当**下列任一成立时重写 `config.yaml` 并 `reloadConfig`，且一批更新最多重载一次：
+   - 本批里有某个 diff `isActive && contentChanged`；或
+   - 新生成的运行配置文本与当前在用的不同（兜底：覆盖场景注入、规则集等间接变化）。
+3. 否则什么都不做（只刷新订阅列表的用量 / 到期显示）。
+- 重载失败按 §16.b③（`core_crashed`，新订阅内容保持已保存）。
+- 用户在订阅页手动"更新"单个订阅时也可沿用此规则；手动更新后立即提示"已是最新"的文案不受影响。
+
+### 29.d 三端列
+| | iOS（B） | Android（C） | 鸿蒙（D） |
+|---|---|---|---|
+| 现状 | `updateSubscription` / `updateAll` 隧道连接时**总是**重写配置并重载 | 已符合：`updateDue` 仅在配置变化时重载（`reloadIfRunning(onlyIfChanged = true)`） | 尚无后台自动更新；#362 的手动更新已只在变化时重载 |
+| 需要改动 | 按 29.c 用 `contentChanged` / `isActive` 门控（或比较生成的配置文本），不变则跳过 `reloadTunnelIfRunning` | 无；可选采用两个字段省去一次配置生成 | 后续加后台自动更新时按 29.c 实现 |
