@@ -47668,6 +47668,438 @@
           }
         }
       }
+    },
+    "解锁检测" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlock Check"
+          }
+        }
+      }
+    },
+    "检测 AI 与流媒体解锁" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check AI & streaming"
+          }
+        }
+      }
+    },
+    "%lld 项服务" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld services"
+          }
+        }
+      }
+    },
+    "连接后可检测" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect to check"
+          }
+        }
+      }
+    },
+    "检测#解锁" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检测"
+          }
+        }
+      }
+    },
+    "重新检测#解锁" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check again"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新检测"
+          }
+        }
+      }
+    },
+    "检测中…#解锁" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检测中…"
+          }
+        }
+      }
+    },
+    "停止" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop"
+          }
+        }
+      }
+    },
+    "可用#解锁" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Available"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可用"
+          }
+        }
+      }
+    },
+    "官方拒绝" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refused"
+          }
+        }
+      }
+    },
+    "仅自制剧" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Originals only"
+          }
+        }
+      }
+    },
+    "待定#解锁" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undetermined"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "待定"
+          }
+        }
+      }
+    },
+    "推断#解锁" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inferred"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "推断"
+          }
+        }
+      }
+    },
+    "规则可能过期" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rule may be outdated"
+          }
+        }
+      }
+    },
+    "检测未能进行" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check could not run"
+          }
+        }
+      }
+    },
+    "原因#解锁" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reason"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原因"
+          }
+        }
+      }
+    },
+    "说明#解锁" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "说明"
+          }
+        }
+      }
+    },
+    "证据" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Evidence"
+          }
+        }
+      }
+    },
+    "人机验证、WAF 拦截、限流和网络错误都不说明地区。稍后再试，或换个节点检测。" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot challenges, WAF blocks, rate limits and network errors say nothing about region. Check again later or from another node."
+          }
+        }
+      }
+    },
+    "读的是 OpenAI API 这条路（Codex 用 API 密钥时）；用 ChatGPT 账号登录时 Codex 走 chatgpt.com，请看 ChatGPT 那一行。" : {
+      "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reads the OpenAI API route (Codex with an API key); signed in with ChatGPT, Codex goes through chatgpt.com, which the ChatGPT row checks."
+          }
+        }
+      }
+    },
+    "该接口把这个出口归为机房地址（type=dc）；App 是否因此拒绝尚未核实。" : {
+      "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The endpoint classed this exit as a data-centre address (type=dc); whether the app refuses it is unverified."
+          }
+        }
+      }
+    },
+    "API 放行了请求，但边缘节点报告的国家不在官方名单内；名单一旦执行，账号可能被封禁。" : {
+      "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The API let the request through, but the edge country is not on the official list; accounts can be suspended when the list is enforced."
+          }
+        }
+      }
+    },
+    "API 放行了请求，但边缘节点报告的国家不在官方名单内。" : {
+      "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The API let the request through, but the edge country is not on the official list."
+          }
+        }
+      }
+    },
+    "安装地址会跳转到 Claude 的下载站点；实际使用以 Claude API 的结论为准。" : {
+      "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The install URL redirects to Claude's download host; using it goes through the Claude API's verdict."
+          }
+        }
+      }
+    },
+    "地区是 Google 在 Gemini 页面上自己判定的国家；账号所属国家另行判定。" : {
+      "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The region is the country Google itself assigned on the Gemini page; the account's country is decided separately."
+          }
+        }
+      }
+    },
+    "不带密钥时 API 不返回地区，已用 Google 判定的国家对照 API 名单。用你自己的密钥调用一次 generateContent 才能得到最终结论。" : {
+      "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without a key the API reports no region; Google's country was compared with the API list. One generateContent call with your own key gives the final answer."
+          }
+        }
+      }
+    },
+    "Antigravity 同时检查 Google 账号所属国家（policies.google.com/terms）和网络位置；这里只检测网络位置。" : {
+      "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity checks both the Google account's country (policies.google.com/terms) and the network location; only the network location is tested here."
+          }
+        }
+      }
+    },
+    "GitHub 依据 IP 和账单记录判定；匿名只能对照贸易管制名单，克里米亚等地区无法按国家代码区分。" : {
+      "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub decides by IP and billing records; anonymously only the trade-controls list can be compared, and regions such as Crimea cannot be told apart by country code."
+          }
+        }
+      }
+    },
+    "xAI 接口返回了它的地区拒绝文案。" : {
+      "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The xAI endpoint returned its region-refusal text."
+          }
+        }
+      }
+    },
+    "grok.com 没有给出回应，结论依据是 xAI 接口没有拒绝；该接口的拒绝分支（403 文案）尚未在被拒地区见到，香港、澳门出口同样返回 401（未核实）。" : {
+      "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "grok.com gave no answer, so the verdict rests on the xAI endpoint not refusing; that endpoint's refusal branch (403 text) has not been seen from a refused region yet, and Hong Kong and Macau exits also returned 401 (unverified)."
+          }
+        }
+      }
+    },
+    "Cursor 会按各模型厂商的名单隐藏模型；准确结论需要登录后查看模型列表。" : {
+      "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cursor hides models by the model vendors' lists; the exact answer needs the model list after signing in."
+          }
+        }
+      }
+    },
+    "store_region 是 TikTok 的商店地区；未登录时可能与地址所在地不同。" : {
+      "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "store_region is TikTok's store region; signed out it can differ from where the address is."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

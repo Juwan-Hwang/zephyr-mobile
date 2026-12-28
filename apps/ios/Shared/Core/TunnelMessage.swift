@@ -17,6 +17,11 @@ enum TunnelRequest: Codable, Sendable, Hashable {
     case urlTest(file: String, url: String, timeoutMs: Int32)
     /// 增量日志（zm_logs）：序号 > since、级别 ≥ minLevel，最多 limit 条；结果 JSON 在 payload。
     case logs(since: Int64, minLevel: String, limit: Int32)
+    /// 契约 §24.d：解锁检测的单节点 SOCKS5 监听（zm_probe_listener_open）。file = App Group core 目录下的单节点代理定义
+    /// （核心 unlockProbeDefinition 生成）；payload = 原样 JSON `{"id","port","user","pass"}` 或 `{"error"}`。
+    case probeOpen(file: String)
+    /// 关闭 probeOpen 开的监听（zm_probe_listener_close）；已空闲关闭也回 ok。
+    case probeClose(id: String)
 }
 
 struct TunnelResponse: Codable, Sendable, Hashable {

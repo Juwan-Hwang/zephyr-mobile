@@ -1,4 +1,4 @@
-// NodeDetailSheet — 点节点行弹出的详情（服务器已脱敏、端口、订阅、协议、延迟）+ “测速”。
+// NodeDetailSheet — 点节点行弹出的详情（服务器已脱敏、端口、订阅、协议、延迟）+ “测速” + 解锁检测（§24）。
 
 import SwiftUI
 import ZephyrDesign
@@ -44,6 +44,11 @@ struct NodeDetailSheet: View {
                     }
                     .padding(.horizontal, PageMetrics.margin)
                     .padding(.top, ZTokens.Space.n5)
+
+                    // 契约 §24：解锁检测（目录为空即引擎不支持时整块隐藏）。
+                    UnlockPanel(engine: engine, nodeId: node.id)
+                        .padding(.horizontal, PageMetrics.margin)
+                        .padding(.bottom, ZTokens.Space.n6)
                 }
             }
             .zPageBackground()

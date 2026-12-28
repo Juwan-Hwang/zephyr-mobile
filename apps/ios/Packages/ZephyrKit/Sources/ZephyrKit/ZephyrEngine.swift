@@ -64,6 +64,13 @@ public protocol ZephyrEngine: AnyObject, Sendable {
     /// offset 为节点序号（不含分区头），limit ≤ 500。
     func nodeRows(token: Int64, offset: Int64, limit: Int32) async throws -> NodePage
     func node(id: NodeId) async throws -> NodeDetail
+    /// 契约 §24：解锁检测目录（展示顺序）。
+    func unlockCatalog() async -> [UnlockSpec]
+    /// 该节点最近一次检测结果（未检测为空）。
+    func unlockResults(nodeId: NodeId) async -> [UnlockResult]
+    /// 经该节点出口检测；`ids` 空 = 全部。部分检测时结果并入旧结果后保存，返回合并后的整份（目录顺序）。
+    /// 隧道未连接 → `not_running`（iOS 第一期，§24.d）；取消当前 Task 即取消检测（`cancelled`）。
+    func runUnlockCheck(nodeId: NodeId, ids: [String]) async throws -> [UnlockResult]
     /// 只测可见行（UI 停止滚动 400ms 后调用），≤ 100 个。
     func testLatency(ids: [NodeId]) async
     func latencyUpdates() -> AsyncStream<[LatencyUpdate]>
@@ -216,6 +223,12 @@ public extension ZephyrEngine {
     }
     func setOverrideScript(subscriptionId: String, source: String?) async throws -> OverrideScriptRun? {
         throw ZephyrError(code: .overrideInvalid, message: "override_invalid: unsupported: no script engine")
+    }
+    /// 没有实现即没有解锁检测（入口隐藏）。
+    func unlockCatalog() async -> [UnlockSpec] { [] }
+    func unlockResults(nodeId: NodeId) async -> [UnlockResult] { [] }
+    func runUnlockCheck(nodeId: NodeId, ids: [String]) async throws -> [UnlockResult] {
+        throw ZephyrError(code: .internal, message: "unlock unsupported")
     }
     /// 没有实现即无需扫描。
     func scanLatency(query: String) -> AsyncStream<ScanProgress> { AsyncStream { $0.finish() } }

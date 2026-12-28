@@ -90,6 +90,23 @@ final class SystemTunnelPort: TunnelPort, @unchecked Sendable {
         return r.payload
     }
 
+    /// 契约 §24.d：单节点定义写进 App Group 文件（同 urlTest，避免大消息），扩展开 SOCKS5 监听；用完即删文件。
+    func probeOpen(definitionJSON: String) async -> String? {
+        let name = "probe-\(UUID().uuidString).json"
+        let file = AppGroup.coreDirectory.appendingPathComponent(name)
+        do {
+            try FileManager.default.createDirectory(at: AppGroup.coreDirectory, withIntermediateDirectories: true)
+            try Data(definitionJSON.utf8).write(to: file, options: .atomic)
+        } catch { return nil }
+        defer { try? FileManager.default.removeItem(at: file) }
+        guard let r = try? await controller.request(.probeOpen(file: name)), r.result == .ok else { return nil }
+        return r.payload
+    }
+
+    func probeClose(id: String) async {
+        _ = try? await controller.request(.probeClose(id: id))
+    }
+
     func setMode(_ mode: ZephyrKit.ProxyMode) async throws {
         try await controller.setMode(SharedState.Mode(rawValue: mode.rawValue) ?? .rule)
     }
