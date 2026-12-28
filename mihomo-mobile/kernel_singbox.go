@@ -4,8 +4,9 @@
 // --with-singbox / ZEPHYR_KERNELS=mihomo,singbox 时编进来（-tags with_singbox，用 kernels/singbox.mod）；
 // 默认构建走 kernel_singbox_stub.go。
 //
-// 第一步（本文件）：box.New + libbox 注册表起停，配置里的 clash_api 提供控制面；tun fd 交给内核要平台回调
-// （libbox PlatformInterface，zs_set_platform，§27.c 第二步），在那之前 tun_fd >= 0 返回 platform_required。
+// box.New + libbox 注册表起停，配置里的 clash_api 提供控制面。TUN：平台先 zs_set_platform（§30），
+// zs_start 的 tun_fd 经 zsplatform_singbox.go 的 adapter.PlatformInterface.OpenInterface 交给 sing-tun；
+// 没注册平台回调时 tun_fd >= 0 返回 platform_required。
 package main
 
 import (
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	box "github.com/sagernet/sing-box"
+	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/common/trafficcontrol"
 	"github.com/sagernet/sing-box/experimental/libbox"
 	"github.com/sagernet/sing-box/include"
@@ -31,6 +33,7 @@ var (
 	sbInstance *box.Box
 	sbCancel   context.CancelFunc
 	sbHome     string
+	sbTunFd    = -1 // 平台持有的 tun fd（zs_reload 沿用）；平台在 zs_stop 之后才可关闭它
 	// 流量：sing-box 的 trafficcontrol.Manager（配置里有 clash_api 时 box.New 注册），速率由两次 zs_traffic 之差算出。
 	sbTraffic          *trafficcontrol.Manager
 	sbLastUp, sbLastDn int64
@@ -54,8 +57,8 @@ func singboxStart(homeDir, cfg string, tunFd int) error {
 	if running {
 		return errors.New(errKernelBusy + " mihomo is running")
 	}
-	if tunFd >= 0 {
-		return errors.New(errPlatformRequired + " tun fd needs the platform bridge (zs_set_platform, contract §27.c step 2)")
+	if tunFd >= 0 && zsPlat.currentHooks() == nil {
+		return errors.New(errPlatformRequired + " tun fd needs the platform callbacks: call zs_set_platform first (contract §30)")
 	}
 	stopSingboxLocked()
 	if homeDir != "" {
@@ -67,14 +70,21 @@ func singboxStart(homeDir, cfg string, tunFd int) error {
 			return err
 		}
 	}
-	return startSingboxLocked(homeDir, cfg)
+	if tunFd < 0 {
+		tunFd = -1
+	}
+	return startSingboxLocked(homeDir, cfg, tunFd)
 }
 
-func startSingboxLocked(homeDir, cfg string) error {
+func startSingboxLocked(homeDir, cfg string, tunFd int) error {
 	// 先放好 service 注册表（box.New 发现已有就沿用），起来后才能从同一个 ctx 取到 trafficcontrol.Manager。
 	ctx, cancel := context.WithCancel(service.ContextWithDefaultRegistry(box.Context(context.Background(),
 		include.InboundRegistry(), include.OutboundRegistry(), include.EndpointRegistry(),
 		include.DNSTransportRegistry(), include.ServiceRegistry(), include.CertificateProviderRegistry())))
+	// §30：注册了平台回调就交给 sing-box（TUN 用平台的 fd、出站 protect、默认网络由平台推送）；box.New 从 ctx 取。
+	if h := zsPlat.currentHooks(); h != nil {
+		service.MustRegister[adapter.PlatformInterface](ctx, newZsPlatform(h, tunFd))
+	}
 	opts, err := json.UnmarshalExtendedContext[option.Options](ctx, []byte(cfg))
 	if err != nil {
 		cancel()
@@ -90,7 +100,7 @@ func startSingboxLocked(homeDir, cfg string) error {
 		cancel()
 		return err
 	}
-	sbInstance, sbCancel, sbHome = inst, cancel, homeDir
+	sbInstance, sbCancel, sbHome, sbTunFd = inst, cancel, homeDir, tunFd
 	sbTraffic = service.PtrFromContext[trafficcontrol.Manager](ctx)
 	sbLastUp, sbLastDn, sbLastAt = 0, 0, time.Now()
 	return nil
@@ -107,9 +117,12 @@ func singboxReload(cfg string) error {
 	if sbInstance == nil {
 		return errors.New(errNotRunning + " sing-box is not running")
 	}
-	home := sbHome
+	home, fd := sbHome, sbTunFd
+	if fd >= 0 && zsPlat.currentHooks() == nil {
+		return errors.New(errPlatformRequired + " platform callbacks were cleared while sing-box runs a tun (zs_set_platform)")
+	}
 	stopSingboxLocked()
-	return startSingboxLocked(home, cfg)
+	return startSingboxLocked(home, cfg, fd)
 }
 
 func singboxStop() {
@@ -122,7 +135,7 @@ func stopSingboxLocked() {
 	if sbInstance != nil {
 		sbInstance.Close()
 		sbCancel()
-		sbInstance, sbCancel, sbTraffic = nil, nil, nil
+		sbInstance, sbCancel, sbTraffic, sbTunFd = nil, nil, nil, -1
 	}
 }
 

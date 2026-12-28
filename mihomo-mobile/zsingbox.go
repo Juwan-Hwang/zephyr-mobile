@@ -10,6 +10,9 @@ package main
 //	int   zs_running(void)
 //	void  zs_traffic(int64_t* up_bps, int64_t* down_bps, int64_t* up_total, int64_t* down_total)  // 同 zm_traffic；需配置里有 clash_api
 //
+// 平台回调（契约 §30，zsplatform.go）：zs_set_platform / zs_update_interfaces / zs_update_default_interface；
+// 注册后 zs_start 的 tun_fd >= 0 才可用。
+//
 // 错误串以 §27.f 的前缀开头（"kernel_unavailable: …"），平台按前缀映射 ErrorCode。
 
 /*

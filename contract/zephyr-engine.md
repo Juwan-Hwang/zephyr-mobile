@@ -226,6 +226,7 @@ v0.1 追加：`stale_token`（查询句柄已淘汰，UI 重新 queryNodes 即�
 - v0.14（2026-12-29）追加 §27：内核选择（3.0 多内核）——`KernelKind`（mihomo 默认 / singbox）与设置项 `kernel`、能力矩阵 `KernelCaps` / `availableKernels`、`zs_*` C 导出（默认构建为桩）、sing-box clash_api 控制面（loopback TCP + secret）、`runtimeConfigFor` / `RuntimeConfig`、不支持节点的处理、ErrorCode `kernel_unavailable` / `kernel_unsupported`、构建变体 `--with-singbox` / `ZEPHYR_KERNELS`。只追加，不改名。
 - v0.15（2026-12-29）追加 §28：WebRTC 防泄漏（移植桌面 92b2d229 `inject_webrtc_leak_protection_rules`）——`RuntimeOptions.webrtcLeakProtection`（默认 false），开启时 `rules` 最前面插入 STUN UDP 3478 / 19302 走代理目标的两条规则；设置项 `webrtcLeakProtection`（§16.c 追加一行，热重载）。只追加，不改名。
 - v0.16（2026-12-29）追加 §29：后台订阅更新后的重载条件（移植桌面 f157078f）——`SubscriptionDiff.contentChanged` / `isActive`（可选，UniFFI 默认 false），隧道运行中仅当（`isActive && contentChanged`）或重新生成的运行配置文本与当前不同才 `reloadConfig`；三端列。只追加，不改名。
+- v0.17（2026-12-29）追加 §30：§27 补充——sing-box 平台回调 C ABI（`zs_set_platform` / `zs_update_interfaces` / `zs_update_default_interface`），`zs_start` 的 `tun_fd` 经平台回调交给 sing-box（§27.c 第二步）。只追加，不改名。
 - v0.10（2026-11-26）追加 §22：`setActiveSubscription`（订阅列表点选设为生效订阅）；U27 修订——折叠的「错误详情」可显示经 `redactDiagnostic` 脱敏的原文。只追加，不改名。
 - v0.5（2026-11-21）追加 §17：鸿蒙（HarmonyOS，角色 D，#241）列——§11 平台层、§16.a②④⑤、§16.f、§16.i④ 的鸿蒙行为，鸿蒙平台差异（无控制中心磁贴、无实况窗、无换图标），导航结构与内部深链的决定。只追加，不改名。
 
@@ -1428,3 +1429,61 @@ record SubscriptionDiff { …, contentChanged: Bool = false, isActive: Bool = fa
 |---|---|---|---|
 | 现状 | `updateSubscription` / `updateAll` 隧道连接时**总是**重写配置并重载 | 已符合：`updateDue` 仅在配置变化时重载（`reloadIfRunning(onlyIfChanged = true)`） | 尚无后台自动更新；#362 的手动更新已只在变化时重载 |
 | 需要改动 | 按 29.c 用 `contentChanged` / `isActive` 门控（或比较生成的配置文本），不变则跳过 `reloadTunnelIfRunning` | 无；可选采用两个字段省去一次配置生成 | 后续加后台自动更新时按 29.c 实现 |
+
+## 30. v0.17 追加（2026-12-29，§27 补充 — 平台回调，#1，只追加）
+
+§27.c 的"第二步"。编号说明：§28 = v0.15 WebRTC 防泄漏，§29 = v0.16 后台订阅更新按需重载（两者与本节并行开发、先合入）。实现：`mihomo-mobile/zsplatform.go`（C 导出）、`zsplatform_state.go`（状态与解析，两种构建都编）、`zsplatform_singbox.go`（接 sing-box `adapter.PlatformInterface`，仅 `with_singbox`）。
+
+### 30.a C ABI（写进 libzmihomo.h，默认构建同样导出）
+```
+typedef int   (*zs_protect_fn)(void* ctx, int fd);
+typedef char* (*zs_find_owner_fn)(void* ctx, int ip_protocol, const char* src_ip, int src_port,
+                                  const char* dst_ip, int dst_port);
+
+char* zs_set_platform(zs_protect_fn protect, zs_find_owner_fn find_owner, void* ctx);   // protect = NULL：清除回调
+char* zs_update_interfaces(const char* interfaces_json);                                 // 30.d
+char* zs_update_default_interface(const char* name, int index, int expensive, int constrained);  // index = -1：无网络
+```
+- 返回 `NULL` = 成功，否则错误串（§27.f 前缀），一律 `zm_free`。默认构建（没编 sing-box）三个函数都返回 `kernel_unavailable:`，符号表 / 鸿蒙导出检查不随变体变化（导出检查按 `//export` 自动收录）。
+- `ctx` 原样回传给两个回调，Go 不解引用、不释放；平台保证在清除回调（`zs_set_platform(NULL, NULL, NULL)`）并 `zs_stop` 之前 `ctx` 一直有效。
+- `find_owner` 可为 `NULL`（= 不支持按应用识别，sing-box 的 `package_name` / `user_id` 规则不命中）。
+
+### 30.b 调用顺序与生效时机
+1. `zs_set_platform(protect, find_owner, ctx)`——在 `zs_start` 之前；回调在 `zs_start` / `zs_reload` 时取快照，运行中再调 `zs_set_platform` 只影响下一次 start / reload。
+2. `zs_update_interfaces(json)`，再 `zs_update_default_interface(...)`——启动前推一次当前状态；之后底层网络每次变化（`ConnectivityManager.NetworkCallback` 的 onAvailable / onLost / onLinkPropertiesChanged / onCapabilitiesChanged）都推，**先网卡列表、后默认网络**（默认网卡按 `index` 在最新列表里找，找不到只记日志、不切换）。可在 start 前后任意时刻调，运行中的 sing-box 立刻收到（重读网卡、默认网卡变了才通知出站，必要时断开旧连接重拨）。没推过网卡列表时 sing-box 自己枚举（桌面 / CI 可用；Android 11+ 普通应用读不到 netlink，**Android 必须推**）。没推过默认网络时视为未知，出站等到有默认网络。
+3. `zs_start(home, config, tun_fd)`：
+   - 没注册回调时 `tun_fd >= 0` → `platform_required:`（同 §27.c 第一步）；`tun_fd < 0` 照常（冒烟、本地代理）。
+   - 注册了回调：配置有 `tun` 入站 → 用 `tun_fd`（见 30.c）；配置有 `tun` 入站但 `tun_fd < 0` → `platform_required:`；配置没有 `tun` 入站时 `tun_fd` 被忽略。
+   - `fd` 不是 TUN 设备（`TUNGETIFF` 失败）→ 错误串含 `tun`，内核保持停止。
+4. `zs_reload(config)` 沿用上次 `zs_start` 的 `tun_fd`；若此时回调已被清除而 `tun_fd >= 0` → `platform_required:`，内核保持停止。
+5. `zs_stop()` 之后平台才可关闭 `tun_fd`、清除回调、释放 `ctx`。
+
+### 30.c fd 所有权
+- **`tun_fd` 归平台**（`VpnService.Builder.establish()` 的 `ParcelFileDescriptor`）。Go 在每次打开 TUN 入站时 `dup()` 一份交给 sing-tun，内核停止 / 重载时关闭的只是副本；平台在 `zs_stop` 返回后自行 `close` 原 fd（Android：`ParcelFileDescriptor.close()`，**不要** `detachFd()` 后丢掉）。
+- TUN 的地址 / 路由 / MTU / DNS / 分应用由平台的 `VpnService.Builder` 决定，sing-box 不建网卡、不改路由。配置里 `tun` 入站的 `address` 须与 Builder 一致（用于识别本机地址）；`include_uid` / `exclude_uid` / `include_android_user` 在 `tun` 入站里出现 → 启动失败（分应用只在 Builder 的 `addAllowedApplication` / `addDisallowedApplication` 做）。
+- `protect(ctx, fd)` 里的 `fd` 归 Go：只在回调期间有效，平台**不得** `close`、不得保存。
+
+### 30.d `zs_update_interfaces` 的 JSON
+```json
+[{"name":"wlan0","index":30,"mtu":1500,"addresses":["192.168.1.5/24","fe80::1/64"],
+  "flags":69,"type":"wifi","dns":["192.168.1.1"],"metered":false}]
+```
+- `name`（非空）、`index`（> 0，`NetworkInterface.getIndex()`）必填；`addresses` 为 CIDR（`LinkAddress.toString()` 即可）；`flags` 为 Linux `IFF_*` 位（`IFF_UP` = 0x1，`IFF_BROADCAST` = 0x2，`IFF_LOOPBACK` = 0x8，`IFF_POINTOPOINT` = 0x10，`IFF_RUNNING` = 0x40，`IFF_MULTICAST` = 0x1000）；`type` ∈ `wifi` / `cellular` / `ethernet` / `other`（大小写不敏感，缺省 `other`）；`metered` = 计费网络。同名网卡只取第一块。任何一项不合法 → 整份拒收（返回错误串，状态不变）。
+- 只列底层网络（不含本 VPN 的 tun）。`zs_update_default_interface` 的 `expensive` / `constrained` 对应 `!NET_CAPABILITY_NOT_METERED` / Data Saver（`RESTRICT_BACKGROUND_STATUS_ENABLED`），只作用于默认网卡。
+
+### 30.e 回调语义与线程
+- 回调在 Go 的工作线程上**同步**调用，可能并发、可能来自任意线程：实现必须线程安全；JNI 实现需 `AttachCurrentThread`（建议缓存 `JavaVM*`，线程结束不必 detach：Go 线程长驻）。
+- `protect(ctx, fd)`：每个出站 socket 在 connect / 首包前调用一次（TCP、UDP、DNS 上游都算）。Android 实现 = `VpnService.protect(fd)`；返回 0 = 已保护，非 0 = 失败，该连接以错误结束（**fail-closed**，不退回默认路由，防回环 / 泄漏）。不得阻塞（不做网络 IO、不弹 UI）；`VpnService` 已销毁时返回非 0。
+- `find_owner(ctx, ip_protocol, src_ip, src_port, dst_ip, dst_port)`：`ip_protocol` 6 = TCP、17 = UDP；地址为文本（IPv4 点分 / IPv6）。返回 `malloc` 的 UTF-8 JSON `{"uid":10123,"packages":["com.example"]}`（Go 用 `free` 释放），查不到返回 `NULL`。Android 实现 = `ConnectivityManager.getConnectionOwnerUid` + `PackageManager.getPackagesForUid`（API 29+；更低版本返回 `NULL`）。可能被频繁调用，平台可按 uid 缓存包名。
+- 网络推送函数（`zs_update_*`）可在任意线程调用；Go 在调用线程上同步通知运行中的 sing-box，耗时短但不为零，**不要**在主线程的 `NetworkCallback` 里做别的重活。
+
+### 30.f 错误码（§27.f 补充）
+- `platform_required:` 的含义扩为：没注册平台回调就传了 `tun_fd >= 0`；或注册了回调、配置有 `tun` 入站却 `tun_fd < 0`；或 `zs_reload` 时回调已被清除。仍映射 `internal`（平台调用顺序的 bug）。
+- `zs_update_*` 的 JSON / 参数错误：无前缀，映射 `internal`，诊断日志带错误串。
+
+### 30.g 三端列
+| | iOS（B） | Android（C） | 鸿蒙（D） |
+|---|---|---|---|
+| 必须改动 | 无（门控未开） | 无（不调 = 只能 `tun_fd = -1`） | 无（3.0 只上 mihomo） |
+| 合并变体接入 | 等门控 | VPN 进程：JNI 实现 `protect`（`VpnService.protect`）、`find_owner`（可选）；`NetworkCallback` 推 `zs_update_interfaces` / `zs_update_default_interface`；`RuntimeConfig.kernel == singbox` 时 `zs_set_platform` → `zs_start(home, config, fd)`；停时 `zs_stop` → 清除回调 → 关 fd | 不适用 |
+- MockEngine：无改动。
