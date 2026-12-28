@@ -31,6 +31,14 @@ class ErrorMappingTest {
         Row(Kind.INVALID, "x", Call.OVERRIDE_HOST, ErrorCode.RULE_INPUT_INVALID),
         Row(Kind.INVALID, "x", Call.CONNECTION_TRACE, ErrorCode.RULE_INPUT_INVALID),
         Row(Kind.INVALID, "x", Call.SET_SCENE_NODE_FILTER, ErrorCode.RULE_INPUT_INVALID),
+        // §26.e: setOverrideScript's Invalid starting override_invalid: → override_invalid; any other Invalid stays internal
+        Row(Kind.INVALID, "v1=override_invalid: syntax: Unexpected token", Call.SET_OVERRIDE_SCRIPT, ErrorCode.OVERRIDE_INVALID),
+        Row(Kind.INVALID, "override_invalid: timeout: 3s", Call.SET_OVERRIDE_SCRIPT, ErrorCode.OVERRIDE_INVALID),
+        Row(Kind.INVALID, "x", Call.SET_OVERRIDE_SCRIPT, ErrorCode.INTERNAL),
+        Row(Kind.INVALID, "override_invalid: syntax: x", Call.OTHER, ErrorCode.INTERNAL),
+        Row(Kind.SUBSCRIPTION_NOT_FOUND, "x", Call.SET_OVERRIDE_SCRIPT, ErrorCode.SUBSCRIPTION_NOT_FOUND),
+        Row(Kind.IO, "ENOSPC", Call.SET_OVERRIDE_SCRIPT, ErrorCode.STORAGE_FULL),
+        Row(Kind.SUBSCRIPTION_INVALID, "x", Call.TEST_OVERRIDE_SCRIPT, ErrorCode.SUBSCRIPTION_INVALID),
         // Corrupt: internal (startup nodeIndex / ruleStats rebuild once first, then internal)
         Row(Kind.CORRUPT, "节点文件截断", Call.OTHER, ErrorCode.INTERNAL),
         Row(Kind.CORRUPT, "节点文件截断", Call.NODE_INDEX, ErrorCode.INTERNAL),

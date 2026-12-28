@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.filter
 import com.zephyr.core.mobile.ProxyMode as CoreMode
 import com.zephyr.engine.ErrorCode
 import com.zephyr.engine.ImportSource
+import com.zephyr.engine.OverrideScriptErrorKind
+import com.zephyr.engine.OverrideScriptLog
+import com.zephyr.engine.OverrideScriptRun
 import com.zephyr.engine.Subscription
 import com.zephyr.engine.SubscriptionsSummary
 import com.zephyr.engine.LayerKind
@@ -388,6 +391,61 @@ class CoreEngine(
      * subscription and reloads (§16.b ③: not running → the next start reads it; connecting → queued; a failed reload
      * is `core_crashed`, the new order stays saved).
      */
+    // ── Contract §26: override script ───────────────────────────────────────────────────────────────
+    /** §26.b / §26.f: false without the native core or when it was built without the `script` feature. */
+    override fun overrideScriptSupported(): Boolean =
+        core != null && runCatching { com.zephyr.core.mobile.overrideScriptSupported() }.getOrDefault(false)
+
+    override suspend fun overrideScript(subscriptionId: String): String? {
+        val c = core ?: return fallback.overrideScript(subscriptionId)
+        return withContext(io) { wrap { c.overrideScript(subscriptionId) } }
+    }
+
+    override suspend fun overrideScriptStatus(subscriptionId: String): OverrideScriptRun? {
+        val c = core ?: return fallback.overrideScriptStatus(subscriptionId)
+        return withContext(io) { wrap { c.overrideScriptStatus(subscriptionId) } }?.let(::scriptRun)
+    }
+
+    /**
+     * §26.b: core runs the script on the raw body and saves it (a failing script changes nothing → `override_invalid`).
+     * Then §16.b ③ like a subscription update: not running → nothing; connecting → queued; connected → rebuild + reload
+     * when the config changed. A failed reload calls `undoOverrideScript` (old script, effective body and status back,
+     * not re-run) and rethrows (`core_crashed` for `zm_reload`).
+     */
+    override suspend fun setOverrideScript(subscriptionId: String, source: String?): OverrideScriptRun? {
+        val c = core ?: return fallback.setOverrideScript(subscriptionId, source)
+        val src = source?.takeIf { it.isNotBlank() }
+        val run = withContext(io) { wrap(ErrorMapping.Call.SET_OVERRIDE_SCRIPT) { c.setOverrideScript(subscriptionId, src) } }
+        afterScriptChange()
+        try {
+            reloadIfRunning(onlyIfChanged = true)
+        } catch (t: Throwable) {
+            withContext(io) { runCatching { c.undoOverrideScript(subscriptionId) }.onFailure { android.util.Log.w("Zephyr", "undoOverrideScript failed: ${it.message}") } }
+            afterScriptChange()
+            throw t
+        }
+        run?.message?.let { m -> android.util.Log.i("Zephyr", "override script: ${redactDiagnostic(m)}") }
+        return run?.let(::scriptRun)
+    }
+
+    /** The node library and subscription rules (layer 2) were rebuilt from the new effective body. */
+    private suspend fun afterScriptChange() {
+        invalidateLibrary()
+        invalidateRules()
+        runCatching { refreshSubs() }
+        scenesBump.value++
+    }
+
+    private fun scriptRun(r: com.zephyr.core.mobile.OverrideScriptRun) = OverrideScriptRun(
+        ok = r.ok,
+        error = r.error?.let { e -> OverrideScriptErrorKind.entries.firstOrNull { it.name == e.name } },
+        message = r.message,
+        logs = r.logs.map { OverrideScriptLog(it.level, it.message) },
+        ignoredKeys = r.ignoredKeys,
+        durationMs = r.durationMs.toLong(),
+        nodeCount = r.nodeCount,
+    )
+
     override suspend fun setActiveSubscription(id: String): List<Subscription> {
         val c = core ?: return if (mockData) fallback.setActiveSubscription(id) else throw noCore()
         val (before, list) = withContext(io) {

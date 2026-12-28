@@ -88,6 +88,15 @@ fun SubscriptionsScreen(back: BackTo = BackTo.LIBRARY, onBack: () -> Unit, onImp
     // Contract §18.b state.failed: a subscription whose last update from this page failed shows "失败" in its row
     // (red dot + text, in place of the expiry) until updating that subscription succeeds (iOS SubscriptionsModel.failedUpdates).
     var failedUpdates by remember { mutableStateOf(emptySet<String>()) }
+    // Contract §26: override script per subscription (entry hidden when this build has no script engine).
+    val scriptSupported = remember(engine) { engine.overrideScriptSupported() }
+    var scriptSub by remember { mutableStateOf<com.zephyr.engine.Subscription?>(null) }
+    var scriptBump by remember { mutableStateOf(0) }
+    val scriptStatus by produceState(emptyMap<String, com.zephyr.engine.OverrideScriptRun>(), subs, scriptBump) {
+        value = if (!scriptSupported) emptyMap()
+        else subs.mapNotNull { s -> runCatching { engine.overrideScriptStatus(s.id) }.getOrNull()?.let { s.id to it } }.toMap()
+    }
+    val scriptSkipped = scriptStatus.filterValues { !it.ok }.keys
     fun updateOne(s: com.zephyr.engine.Subscription) = scope.launch {
         busyId = s.id
         runCatching { engine.updateSubscription(s.id) }
@@ -198,7 +207,8 @@ fun SubscriptionsScreen(back: BackTo = BackTo.LIBRARY, onBack: () -> Unit, onImp
                     )
                     val armed = pendingDelete == s.id
                     SwipeActionsRow(
-                        listOf(
+                        listOfNotNull(
+                            if (scriptSupported) SwipeAction(stringResource(R.string.subs_swipe_script), c.surface4, onColor = c.text1) { scriptSub = s } else null,
                             SwipeAction(stringResource(if (busyId == s.id) R.string.subs_swipe_updating else R.string.subs_swipe_update), c.swipeUpdate, onColor = c.onSwipe) { requestUpdate(s) },
                             // Destructive: first tap arms and keeps the row open on "确认删除", second tap deletes
                             // (audit U15: arming used to close the row, hiding the confirmation). No engine undo.
@@ -240,6 +250,11 @@ fun SubscriptionsScreen(back: BackTo = BackTo.LIBRARY, onBack: () -> Unit, onImp
                                     if (soon) { Box(Modifier.size(6.dp).background(if (expired) c.danger else c.warning, CircleShape)); Spacer(Modifier.width(5.dp)) }
                                     ZText(ZFormat.expires(res, at, now, expired = stringResource(R.string.state_expired)), style = ZTheme.type.footnote, color = if (expired) c.dangerText else if (soon) c.warningText else c.text3, maxLines = 1)
                                 }
+                            }
+                            // §26.b: the last update skipped this subscription's script (red dot + text; the rest updated).
+                            if (s.id in scriptSkipped) Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(6.dp).background(c.danger, CircleShape)); Spacer(Modifier.width(5.dp))
+                                ZText(stringResource(R.string.subs_script_skipped_short), style = ZTheme.type.footnote, color = c.dangerText, maxLines = 1)
                             }
                             Spacer(Modifier.height(10.dp))
                             val u = s.usedBytes; val t = s.totalBytes
@@ -289,7 +304,14 @@ fun SubscriptionsScreen(back: BackTo = BackTo.LIBRARY, onBack: () -> Unit, onImp
             Spacer(Modifier.height(48.dp))
         }
     }
-    AllSubscriptionsSheet(showAll, subs, now, activeId, onActivate = { activate(it) }, onDismiss = { showAll = false })
+    AllSubscriptionsSheet(
+        showAll, subs, now, activeId, onActivate = { activate(it) }, onDismiss = { showAll = false },
+        onScript = if (scriptSupported) ({ scriptSub = it }) else null, scriptSkipped = scriptSkipped,
+    )
+    OverrideScriptSheet(
+        scriptSub, scriptSub?.let { scriptStatus[it.id] }, onDismiss = { scriptSub = null },
+        onChanged = { t -> scriptBump++; onNotice(t) },
+    )
     }
 }
 
@@ -302,6 +324,9 @@ private fun androidx.compose.foundation.layout.BoxScope.AllSubscriptionsSheet(
     activeId: String?,
     onActivate: (com.zephyr.engine.Subscription) -> Unit,
     onDismiss: () -> Unit,
+    /** §26: swipe → 脚本 on every row; null when this build has no script engine. */
+    onScript: ((com.zephyr.engine.Subscription) -> Unit)? = null,
+    scriptSkipped: Set<String> = emptySet(),
 ) {
     val c = ZTheme.colors
     val res = LocalResources.current
@@ -310,14 +335,20 @@ private fun androidx.compose.foundation.layout.BoxScope.AllSubscriptionsSheet(
             subs.forEachIndexed { i, s ->
                 if (i > 0) ZDivider()
                 val active = s.id == activeId
-                ZSettingsRow(
+                val row: @Composable () -> Unit = { ZSettingsRow(
                     s.name,
                     // §22.a: tap = make it the active subscription; the active one leads its line with "当前".
                     modifier = Modifier.semantics { selected = active },
                     onClick = { onActivate(s) },
                     subtitle = (if (active) stringResource(R.string.common_current) + " · " else "") + pluralStringResource(R.plurals.common_node_count, s.nodeCount.toPluralCount(), ZFormat.grouped(s.nodeCount)) +
-                        (s.expiresAt?.let { " · " + ZFormat.expires(res, it, now, expired = stringResource(R.string.state_expired)) } ?: ""),
+                        (s.expiresAt?.let { " · " + ZFormat.expires(res, it, now, expired = stringResource(R.string.state_expired)) } ?: "") +
+                        (if (s.id in scriptSkipped) " · " + stringResource(R.string.subs_script_skipped_short) else ""),
                     value = s.remainingBytes?.let(ZFormat::bytesText),
+                ) }
+                if (onScript == null) row()
+                else SwipeActionsRow(
+                    listOf(SwipeAction(stringResource(R.string.subs_swipe_script), c.surface4, onColor = c.text1) { onScript(s) }),
+                    resetKey = subs.size, content = row,
                 )
             }
         }
