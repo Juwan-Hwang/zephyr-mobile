@@ -1472,10 +1472,10 @@ char* zs_update_default_interface(const char* name, int index, int expensive, in
 - 只列底层网络（不含本 VPN 的 tun）。`zs_update_default_interface` 的 `expensive` / `constrained` 对应 `!NET_CAPABILITY_NOT_METERED` / Data Saver（`RESTRICT_BACKGROUND_STATUS_ENABLED`），只作用于默认网卡。
 
 ### 30.e 回调语义与线程
-- 回调在 Go 的工作线程上**同步**调用，可能并发、可能来自任意线程：实现必须线程安全；JNI 实现需 `AttachCurrentThread`（建议缓存 `JavaVM*`，线程结束不必 detach：Go 线程长驻）。
-- `protect(ctx, fd)`：每个出站 socket 在 connect / 首包前调用一次（TCP、UDP、DNS 上游都算）。Android 实现 = `VpnService.protect(fd)`；返回 0 = 已保护，非 0 = 失败，该连接以错误结束（**fail-closed**，不退回默认路由，防回环 / 泄漏）。不得阻塞（不做网络 IO、不弹 UI）；`VpnService` 已销毁时返回非 0。
+- 回调在 Go 的工作线程上**同步**调用，可能并发、可能来自任意线程：实现必须线程安全；JNI 实现需 `AttachCurrentThread`：缓存 `JavaVM*`，`GetEnv` 返回 `JNI_EDETACHED` 时 attach，并用 `pthread_key_create` 的析构函数在该线程退出时 `DetachCurrentThread`（Android JNI 要求 attach 过的线程退出前 detach；Go 的线程一般长驻，但不保证）。
+- `protect(ctx, fd)`：每个出站 socket 在 connect / 首包前调用一次（TCP、UDP、DNS 上游都算）。注册了回调时 Go 强制打开 `route.auto_detect_interface`（sing-box 只在它开着时才对出站调平台 protect），core 渲染不必写；出站显式写了 `bind_interface` / `netns` 的不经 protect（不要这样渲染）。Android 实现 = `VpnService.protect(fd)`；返回 0 = 已保护，非 0 = 失败，该连接以错误结束（**fail-closed**，不退回默认路由，防回环 / 泄漏）。不得阻塞（不做网络 IO、不弹 UI）；`VpnService` 已销毁时返回非 0。
 - `find_owner(ctx, ip_protocol, src_ip, src_port, dst_ip, dst_port)`：`ip_protocol` 6 = TCP、17 = UDP；地址为文本（IPv4 点分 / IPv6）。返回 `malloc` 的 UTF-8 JSON `{"uid":10123,"packages":["com.example"]}`（Go 用 `free` 释放），查不到返回 `NULL`。Android 实现 = `ConnectivityManager.getConnectionOwnerUid` + `PackageManager.getPackagesForUid`（API 29+；更低版本返回 `NULL`）。可能被频繁调用，平台可按 uid 缓存包名。
-- 网络推送函数（`zs_update_*`）可在任意线程调用；Go 在调用线程上同步通知运行中的 sing-box，耗时短但不为零，**不要**在主线程的 `NetworkCallback` 里做别的重活。
+- 网络推送函数（`zs_update_*`）可在任意线程调用（并发调用时按到达顺序串行处理，以最后一次推送的状态为准）；Go 在调用线程上同步通知运行中的 sing-box，耗时短但不为零，**不要**在主线程的 `NetworkCallback` 里做别的重活。
 
 ### 30.f 错误码（§27.f 补充）
 - `platform_required:` 的含义扩为：没注册平台回调就传了 `tun_fd >= 0`；或注册了回调、配置有 `tun` 入站却 `tun_fd < 0`；或 `zs_reload` 时回调已被清除。仍映射 `internal`（平台调用顺序的 bug）。

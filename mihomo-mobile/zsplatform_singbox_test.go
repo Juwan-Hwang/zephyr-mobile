@@ -61,8 +61,23 @@ func TestSingboxPlatformTunFd(t *testing.T) {
 		singboxStop()
 		t.Fatal("tun_fd = -1 且配置有 tun 入站，应失败")
 	}
-	if !strings.Contains(err.Error(), errPlatformRequired) {
-		t.Fatalf("want %q in %v", errPlatformRequired, err)
+	if !strings.HasPrefix(err.Error(), errPlatformRequired) {
+		t.Fatalf("want %q prefix (§30.f), got %v", errPlatformRequired, err)
+	}
+	// 运行中清除回调再 reload（tun fd 在用）→ platform_required，且内核停下
+	if err := singboxStart(t.TempDir(), sbDirect, int(r.Fd())); err != nil {
+		t.Fatal(err)
+	}
+	zsPlat.setHooks(nil)
+	if err := singboxReload(sbDirect); err == nil || !strings.HasPrefix(err.Error(), errPlatformRequired) {
+		t.Fatalf("清除回调后 reload：want %q prefix, got %v", errPlatformRequired, err)
+	}
+	mu.Lock()
+	running = singboxRunningLocked()
+	mu.Unlock()
+	if running {
+		singboxStop()
+		t.Fatal("清除回调后 reload 失败，内核应停止")
 	}
 }
 
