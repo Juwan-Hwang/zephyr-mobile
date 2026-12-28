@@ -17,6 +17,9 @@ export type ImportPayloadKind = 'zephyr' | 'clashInstall' | 'url';
 
 export type LayerKind = 'override' | 'subscription' | 'domain' | 'ip';
 
+/** 失败类别（契约 §26.c）。平台按它选文案；对应 ErrorCode 一律 `override_invalid`（§26.e）。 */
+export type OverrideScriptErrorKind = 'syntax' | 'runtime' | 'timeout' | 'memory' | 'bad_return' | 'rejected' | 'too_large' | 'invalid_output' | 'unsupported';
+
 export type ProxyMode = 'rule' | 'global' | 'direct';
 
 export type SceneKind = 'ai' | 'video' | 'other' | 'custom';
@@ -255,6 +258,31 @@ export interface NodeRow {
   uhd: boolean;
 }
 
+export interface OverrideScriptLog {
+  /** debug / info / warn / error */
+  level: string;
+  message: string;
+}
+
+/** 一次脚本执行的结果（契约 §26.a）。 */
+export interface OverrideScriptRun {
+  ok: boolean;
+  error?: OverrideScriptErrorKind;
+  /** 引擎原文（只进日志 / 折叠的错误详情，§16.b ①） */
+  message?: string;
+  /** 脚本 `log.*` 输出（最多 200 条） */
+  logs: OverrideScriptLog[];
+  /** 脚本改了但被恢复的键（[`FORBIDDEN_KEYS`]），只有键名 */
+  ignoredKeys: string[];
+  durationMs: number;
+  /** 生效正文的节点数（失败为 0） */
+  nodeCount: number;
+  /** 相对脚本输入（原始正文）的增减 */
+  diff?: SubscriptionDiff;
+  /** 生效正文 YAML（只有 `testOverrideScript` 填；状态里恒为 null） */
+  outputYaml?: string;
+}
+
 export interface PolicyGroup {
   name: string;
   groupType: GroupType;
@@ -481,6 +509,9 @@ export function isPublicFetchAddress(ip: string): boolean;
 /** contract §15：`parseImportPayload(payload) -> ImportPayload`。无法识别 / 校验失败 → `Invalid` / `SubscriptionInvalid`。 */
 export function parseImportPayload(payload: string): ImportPayload;
 
+/** 本构建是否带脚本引擎（feature `script`）。false 时平台隐藏「覆写脚本」入口（如鸿蒙默认构建）。 */
+export function overrideScriptSupported(): boolean;
+
 export class MobileCore {
   /** dataDir：应用沙箱 filesDir 下的目录；失败抛 Error。 */
   constructor(dataDir: string);
@@ -599,6 +630,16 @@ export class MobileCore {
   /** 该 host 走哪个场景（内置应用目录），用于轨迹页"场景"一栏。 */
   sceneForHost(host: string): string | null;
   storageInfo(): StorageInfo;
+  /** 设置（Some）或清除（None / 空白）订阅的覆写脚本，立即对该订阅的原始正文执行并重建节点库、同步订阅规则。 脚本失败 → `Invalid("override_invalid: <类别>: …")`，不做任何改动（平台映射为 `override_invalid`，§26.e）。 成功返回执行记录（diff 相对设置前的生效正文）；清除返回 None。隧道运行中平台随后重写配置并 reload（§16.b ③）。 */
+  setOverrideScript(subscriptionId: string, source: string | undefined): Promise<OverrideScriptRun | null>;
+  /** 撤销该订阅最近一次成功的 `setOverrideScript`（§16.b ③ 重载失败时的回滚）：原样恢复旧脚本、旧生效正文与旧状态， 不重跑脚本（旧脚本在最近一次更新时已被跳过也能恢复）；随后重建节点库、同步订阅规则。 只限本进程内最近一次、且之后没有更新 / 删除该订阅或改动别的订阅脚本；否则 `Invalid`。 */
+  undoOverrideScript(subscriptionId: string): Promise<void>;
+  /** 订阅当前的覆写脚本源码；没有为 None。 */
+  overrideScript(subscriptionId: string): string | null;
+  /** 最近一次物化（设置脚本 / 更新订阅）时脚本的执行记录；没有脚本为 None。 `ok = false` 表示最近一次更新时脚本失败、已跳过（订阅照常用原始正文），UI 标红。 */
+  overrideScriptStatus(subscriptionId: string): OverrideScriptRun | null;
+  /** 试运行：对 `sample_yaml`（订阅正文，可为 base64 / JSON，先按导入规则规整）执行脚本，不落盘。 脚本失败体现在返回值（`ok = false` + `error`），不抛错；正文本身无效才抛 `SubscriptionInvalid`。 成功时 `output_yaml` 是生效正文，`diff` 相对规整后的样本。 */
+  testOverrideScript(source: string, sampleYaml: string): Promise<OverrideScriptRun>;
 }
 
 export class MihomoClient {

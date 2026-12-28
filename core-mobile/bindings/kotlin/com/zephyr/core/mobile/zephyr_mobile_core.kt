@@ -765,6 +765,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_func_parse_import_payload(
     ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_func_override_script_supported(
+    ): Int
     external fun uniffi_zephyr_mobile_core_checksum_func_unlock_catalog(
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_cached_latencies(
@@ -902,6 +904,16 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_scene_source_quiet(
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_storage_info(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_override_script(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_override_script_status(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_override_script(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_test_override_script(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_undo_override_script(
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_unlock(
     ): Int
@@ -1109,6 +1121,16 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_storage_info(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_override_script(`ptr`: Long,`subscriptionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_override_script_status(`ptr`: Long,`subscriptionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_override_script(`ptr`: Long,`subscriptionId`: RustBuffer.ByValue,`source`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_test_override_script(`ptr`: Long,`source`: RustBuffer.ByValue,`sampleYaml`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_undo_override_script(`ptr`: Long,`subscriptionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_record_unlock(`ptr`: Long,`nodeId`: Long,`results`: RustBuffer.ByValue,`nowMillis`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_unlock_probe_definition(`ptr`: Long,`nodeId`: Long,uniffi_out_err: Pointer, 
@@ -1167,6 +1189,8 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_zephyr_mobile_core_fn_func_parse_import_payload(`payload`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_func_override_script_supported(uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_zephyr_mobile_core_fn_func_unlock_catalog(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_zephyr_mobile_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
@@ -1301,6 +1325,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_func_parse_import_payload() and 0xFFFF) != 9072) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_func_override_script_supported() and 0xFFFF) != 23926) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_func_unlock_catalog() and 0xFFFF) != 1319) {
@@ -1508,6 +1535,21 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_storage_info() and 0xFFFF) != 64872) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_override_script() and 0xFFFF) != 39706) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_override_script_status() and 0xFFFF) != 39858) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_override_script() and 0xFFFF) != 30096) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_test_override_script() and 0xFFFF) != 6102) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_undo_override_script() and 0xFFFF) != 986) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_record_unlock() and 0xFFFF) != 51917) {
@@ -2916,6 +2958,38 @@ public interface MobileCoreInterface {
     fun `storageInfo`(): StorageInfo
     
     /**
+     * 订阅当前的覆写脚本源码；没有为 None。
+     */
+    fun `overrideScript`(`subscriptionId`: kotlin.String): kotlin.String?
+    
+    /**
+     * 最近一次物化（设置脚本 / 更新订阅）时脚本的执行记录；没有脚本为 None。
+     * `ok = false` 表示最近一次更新时脚本失败、已跳过（订阅照常用原始正文），UI 标红。
+     */
+    fun `overrideScriptStatus`(`subscriptionId`: kotlin.String): OverrideScriptRun?
+    
+    /**
+     * 设置（Some）或清除（None / 空白）订阅的覆写脚本，立即对该订阅的原始正文执行并重建节点库、同步订阅规则。
+     * 脚本失败 → `Invalid("override_invalid: <类别>: …")`，不做任何改动（平台映射为 `override_invalid`，§26.e）。
+     * 成功返回执行记录（diff 相对设置前的生效正文）；清除返回 None。隧道运行中平台随后重写配置并 reload（§16.b ③）。
+     */
+    fun `setOverrideScript`(`subscriptionId`: kotlin.String, `source`: kotlin.String?): OverrideScriptRun?
+    
+    /**
+     * 试运行：对 `sample_yaml`（订阅正文，可为 base64 / JSON，先按导入规则规整）执行脚本，不落盘。
+     * 脚本失败体现在返回值（`ok = false` + `error`），不抛错；正文本身无效才抛 `SubscriptionInvalid`。
+     * 成功时 `output_yaml` 是生效正文，`diff` 相对规整后的样本。
+     */
+    fun `testOverrideScript`(`source`: kotlin.String, `sampleYaml`: kotlin.String): OverrideScriptRun
+    
+    /**
+     * 撤销该订阅最近一次成功的 `setOverrideScript`（§16.b ③ 重载失败时的回滚）：原样恢复旧脚本、旧生效正文与旧状态，
+     * 不重跑脚本（旧脚本在最近一次更新时已被跳过也能恢复）；随后重建节点库、同步订阅规则。
+     * 只限本进程内最近一次、且之后没有更新 / 删除该订阅或改动别的订阅脚本；否则 `Invalid`。
+     */
+    fun `undoOverrideScript`(`subscriptionId`: kotlin.String)
+    
+    /**
      * 记下某节点的一次检测结果（覆盖旧的；与旧结果合并由平台决定，只跑了部分 id 时平台先合并再记）。
      * 落盘到数据目录，最多保留 256 个节点。
      */
@@ -4264,6 +4338,104 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface
     }
     )
     }
+    
+
+    
+    /**
+     * 订阅当前的覆写脚本源码；没有为 None。
+     */
+    @Throws(MobileException::class)override fun `overrideScript`(`subscriptionId`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_override_script(
+        it,
+        
+        FfiConverterString.lower(`subscriptionId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 最近一次物化（设置脚本 / 更新订阅）时脚本的执行记录；没有脚本为 None。
+     * `ok = false` 表示最近一次更新时脚本失败、已跳过（订阅照常用原始正文），UI 标红。
+     */
+    @Throws(MobileException::class)override fun `overrideScriptStatus`(`subscriptionId`: kotlin.String): OverrideScriptRun? {
+            return FfiConverterOptionalTypeOverrideScriptRun.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_override_script_status(
+        it,
+        
+        FfiConverterString.lower(`subscriptionId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 设置（Some）或清除（None / 空白）订阅的覆写脚本，立即对该订阅的原始正文执行并重建节点库、同步订阅规则。
+     * 脚本失败 → `Invalid("override_invalid: <类别>: …")`，不做任何改动（平台映射为 `override_invalid`，§26.e）。
+     * 成功返回执行记录（diff 相对设置前的生效正文）；清除返回 None。隧道运行中平台随后重写配置并 reload（§16.b ③）。
+     */
+    @Throws(MobileException::class)override fun `setOverrideScript`(`subscriptionId`: kotlin.String, `source`: kotlin.String?): OverrideScriptRun? {
+            return FfiConverterOptionalTypeOverrideScriptRun.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_set_override_script(
+        it,
+        
+        FfiConverterString.lower(`subscriptionId`),
+        FfiConverterOptionalString.lower(`source`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 试运行：对 `sample_yaml`（订阅正文，可为 base64 / JSON，先按导入规则规整）执行脚本，不落盘。
+     * 脚本失败体现在返回值（`ok = false` + `error`），不抛错；正文本身无效才抛 `SubscriptionInvalid`。
+     * 成功时 `output_yaml` 是生效正文，`diff` 相对规整后的样本。
+     */
+    @Throws(MobileException::class)override fun `testOverrideScript`(`source`: kotlin.String, `sampleYaml`: kotlin.String): OverrideScriptRun {
+            return FfiConverterTypeOverrideScriptRun.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_test_override_script(
+        it,
+        
+        FfiConverterString.lower(`source`),
+        FfiConverterString.lower(`sampleYaml`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 撤销该订阅最近一次成功的 `setOverrideScript`（§16.b ③ 重载失败时的回滚）：原样恢复旧脚本、旧生效正文与旧状态，
+     * 不重跑脚本（旧脚本在最近一次更新时已被跳过也能恢复）；随后重建节点库、同步订阅规则。
+     * 只限本进程内最近一次、且之后没有更新 / 删除该订阅或改动别的订阅脚本；否则 `Invalid`。
+     */
+    @Throws(MobileException::class)override fun `undoOverrideScript`(`subscriptionId`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_undo_override_script(
+        it,
+        
+        FfiConverterString.lower(`subscriptionId`),_status)
+}
+    }
+    
     
 
     
@@ -6020,6 +6192,141 @@ public object FfiConverterTypeNodeRow: FfiConverterRustBuffer<NodeRow> {
             FfiConverterOptionalFloat.write(value.`multiplier`, buf)
             FfiConverterUShort.write(value.`subscription`, buf)
             FfiConverterBoolean.write(value.`uhd`, buf)
+    }
+}
+
+
+
+data class OverrideScriptLog (
+    /**
+     * debug / info / warn / error
+     */
+    var `level`: kotlin.String
+    , 
+    var `message`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOverrideScriptLog: FfiConverterRustBuffer<OverrideScriptLog> {
+    override fun read(buf: ByteBuffer): OverrideScriptLog {
+        return OverrideScriptLog(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: OverrideScriptLog) = (
+            FfiConverterString.allocationSize(value.`level`) +
+            FfiConverterString.allocationSize(value.`message`)
+    )
+
+    override fun write(value: OverrideScriptLog, buf: ByteBuffer) {
+            FfiConverterString.write(value.`level`, buf)
+            FfiConverterString.write(value.`message`, buf)
+    }
+}
+
+
+
+/**
+ * 一次脚本执行的结果（契约 §26.a）。
+ */
+data class OverrideScriptRun (
+    var `ok`: kotlin.Boolean
+    , 
+    var `error`: OverrideScriptErrorKind?
+    , 
+    /**
+     * 引擎原文（只进日志 / 折叠的错误详情，§16.b ①）
+     */
+    var `message`: kotlin.String?
+    , 
+    /**
+     * 脚本 `log.*` 输出（最多 200 条）
+     */
+    var `logs`: List<OverrideScriptLog>
+    , 
+    /**
+     * 脚本改了但被恢复的键（[`FORBIDDEN_KEYS`]），只有键名
+     */
+    var `ignoredKeys`: List<kotlin.String>
+    , 
+    var `durationMs`: kotlin.UInt
+    , 
+    /**
+     * 生效正文的节点数（失败为 0）
+     */
+    var `nodeCount`: kotlin.Long
+    , 
+    /**
+     * 相对脚本输入（原始正文）的增减
+     */
+    var `diff`: SubscriptionDiff?
+    , 
+    /**
+     * 生效正文 YAML（只有 `testOverrideScript` 填；状态里恒为 null）
+     */
+    var `outputYaml`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOverrideScriptRun: FfiConverterRustBuffer<OverrideScriptRun> {
+    override fun read(buf: ByteBuffer): OverrideScriptRun {
+        return OverrideScriptRun(
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalTypeOverrideScriptErrorKind.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceTypeOverrideScriptLog.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterOptionalTypeSubscriptionDiff.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: OverrideScriptRun) = (
+            FfiConverterBoolean.allocationSize(value.`ok`) +
+            FfiConverterOptionalTypeOverrideScriptErrorKind.allocationSize(value.`error`) +
+            FfiConverterOptionalString.allocationSize(value.`message`) +
+            FfiConverterSequenceTypeOverrideScriptLog.allocationSize(value.`logs`) +
+            FfiConverterSequenceString.allocationSize(value.`ignoredKeys`) +
+            FfiConverterUInt.allocationSize(value.`durationMs`) +
+            FfiConverterLong.allocationSize(value.`nodeCount`) +
+            FfiConverterOptionalTypeSubscriptionDiff.allocationSize(value.`diff`) +
+            FfiConverterOptionalString.allocationSize(value.`outputYaml`)
+    )
+
+    override fun write(value: OverrideScriptRun, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`ok`, buf)
+            FfiConverterOptionalTypeOverrideScriptErrorKind.write(value.`error`, buf)
+            FfiConverterOptionalString.write(value.`message`, buf)
+            FfiConverterSequenceTypeOverrideScriptLog.write(value.`logs`, buf)
+            FfiConverterSequenceString.write(value.`ignoredKeys`, buf)
+            FfiConverterUInt.write(value.`durationMs`, buf)
+            FfiConverterLong.write(value.`nodeCount`, buf)
+            FfiConverterOptionalTypeSubscriptionDiff.write(value.`diff`, buf)
+            FfiConverterOptionalString.write(value.`outputYaml`, buf)
     }
 }
 
@@ -7936,6 +8243,77 @@ public object FfiConverterTypeMobileError : FfiConverterRustBuffer<MobileExcepti
 
 
 
+/**
+ * 失败类别（契约 §26.c）。平台按它选文案；对应 ErrorCode 一律 `override_invalid`（§26.e）。
+ */
+
+enum class OverrideScriptErrorKind {
+    
+    /**
+     * 语法错误（SyntaxError）
+     */
+    SYNTAX,
+    /**
+     * 运行时异常（TypeError / ReferenceError / throw …）
+     */
+    RUNTIME,
+    /**
+     * 超过 3 秒
+     */
+    TIMEOUT,
+    /**
+     * 超过 32 MB
+     */
+    MEMORY,
+    /**
+     * 没有 `main(config)`，或返回值不是普通对象（数组 / Promise / null …）
+     */
+    BAD_RETURN,
+    /**
+     * 沙箱静态检查拒绝（eval / Function / fetch / require 等）
+     */
+    REJECTED,
+    /**
+     * 脚本或订阅过大（脚本 > 1 MB，配置 > 10 MB）
+     */
+    TOO_LARGE,
+    /**
+     * 脚本结果不是可用的订阅（没有节点、无法序列化）
+     */
+    INVALID_OUTPUT,
+    /**
+     * 本构建没有脚本引擎（feature `script` 未开，如鸿蒙默认构建）
+     */
+    UNSUPPORTED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOverrideScriptErrorKind: FfiConverterRustBuffer<OverrideScriptErrorKind> {
+    override fun read(buf: ByteBuffer) = try {
+        OverrideScriptErrorKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: OverrideScriptErrorKind) = 4UL
+
+    override fun write(value: OverrideScriptErrorKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 enum class ProxyMode {
     
@@ -8681,6 +9059,38 @@ public object FfiConverterOptionalTypeNodeRow: FfiConverterRustBuffer<NodeRow?> 
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeOverrideScriptRun: FfiConverterRustBuffer<OverrideScriptRun?> {
+    override fun read(buf: ByteBuffer): OverrideScriptRun? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeOverrideScriptRun.read(buf)
+    }
+
+    override fun allocationSize(value: OverrideScriptRun?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeOverrideScriptRun.allocationSize(value)
+        }
+    }
+
+    override fun write(value: OverrideScriptRun?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeOverrideScriptRun.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeSceneApply: FfiConverterRustBuffer<SceneApply?> {
     override fun read(buf: ByteBuffer): SceneApply? {
         if (buf.get().toInt() == 0) {
@@ -8767,6 +9177,38 @@ public object FfiConverterOptionalTypeSubscriptionDiff: FfiConverterRustBuffer<S
         } else {
             buf.put(1)
             FfiConverterTypeSubscriptionDiff.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeOverrideScriptErrorKind: FfiConverterRustBuffer<OverrideScriptErrorKind?> {
+    override fun read(buf: ByteBuffer): OverrideScriptErrorKind? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeOverrideScriptErrorKind.read(buf)
+    }
+
+    override fun allocationSize(value: OverrideScriptErrorKind?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeOverrideScriptErrorKind.allocationSize(value)
+        }
+    }
+
+    override fun write(value: OverrideScriptErrorKind?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeOverrideScriptErrorKind.write(value, buf)
         }
     }
 }
@@ -9083,6 +9525,34 @@ public object FfiConverterSequenceTypeNodeRow: FfiConverterRustBuffer<List<NodeR
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeNodeRow.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeOverrideScriptLog: FfiConverterRustBuffer<List<OverrideScriptLog>> {
+    override fun read(buf: ByteBuffer): List<OverrideScriptLog> {
+        val len = buf.getInt()
+        return List<OverrideScriptLog>(len) {
+            FfiConverterTypeOverrideScriptLog.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<OverrideScriptLog>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeOverrideScriptLog.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<OverrideScriptLog>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeOverrideScriptLog.write(it, buf)
         }
     }
 }
@@ -9640,6 +10110,19 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
         
         FfiConverterString.lower(`payload`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * 本构建是否带脚本引擎（feature `script`）。false 时平台隐藏「覆写脚本」入口（如鸿蒙默认构建）。
+         */ fun `overrideScriptSupported`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_func_override_script_supported(
+    
+        _status)
 }
     )
     }
