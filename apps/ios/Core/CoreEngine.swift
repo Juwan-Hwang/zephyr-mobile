@@ -910,8 +910,8 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
     public func updateSubscription(id: String) async throws -> ZephyrKit.SubscriptionDiff {
         guard core != nil else { return try await fallback.updateSubscription(id: id) }
         let d = try await applyUpdate(id: id)
-        if let t = tunnel { await reloadTunnelIfRunning(t) }
-        return d
+        if let t = tunnel { await reloadTunnelAfterUpdates(t, diffs: [d]) }
+        return CoreEngine.diff(d)
     }
 
     /// 全部更新：只在最后重载一次隧道（此前每个订阅各重载一次）；单个失败不影响其余，
@@ -919,7 +919,17 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
     public func updateAll() async throws -> [ZephyrKit.SubscriptionDiff] {
         guard let c = core else { return try await fallback.updateAll() }
         let ids = await runQuiet { c.subscriptions() }.filter { $0.url != nil }.map(\.id)
-        var out: [ZephyrKit.SubscriptionDiff] = []
+        return try await updateBatch(ids)
+    }
+
+    /// 后台自动更新的一批（契约 §29.c：一批最多重载一次）。语义同 `updateAll`，只是范围由调用方给。
+    public func updateSubscriptions(ids: [String]) async throws -> [ZephyrKit.SubscriptionDiff] {
+        guard core != nil else { return try await fallback.updateSubscriptions(ids: ids) }
+        return try await updateBatch(ids)
+    }
+
+    private func updateBatch(_ ids: [String]) async throws -> [ZephyrKit.SubscriptionDiff] {
+        var out: [SubscriptionDiff] = []
         var firstError: Error?
         for id in ids {
             try Task.checkCancellation()
@@ -927,13 +937,32 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
                 if firstError == nil { firstError = error }
             }
         }
-        if !out.isEmpty, let t = tunnel { await reloadTunnelIfRunning(t) }
+        if !out.isEmpty, let t = tunnel { await reloadTunnelAfterUpdates(t, diffs: out) }
         if out.isEmpty, let firstError { throw firstError }
-        return out
+        return out.map(CoreEngine.diff)
+    }
+
+    /// 契约 v0.16 §29.c：订阅更新后按需重载。生效订阅的生效正文变了（`isActive && contentChanged`），
+    /// 或重新生成的运行配置文本与 App Group 里那份不同（兜底：场景注入、规则集等间接变化），才走 `reloadTunnelIfRunning`
+    /// （重写配置；已连接热重载、连接中连上后补一次）。都没变就什么都不做——只刷新了用量 / 到期，不打断现有连接。
+    /// 断开时同样比较：配置没变就不必重写（控制中心直接起隧道读到的仍是最新配置）。
+    func reloadTunnelAfterUpdates(_ t: any TunnelPort, diffs: [SubscriptionDiff]) async {
+        if !CoreEngine.updatesNeedReload(diffs) {
+            let current = try? String(contentsOf: t.configURL, encoding: .utf8)
+            if let current, let fresh = try? await tunnelConfigText(controllerSocket: t.controllerSocketPath), fresh == current {
+                return
+            }
+        }
+        await reloadTunnelIfRunning(t)
+    }
+
+    /// §29.c 第一条：本批里有生效订阅的内容变了。
+    static func updatesNeedReload(_ diffs: [SubscriptionDiff]) -> Bool {
+        diffs.contains { $0.isActive && $0.contentChanged }
     }
 
     /// 取回并应用一个订阅的新内容；不重载隧道（由调用方决定何时重载）。
-    private func applyUpdate(id: String) async throws -> ZephyrKit.SubscriptionDiff {
+    private func applyUpdate(id: String) async throws -> SubscriptionDiff {
         guard let c = core else { throw ZephyrError(code: .subscriptionInvalid, message: "no core") }
         let got = try await fetchFor(id, c)
         let fetched = FetchedSubscription(body: got.body, userinfo: got.userInfo, nowMillis: clock())
@@ -942,7 +971,7 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
         await publishSubs()
         await bumpScenes()
         scheduleRuleProviderRefresh()
-        return CoreEngine.diff(d)
+        return d
     }
 
     public func deleteSubscription(id: String) async throws {
@@ -1034,6 +1063,25 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
     /// tun.file-descriptor 写哨兵 -1，由 PacketTunnel 拿到 utun fd 后替换（扩展不链接 Rust 核心，省 NE 内存）。
     public func writeTunnelConfig(to url: URL, controllerSocket: String) async throws {
         guard let c = core else { throw ZephyrError(code: .notRunning, message: "core unavailable") }
+        let (id, yaml) = try await generateTunnelConfig(c, controllerSocket: controllerSocket)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(yaml.utf8).write(to: url, options: .atomic)
+        // 契约 v0.11 §23.c：隧道 start / reload 都经这里重写配置；订阅里被原样保留的 DNS / hosts / sniffer 键（只有键名）记一行 info，
+        // 用户导出日志即可看到。扩展不链接 Rust 核心，所以在 App 侧生成配置时记。查询失败忽略（与 Android CoreEngine.kt 一致）。
+        let notes = await runQuiet { (try? c.runtimeConfigNotes(subscriptionId: id)) ?? [] }
+        if let line = CoreEngine.runtimeConfigNotesLine(notes) { appLog(.info, line) }
+        // 配置旁边就是 zm_start 的 home（App Group/core）：每次写配置（连接前、订阅 / 设置变更后）顺手补地理数据（契约 §20）。
+        await seedKernelGeodata(kernelHome: url.deletingLastPathComponent())
+    }
+
+    /// 与 `writeTunnelConfig` 写入的文本相同，但不落盘、不记日志（§29.c 比较用）。
+    func tunnelConfigText(controllerSocket: String) async throws -> String {
+        guard let c = core else { throw ZephyrError(code: .notRunning, message: "core unavailable") }
+        return try await generateTunnelConfig(c, controllerSocket: controllerSocket).yaml
+    }
+
+    /// 当前（第一个）订阅 + 设置 + 当前模式 → 运行配置文本。
+    private func generateTunnelConfig(_ c: MobileCore, controllerSocket: String) async throws -> (id: String, yaml: String) {
         guard let id = await runQuiet({ c.subscriptions() }).first?.id else {
             // 契约 §16 ②（E07）：没有订阅是 subscription_not_found，不是订阅坏了（#1 C 22:01 ③）。
             throw ZephyrError(code: .subscriptionNotFound, message: "no subscription imported yet")
@@ -1044,14 +1092,7 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
         let options = CoreEngine.runtimeOptions(settings: s, mode: mode, controllerSocket: controllerSocket,
                                                 credentialDefaults: credentialDefaults)
         let yaml = try await run(.subscriptionInvalid) { try c.runtimeConfig(subscriptionId: id, options: options) }
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(yaml.utf8).write(to: url, options: .atomic)
-        // 契约 v0.11 §23.c：隧道 start / reload 都经这里重写配置；订阅里被原样保留的 DNS / hosts / sniffer 键（只有键名）记一行 info，
-        // 用户导出日志即可看到。扩展不链接 Rust 核心，所以在 App 侧生成配置时记。查询失败忽略（与 Android CoreEngine.kt 一致）。
-        let notes = await runQuiet { (try? c.runtimeConfigNotes(subscriptionId: id)) ?? [] }
-        if let line = CoreEngine.runtimeConfigNotesLine(notes) { appLog(.info, line) }
-        // 配置旁边就是 zm_start 的 home（App Group/core）：每次写配置（连接前、订阅 / 设置变更后）顺手补地理数据（契约 §20）。
-        await seedKernelGeodata(kernelHome: url.deletingLastPathComponent())
+        return (id, yaml)
     }
 
     /// §23.c 日志行；没有保留键时为 nil（不记）。
