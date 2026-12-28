@@ -3,14 +3,19 @@
  * 都在核心。错误码（§16.i⑤）：离线 → network_unavailable；DNS、超时、TLS、非 2xx、超大、重定向过多、SSRF 拒绝 →
  * subscription_fetch_failed；URL 不合法 → subscription_invalid（核心 fetchTarget 判定）。
  *
- * 与 Android 的差异（待补，见 docs/M1-native-engine.md）：鸿蒙 http 模块自己跟随重定向（maxRedirects = 5），
- * 拿不到每一跳，所以只校验首跳主机的解析结果（isPublicFetchAddress），没有逐跳校验与 https → http 降级拦截。
+ * 重定向（§16.i②③）：maxRedirects = 0 让 http 模块把 3xx 原样交回，这里手动跟随（最多 5 跳）：每一跳都解析 Location、
+ * 经核心 fetchTarget 判定、校验解析出的地址为公网，拦截 https → http 降级；用户手输的内网主机只允许同主机跳转。
  */
 import { connection, http } from '@kit.NetworkKit';
 import { ErrorCode } from '../Model';
 import { ZephyrError } from '../ZephyrEngine';
 import { CoreCall, CoreErrors } from '../CoreErrors';
 import { CoreBindings } from './CoreBindings';
+
+interface FetchTargetInfo {
+  host: string;
+  userEnteredPrivate: boolean;
+}
 
 export interface FetchedBody {
   body: string;
@@ -28,38 +33,39 @@ export class SubscriptionFetch {
   static readonly NAME_MAX_CHARS: number = 64;
 
   static async fetch(core: CoreBindings, url: string, userAgent: string): Promise<FetchedBody> {
-    let host = '';
-    let userEnteredPrivate = false;
-    try {
-      const t = core.fetchTarget(url);
-      host = t.host;
-      userEnteredPrivate = t.userEnteredPrivate;
-    } catch (e) {
-      throw CoreErrors.from(e as Object, CoreCall.IMPORT_SUBSCRIPTION);
-    }
-    if (!userEnteredPrivate) {
-      await SubscriptionFetch.checkPublic(core, host);
-    }
-    const req = http.createHttp();
-    try {
-      const hdr: Record<string, string> = { 'User-Agent': userAgent, 'Accept': '*/*' };
-      const opts: http.HttpRequestOptions = {
-        method: http.RequestMethod.GET,
-        expectDataType: http.HttpDataType.STRING,
-        usingCache: false,
-        header: hdr,
-        connectTimeout: SubscriptionFetch.CONNECT_TIMEOUT_MS,
-        readTimeout: SubscriptionFetch.READ_TIMEOUT_MS,
-        maxLimit: SubscriptionFetch.MAX_BYTES,
-        maxRedirects: SubscriptionFetch.MAX_REDIRECTS
-      };
-      let resp: http.HttpResponse;
-      try {
-        resp = await req.request(url, opts);
-      } catch (e) {
-        throw new ZephyrError(SubscriptionFetch.offline() ? ErrorCode.NETWORK_UNAVAILABLE : ErrorCode.SUBSCRIPTION_FETCH_FAILED,
-          'fetch: ' + SubscriptionFetch.describe(e as Object));
+    let current = url;
+    const origin: FetchTargetInfo = SubscriptionFetch.target(core, url);
+    let resp: http.HttpResponse | undefined = undefined;
+    for (let hop = 0; hop <= SubscriptionFetch.MAX_REDIRECTS; hop++) {
+      const t = hop === 0 ? origin : SubscriptionFetch.target(core, current);
+      if (hop > 0 && origin.userEnteredPrivate && t.host.toLowerCase() !== origin.host.toLowerCase()) {
+        throw new ZephyrError(ErrorCode.SUBSCRIPTION_FETCH_FAILED, 'refused redirect off the private host');
       }
+      if (!origin.userEnteredPrivate) {
+        await SubscriptionFetch.checkPublic(core, t.host);
+      }
+      resp = await SubscriptionFetch.once(current, userAgent);
+      const c = resp.responseCode as number;
+      if (c < 300 || c >= 400 || c === 304) {
+        break;
+      }
+      const loc = SubscriptionFetch.header(resp.header as Record<string, string>, 'location');
+      if (loc === undefined || loc.length === 0) {
+        throw new ZephyrError(ErrorCode.SUBSCRIPTION_FETCH_FAILED, 'http ' + c + ' without location');
+      }
+      if (hop === SubscriptionFetch.MAX_REDIRECTS) {
+        throw new ZephyrError(ErrorCode.SUBSCRIPTION_FETCH_FAILED, 'too many redirects');
+      }
+      const next = SubscriptionFetch.resolveLocation(current, loc);
+      if (current.toLowerCase().startsWith('https://') && !next.toLowerCase().startsWith('https://')) {
+        throw new ZephyrError(ErrorCode.SUBSCRIPTION_FETCH_FAILED, 'refused https downgrade');
+      }
+      current = next;
+    }
+    if (resp === undefined) {
+      throw new ZephyrError(ErrorCode.SUBSCRIPTION_FETCH_FAILED, 'fetch: no response');
+    }
+    {
       const code = resp.responseCode as number;
       if (code < 200 || code >= 300) {
         throw new ZephyrError(ErrorCode.SUBSCRIPTION_FETCH_FAILED, 'http ' + code);
@@ -72,9 +78,65 @@ export class SubscriptionFetch {
         fileName: SubscriptionFetch.nameFrom(SubscriptionFetch.header(headers, 'content-disposition'))
       };
       return out;
+    }
+  }
+
+  private static target(core: CoreBindings, url: string): FetchTargetInfo {
+    try {
+      const t = core.fetchTarget(url);
+      const r: FetchTargetInfo = { host: t.host, userEnteredPrivate: t.userEnteredPrivate };
+      return r;
+    } catch (e) {
+      throw CoreErrors.from(e as Object, CoreCall.IMPORT_SUBSCRIPTION);
+    }
+  }
+
+  /** 单次请求，不跟随重定向。 */
+  private static async once(url: string, userAgent: string): Promise<http.HttpResponse> {
+    const req = http.createHttp();
+    try {
+      const hdr: Record<string, string> = { 'User-Agent': userAgent, 'Accept': '*/*' };
+      const opts: http.HttpRequestOptions = {
+        method: http.RequestMethod.GET,
+        expectDataType: http.HttpDataType.STRING,
+        usingCache: false,
+        header: hdr,
+        connectTimeout: SubscriptionFetch.CONNECT_TIMEOUT_MS,
+        readTimeout: SubscriptionFetch.READ_TIMEOUT_MS,
+        maxLimit: SubscriptionFetch.MAX_BYTES,
+        maxRedirects: 0
+      };
+      try {
+        return await req.request(url, opts);
+      } catch (e) {
+        throw new ZephyrError(SubscriptionFetch.offline() ? ErrorCode.NETWORK_UNAVAILABLE : ErrorCode.SUBSCRIPTION_FETCH_FAILED,
+          'fetch: ' + SubscriptionFetch.describe(e as Object));
+      }
     } finally {
       req.destroy();
     }
+  }
+
+  /** Location 可以是绝对 URL、//host/path、/path 或相对路径。 */
+  static resolveLocation(base: string, loc: string): string {
+    if (new RegExp('^[A-Za-z][A-Za-z0-9+.-]*://').test(loc)) {
+      return loc;
+    }
+    const m = new RegExp('^([A-Za-z][A-Za-z0-9+.-]*:)//([^/?#]*)([^?#]*)').exec(base);
+    if (m === null) {
+      return loc;
+    }
+    const scheme = m[1];
+    const auth = m[2];
+    const path = m[3];
+    if (loc.startsWith('//')) {
+      return scheme + loc;
+    }
+    if (loc.startsWith('/')) {
+      return scheme + '//' + auth + loc;
+    }
+    const dir = path.substring(0, path.lastIndexOf('/') + 1);
+    return scheme + '//' + auth + (dir.length === 0 ? '/' : dir) + loc;
   }
 
   /** §16.i③：解析出的地址必须都是公网（用户手输的内网主机除外，由核心 fetchTarget 判定）。 */
