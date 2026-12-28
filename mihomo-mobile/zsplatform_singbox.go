@@ -237,6 +237,7 @@ func (p *zsPlatform) MyInterfaceAddress() []netip.Addr {
 type zsMonitor struct {
 	p           *zsPlatform
 	logger      logger.Logger
+	refreshMu   sync.Mutex // 串行化 refresh：快照与写 m.def 在同一段临界区，旧通知不会覆盖新结果
 	access      sync.Mutex
 	callbacks   list.List[tun.DefaultInterfaceUpdateCallback]
 	def         *control.Interface
@@ -265,6 +266,8 @@ func (m *zsMonitor) Close() error {
 
 // refresh：网卡列表或默认网络变了 → 让 NetworkManager 重读网卡，再按 index 找默认网卡，变了才通知回调。
 func (m *zsMonitor) refresh() {
+	m.refreshMu.Lock()
+	defer m.refreshMu.Unlock()
 	_, _, d := zsPlat.snapshot()
 	m.p.access.Lock()
 	nm := m.p.nm

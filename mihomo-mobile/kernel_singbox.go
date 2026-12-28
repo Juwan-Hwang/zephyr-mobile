@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	box "github.com/sagernet/sing-box"
@@ -90,20 +91,38 @@ func startSingboxLocked(homeDir, cfg string, tunFd int) error {
 		cancel()
 		return fmt.Errorf("%s %w", errConfigInvalid, err)
 	}
+	if zsPlat.currentHooks() != nil {
+		// §30.e：出站 socket 一律经平台 protect。sing-box 只在 route.auto_detect_interface 开着时才对出站调
+		// PlatformInterface.AutoDetectInterfaceControl，所以有平台回调时强制打开（不依赖 core 渲染）。
+		if opts.Route == nil {
+			opts.Route = &option.RouteOptions{}
+		}
+		opts.Route.AutoDetectInterface = true
+	}
 	inst, err := box.New(box.Options{Context: ctx, Options: opts})
 	if err != nil {
 		cancel()
-		return fmt.Errorf("%s %w", errConfigInvalid, err)
+		return platformPrefixed(fmt.Errorf("%s %w", errConfigInvalid, err))
 	}
 	if err := inst.Start(); err != nil {
 		inst.Close()
 		cancel()
-		return err
+		return platformPrefixed(err)
 	}
 	sbInstance, sbCancel, sbHome, sbTunFd = inst, cancel, homeDir, tunFd
 	sbTraffic = service.PtrFromContext[trafficcontrol.Manager](ctx)
 	sbLastUp, sbLastDn, sbLastAt = 0, 0, time.Now()
 	return nil
+}
+
+// platformPrefixed：OpenInterface 的 platform_required 被 sing-box 包了一层（"initialize inbound/tun[…]: …"），
+// 把前缀提到最前面，平台才能按 §27.f / §30.f 的前缀分类。
+func platformPrefixed(err error) error {
+	msg := err.Error()
+	if strings.Contains(msg, errPlatformRequired) && !strings.HasPrefix(msg, errPlatformRequired) {
+		return fmt.Errorf("%s %w", errPlatformRequired, err)
+	}
+	return err
 }
 
 // sing-box 没有进程内换配置：reload = 停 + 用新配置起（会断开现有连接，§27.b reloadIsDisruptive）。
@@ -119,6 +138,7 @@ func singboxReload(cfg string) error {
 	}
 	home, fd := sbHome, sbTunFd
 	if fd >= 0 && zsPlat.currentHooks() == nil {
+		stopSingboxLocked() // §30.b④：内核保持停止（旧实例还握着已清除的回调）
 		return errors.New(errPlatformRequired + " platform callbacks were cleared while sing-box runs a tun (zs_set_platform)")
 	}
 	stopSingboxLocked()
