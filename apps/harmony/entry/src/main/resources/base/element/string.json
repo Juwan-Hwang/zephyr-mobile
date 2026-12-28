@@ -530,11 +530,11 @@
     },
     {
       "name": "hm_settings_webrtc_leak",
-      "value": "Prevent WebRTC IP leaks"
+      "value": "Route WebRTC via proxy"
     },
     {
       "name": "hm_settings_webrtc_leak_hint",
-      "value": "Sends WebRTC's STUN requests through the proxy in rule mode, so websites can't see your real IP. Some peer-to-peer calls may connect less reliably."
+      "value": "Hides your real IP from WebRTC. Some calls may not connect."
     },
     {
       "name": "hm_subs_in_use",
