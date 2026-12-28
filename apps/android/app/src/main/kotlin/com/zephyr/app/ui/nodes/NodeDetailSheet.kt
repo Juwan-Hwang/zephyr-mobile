@@ -27,7 +27,7 @@ import com.zephyr.engine.NodeSummary
 
 /**
  * Node detail (audit U12; iOS `NodeDetailSheet`): protocol, latency, server:port, subscription and route, plus
- * "测速" for this one node. The server comes from `node(id)` (already redacted by the engine); "—" until it loads.
+ * "测速" for this one node, and the §24 unlock check ([UnlockPanel]). The server comes from `node(id)` (already redacted by the engine); "—" until it loads.
  */
 @Composable
 fun BoxScope.NodeDetailSheet(
@@ -39,6 +39,8 @@ fun BoxScope.NodeDetailSheet(
     onDismiss: () -> Unit,
     /** #208: set in global mode — makes this node the exit for all traffic (core setGlobalNode). */
     onUseGlobal: ((NodeSummary) -> Unit)? = null,
+    /** Contract §24: engine for the 解锁检测 panel; null hides it (engine can't run the check). Library nodes only. */
+    unlockEngine: com.zephyr.engine.ZephyrEngine? = null,
 ) {
     val c = ZTheme.colors
     ZSheet(node != null, onDismiss, node?.name ?: "") {
@@ -80,5 +82,10 @@ fun BoxScope.NodeDetailSheet(
             }
         }
         Spacer(Modifier.height(12.dp))
+        if (unlockEngine != null && n.id >= 0) {
+            val u = rememberUnlockState(unlockEngine, n.id)
+            UnlockPanel(u.catalog, u.results, u.phase, onRun = u::run, onStop = u::stop)
+            Spacer(Modifier.height(12.dp))
+        }
     }
 }

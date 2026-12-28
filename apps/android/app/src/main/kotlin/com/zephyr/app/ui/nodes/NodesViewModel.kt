@@ -270,6 +270,9 @@ class NodesViewModel(private val engine: ZephyrEngine = AppGraph.engine) : ViewM
     /** Detail sheet: server, port and subscription (null while loading or when the node is gone). */
     suspend fun detail(id: NodeId): com.zephyr.engine.NodeDetail? = runCatching { engine.node(id) }.getOrNull()
 
+    /** Contract §24: the engine for the node sheet's unlock panel, or null when it can't run the check. */
+    val unlockEngine: ZephyrEngine? = engine.takeIf { runCatching { it.unlockAvailable() }.getOrDefault(false) }
+
     companion object {
         const val PAGE = 200
         /** Largest result sorted in memory (a search or a region chip narrows a bigger library first). */

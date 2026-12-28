@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unlock_title">رسائی کی جانچ</string>
+    <string name="unlock_run">جانچیں</string>
+    <string name="unlock_rerun">دوبارہ جانچیں</string>
+    <string name="unlock_stop">روکیں</string>
+    <string name="unlock_running">جانچ جاری ہے…</string>
+    <string name="unlock_none">ابھی جانچا نہیں گیا</string>
+    <string name="unlock_failed">جانچ ناکام</string>
+    <string name="unlock_group_ai">AI</string>
+    <string name="unlock_group_streaming">اسٹریمنگ</string>
+    <string name="unlock_available">دستیاب</string>
+    <string name="unlock_restricted">دستیاب نہیں</string>
+    <string name="unlock_partial">جزوی طور پر دستیاب</string>
+    <string name="unlock_undetermined">طے نہیں ہو سکا</string>
+    <string name="unlock_inferred">اخذ شدہ</string>
+    <string name="unlock_rule_stale">قاعدہ پرانا ہو سکتا ہے</string>
+    <string name="unlock_reason_originals">صرف اوریجنلز</string>
+    <string name="unlock_reason_timeout">ٹائم آؤٹ</string>
+    <string name="unlock_reason_blocked">بلاک ہو گیا</string>
+    <string name="unlock_reason_network">کنکشن نہیں ہو سکا</string>
+    <string name="unlock_show_details">تفصیلات دکھائیں</string>
+    <string name="unlock_hide_details">تفصیلات چھپائیں</string>
+    <string name="unlock_note_codex_inherits_api">OpenAI API کا راستہ جانچا گیا (API کلید والا Codex)؛ ChatGPT سے سائن اِن ہونے پر Codex ‏chatgpt.com سے گزرتا ہے، جسے ChatGPT کی قطار جانچتی ہے۔</string>
+    <string name="unlock_note_ios_datacenter">اینڈپوائنٹ نے اس ایگزٹ کو ڈیٹا سینٹر ایڈریس (type=dc) قرار دیا؛ ایپ اسے مسترد کرتی ہے یا نہیں، اس کی تصدیق نہیں ہوئی۔</string>
+    <string name="unlock_note_api_outside_list_ban">API نے درخواست گزرنے دی، لیکن ایج سرور کا ملک سرکاری فہرست میں نہیں؛ فہرست نافذ ہونے پر اکاؤنٹس معطل ہو سکتے ہیں۔</string>
+    <string name="unlock_note_api_outside_list">API نے درخواست گزرنے دی، لیکن ایج سرور کا ملک سرکاری فہرست میں نہیں۔</string>
+    <string name="unlock_note_claude_code_install">انسٹال یو آر ایل Claude کے ڈاؤن لوڈ ہوسٹ پر ری ڈائریکٹ ہوتا ہے؛ اس کا استعمال Claude API کے نتیجے پر منحصر ہے۔</string>
+    <string name="unlock_note_gemini_google_country">علاقہ وہ ملک ہے جو Google نے خود Gemini صفحے پر مقرر کیا؛ اکاؤنٹ کا ملک الگ سے طے ہوتا ہے۔</string>
+    <string name="unlock_note_gemini_api_no_key">کلید کے بغیر API کوئی علاقہ نہیں بتاتی؛ Google کے ملک کو API کی فہرست سے ملایا گیا۔ اپنی کلید سے generateContent کی ایک کال حتمی جواب دیتی ہے۔</string>
+    <string name="unlock_note_antigravity_account">Antigravity گوگل اکاؤنٹ کے ملک (policies.google.com/terms) اور نیٹ ورک مقام دونوں کو جانچتا ہے؛ یہاں صرف نیٹ ورک مقام جانچا جاتا ہے۔</string>
+    <string name="unlock_note_github_trade">GitHub آئی پی اور بلنگ ریکارڈ سے فیصلہ کرتا ہے؛ گمنام طور پر صرف تجارتی پابندیوں کی فہرست سے موازنہ ممکن ہے، اور کریمیا جیسے علاقے ملکی کوڈ سے الگ نہیں پہچانے جا سکتے۔</string>
+    <string name="unlock_note_xai_refusal">xAI اینڈپوائنٹ نے اپنا علاقائی انکار کا متن واپس کیا۔</string>
+    <string name="unlock_note_grok_inferred">grok.com نے کوئی جواب نہیں دیا، اس لیے نتیجہ اس بات پر ہے کہ xAI اینڈپوائنٹ نے انکار نہیں کیا؛ اس اینڈپوائنٹ کی انکار والی شاخ (403 متن) ابھی کسی مسترد علاقے سے نہیں دیکھی گئی، اور ہانگ کانگ اور مکاؤ کے ایگزٹس نے بھی 401 لوٹایا (غیر تصدیق شدہ)۔</string>
+    <string name="unlock_note_cursor_vendors">Cursor ماڈل فراہم کنندگان کی فہرستوں کے مطابق ماڈلز چھپاتا ہے؛ درست جواب کے لیے سائن اِن کے بعد ماڈلز کی فہرست درکار ہے۔</string>
+    <string name="unlock_note_tiktok_store">store_region ٹک ٹاک کا اسٹور علاقہ ہے؛ سائن اِن کے بغیر یہ ایڈریس کے مقام سے مختلف ہو سکتا ہے۔</string>
+</resources>

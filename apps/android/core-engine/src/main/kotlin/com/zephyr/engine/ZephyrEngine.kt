@@ -90,6 +90,20 @@ interface ZephyrEngine {
     suspend fun testLatency(ids: List<NodeId>)
     fun latencyUpdates(): Flow<List<LatencyUpdate>>
 
+    // 5b. Unlock check (contract §24): library nodes only (non-negative ids).
+    /** Whether this engine can run the unlock check at all (core with the `unlock` feature + libzmihomo probe exports). */
+    fun unlockAvailable(): Boolean = false
+    /** Every check, in display order (§24.b `unlockCatalog`). */
+    suspend fun unlockCatalog(): List<UnlockSpec> = emptyList()
+    /** The node's last saved results, catalogue order; empty when never checked or too old. */
+    suspend fun unlockResults(id: NodeId): List<UnlockResult> = emptyList()
+    /**
+     * Runs the checks in [ids] (empty = all) through this node's exit, saves them (merged into the earlier results when
+     * only some ran) and returns the node's full result list. Cancelling the coroutine stops the run; nothing is saved.
+     */
+    suspend fun runUnlock(id: NodeId, ids: List<String> = emptyList()): List<UnlockResult> =
+        throw ZephyrException(ErrorCode.INTERNAL, "runUnlock unsupported")
+
     // 6. Rules
     suspend fun ruleStats(): RuleStats
     suspend fun testRule(input: String): RuleTrace
