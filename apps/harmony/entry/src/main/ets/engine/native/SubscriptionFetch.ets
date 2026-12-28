@@ -135,6 +135,13 @@ export class SubscriptionFetch {
     if (loc.startsWith('/')) {
       return scheme + '//' + auth + loc;
     }
+    if (loc.startsWith('?')) {
+      return scheme + '//' + auth + path + loc;
+    }
+    if (loc.startsWith('#')) {
+      const q = new RegExp('^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*[^?#]*(\\?[^#]*)?').exec(base);
+      return (q === null ? scheme + '//' + auth + path : q[0]) + loc;
+    }
     const dir = path.substring(0, path.lastIndexOf('/') + 1);
     return scheme + '//' + auth + (dir.length === 0 ? '/' : dir) + loc;
   }
