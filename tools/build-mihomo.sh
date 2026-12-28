@@ -23,7 +23,7 @@ for k in ${KERNELS//,/ }; do
   case $k in
     mihomo) ;;
     singbox|sing-box) WITH_SINGBOX=1;;
-    *) echo "错误：未知内核 $k（ZEPHYR_KERNELS 只认 mihomo、singbox）" >&2; exit 2;;
+    *) echo "错误：未知内核 ${k}（ZEPHYR_KERNELS 只认 mihomo、singbox）" >&2; exit 2;;
   esac
 done
 [[ ,${KERNELS}, == *,mihomo,* ]] || { echo "错误：ZEPHYR_KERNELS 必须含 mihomo（默认内核，契约 §27.a）" >&2; exit 2; }
