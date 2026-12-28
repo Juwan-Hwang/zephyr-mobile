@@ -58,6 +58,8 @@ export struct SettingsView {
   @Local localProxyEnabled: boolean = false;
   @Local localProxyPort: number = 7890;
   @Local localProxyAuth: boolean = true;
+  /** §28.d WebRTC 防泄漏。 */
+  @Local webrtcLeakProtection: boolean = false;
 
   private subs: StreamSub[] = [];
 
@@ -74,6 +76,7 @@ export struct SettingsView {
       this.localProxyEnabled = s.localProxyEnabled;
       this.localProxyPort = s.localProxyPort;
       this.localProxyAuth = s.localProxyAuth;
+      this.webrtcLeakProtection = s.webrtcLeakProtection;
     }));
     this.subs.push(svc.engine.connectionState().subscribe((c: ConnectionState) => {
       this.mode = c.mode;
@@ -114,6 +117,7 @@ export struct SettingsView {
       this.shareDiagnostics = cur.shareDiagnostics;
       this.appearance = cur.appearance;
       this.accent = cur.accent;
+      this.webrtcLeakProtection = cur.webrtcLeakProtection;
     });
   }
 
@@ -257,6 +261,18 @@ export struct SettingsView {
             subtitle: this.localProxySubtitle(),
             value: this.localProxyEnabled ? ZTerm.on : ZTerm.off,
             onTap: () => this.onOpenLocalProxy()
+          })
+          // §28.d：网络相关分组里一个开关 + 一行说明；运行中改动热重载（失败回弹并提示）。
+          ZToggleRow({
+            title: $r('app.string.hm_settings_webrtc_leak'),
+            subtitle: $r('app.string.hm_settings_webrtc_leak_hint'),
+            isOn: this.webrtcLeakProtection,
+            onChange: (on: boolean) => {
+              this.webrtcLeakProtection = on;
+              this.patch((s: Settings) => {
+                s.webrtcLeakProtection = on;
+              });
+            }
           })
           ZToggleRow({ title: $r('app.string.hm_settings_lan_bypass'), isOn: true, isEnabled: false, divider: false })
         }

@@ -2211,13 +2211,14 @@ export class NativeEngine implements ZephyrEngine {
     this.applyTtl(s);
   }
 
-  /** E15：进运行配置、可热重载的字段（iOS affectsRuntime；TUN 栈 / MTU / IPv6 需重连，不在内）。 */
+  /** E15 / §28.d：进运行配置、可热重载的字段（iOS affectsRuntime；TUN 栈 / MTU / IPv6 需重连，不在内）。 */
   static affectsRuntime(a: Settings, b: Settings): boolean {
     const da = a.dns;
     const db = b.dns;
     return da.fakeIp !== db.fakeIp || da.ipv6 !== db.ipv6 || da.nameservers.join('\n') !== db.nameservers.join('\n') ||
       da.fallback.join('\n') !== db.fallback.join('\n') || a.localProxyEnabled !== b.localProxyEnabled ||
-      a.localProxyPort !== b.localProxyPort || a.localProxyAuth !== b.localProxyAuth;
+      a.localProxyPort !== b.localProxyPort || a.localProxyAuth !== b.localProxyAuth ||
+      a.webrtcLeakProtection !== b.webrtcLeakProtection;
   }
 
   /** 返回改过的 [订阅 id, 原小时数]，供回滚。 */

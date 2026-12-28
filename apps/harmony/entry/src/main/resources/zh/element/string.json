@@ -525,6 +525,14 @@
       "value": "版本"
     },
     {
+      "name": "hm_settings_webrtc_leak",
+      "value": "防止 WebRTC 泄露真实 IP"
+    },
+    {
+      "name": "hm_settings_webrtc_leak_hint",
+      "value": "规则模式下让 WebRTC 的 STUN 请求走代理，网页无法借此获取你的真实 IP；部分点对点通话的连通性可能受影响。"
+    },
+    {
       "name": "hm_subs_in_use",
       "value": "使用中"
     },

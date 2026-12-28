@@ -225,6 +225,18 @@ try {
     await e.updateAll();
     ok(h.reloads.join() === 'true', 'updateAll → one onlyIfChanged reload ' + h.reloads);
   }
+  // ── §28：设置宽松解码、热生效字段、运行中改动触发重载 ─────────────────────
+  {
+    const { SettingsCodec } = await import('../.out/rt/engine/SettingsCodec.ts');
+    ok(SettingsCodec.decode('{"onDemand":false}').webrtcLeakProtection === false, '§28 old settings → off');
+    const w = defaultSettings(); w.webrtcLeakProtection = true;
+    ok(SettingsCodec.decode(SettingsCodec.encode(w)).webrtcLeakProtection === true && copySettings(w).webrtcLeakProtection === true, '§28 codec round trip');
+    ok(NativeEngine.affectsRuntime(defaultSettings(), w), '§28 affects runtime');
+    const { h, e } = make();
+    await e.connect();
+    await e.updateSettings(w);
+    ok(h.reloads.join() === 'false' && h.amends.length === 1, '§28 toggle while connected → amend + reload ' + h.reloads);
+  }
   // ── SubscriptionFetch：UA、总截止 30 s（每跳只拿剩余预算）、重定向 ─────────────
   {
     ok(SubscriptionFetch.userAgent(' ', undefined, '') === 'Zephyr/unknown (HarmonyOS unknown) clash.meta mihomo/unknown', 'UA unknowns');

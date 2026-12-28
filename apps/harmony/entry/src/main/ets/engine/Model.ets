@@ -426,6 +426,8 @@ export interface Settings {
   accent: Accent;
   appearance: Appearance;
   shareDiagnostics: boolean;
+  /** §28.d：WebRTC 防泄漏（规则最前面让 STUN UDP 3478 / 19302 走代理），默认关，运行中热重载。 */
+  webrtcLeakProtection: boolean;
 }
 
 /** §16.c 首次安装默认值（Release 与 Mock 相同；演示值如 trustedWifi=["家"] 不进这里）。 */
@@ -451,7 +453,8 @@ export function defaultSettings(): Settings {
     tun: { stack: TunStack.GVISOR, mtu: 9000, ipv6: false, strictRoute: true },
     accent: Accent.BLUE,
     appearance: Appearance.SYSTEM,
-    shareDiagnostics: false
+    shareDiagnostics: false,
+    webrtcLeakProtection: false
   };
   return s;
 }
@@ -479,7 +482,8 @@ export function copySettings(s: Settings): Settings {
     tun: { stack: s.tun.stack, mtu: s.tun.mtu, ipv6: s.tun.ipv6, strictRoute: s.tun.strictRoute },
     accent: s.accent,
     appearance: s.appearance,
-    shareDiagnostics: s.shareDiagnostics
+    shareDiagnostics: s.shareDiagnostics,
+    webrtcLeakProtection: s.webrtcLeakProtection
   };
   return c;
 }
