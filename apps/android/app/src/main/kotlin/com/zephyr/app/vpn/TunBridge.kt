@@ -12,6 +12,7 @@ import com.zephyr.engine.ZephyrEngine
 import com.zephyr.engine.core.CoreEngine
 import com.zephyr.engine.core.LoadedConfig
 import com.zephyr.engine.core.Mihomo
+import com.zephyr.engine.core.SingboxErrors
 import com.zephyr.engine.core.TunStartCheck
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -123,6 +124,83 @@ interface TunBridge {
         override fun detach() { engine.reloader = null; Mihomo.stop(); Mihomo.trimMemory() }
     }
 
+    /**
+     * Contract §27.h / §30.g: the same tunnel on sing-box. Order (§30.b / §30.c): `zs_set_platform` (protect via
+     * [VpnService.protect], connection owners) → push the networks → `zs_start(home, json, tunFd)`. [detach]:
+     * `zs_stop` → clear the callbacks → stop the network pushes; the service closes the tun fd after that (the fd is
+     * ours; Go only dups it). Picked only when the selected kernel is available ([com.zephyr.engine.Kernels]).
+     */
+    class EmbeddedSingbox(
+        private val service: VpnService, private val engine: CoreEngine, private val settings: Settings, private val mode: ProxyMode,
+    ) : TunBridge {
+        override val createsTun = true
+        private val loaded = LoadedConfig()
+        private var platform: SingboxPlatform? = null
+        private var pusher: SingboxNetworkPusher? = null
+
+        override suspend fun preflight(): ZephyrError? {
+            if (!Mihomo.available) return kernelError(Mihomo.LIB_MISSING)
+            if (Mihomo.singboxVersion.isNullOrEmpty()) return kernelError("kernel_unavailable: sing-box is not in this build")
+            return configCheck { engine.singboxRuntimeConfig(null, settings, mode) }
+        }
+
+        override suspend fun attach(fd: ParcelFileDescriptor): ZephyrError? {
+            engine.tunnelStarting = true // §16.b ③: changes from here on are queued, applied once after start
+            try { return start(fd) } finally { engine.tunnelStarting = false }
+        }
+
+        private suspend fun start(fd: ParcelFileDescriptor): ZephyrError? {
+            var cfg: String? = null
+            configCheck { engine.singboxRuntimeConfig(fd.fd, settings, mode).also { cfg = it } }?.let { return it }
+            val config = cfg!!
+            val home = controllerSocket(service).parentFile!!.path
+            Mihomo.setMemoryLimit(MEMORY_LIMIT)
+            val err = withContext(Dispatchers.IO) {
+                val p = SingboxPlatform(service).also { platform = it }
+                Mihomo.setSingboxPlatform(p)
+                    ?: run { pusher = SingboxNetworkPusher(service, Sink).also { it.start() }; Mihomo.singboxStart(home, config, fd.fd) }
+            }
+            if (err != null) { release(); return SingboxErrors.error(err) }
+            engine.tunnelStarted()
+            loaded.record(config)
+            engine.reloader = { onlyIfChanged ->
+                val s = engine.settings().first(); val m = engine.connectionState().first().mode
+                // zs_reload keeps the tun fd of zs_start (§30.b ④).
+                reloadWith(engine.singboxRuntimeConfig(fd.fd, s, m)) { json ->
+                    when (val o = loaded.reload(json, onlyIfChanged) { withContext(Dispatchers.IO) { Mihomo.singboxReload(it) } }) {
+                        LoadedConfig.Outcome.Skipped -> null
+                        LoadedConfig.Outcome.Reloaded -> null
+                        is LoadedConfig.Outcome.Failed -> o.error
+                    }
+                }
+            }
+            engine.tunnelStarting = false
+            engine.flushPendingReload(force = CoreEngine.affectsRuntime(settings, engine.settings().first()))
+            return null
+        }
+
+        /** §30.b ⑤ / §30.c: stop first, then clear the callbacks; the caller closes the tun fd afterwards. */
+        override fun detach() {
+            engine.reloader = null
+            Mihomo.singboxStop()
+            release()
+            Mihomo.trimMemory()
+        }
+
+        private fun release() {
+            Mihomo.singboxStop() // no-op when not running; callbacks stay valid until it returns (§30.a)
+            Mihomo.setSingboxPlatform(null)?.let { android.util.Log.w("Zephyr", "zs_set_platform(NULL): $it") }
+            pusher?.stop(); pusher = null
+            platform?.release(); platform = null
+        }
+
+        private object Sink : SingboxNetworkPusher.Sink {
+            override fun interfaces(json: String) = Mihomo.singboxInterfaces(json)
+            override fun defaultInterface(name: String, index: Int, expensive: Boolean, constrained: Boolean) =
+                Mihomo.singboxDefaultInterface(name, index, expensive, constrained)
+        }
+    }
+
     companion object {
         /** Go soft limit for the VPN process (spec: core ≤ 60 MB RSS steady state on Android). */
         const val MEMORY_LIMIT = 48L * 1024 * 1024
@@ -155,7 +233,11 @@ interface TunBridge {
         suspend fun pick(ctx: Context, engine: ZephyrEngine, settings: Settings, mode: ProxyMode): TunBridge {
             val core = engine as? CoreEngine
             val ready = Mihomo.available && core != null && core.isNative && core.activeSubscription() != null
-            return if (ready) Embedded(ctx, core!!, settings, mode) else Simulated
+            if (!ready) return Simulated
+            // §27.a: the selected kernel when this build has it, else mihomo (the stored choice is kept).
+            val kernel = com.zephyr.engine.Kernels.effective(settings.kernel, core!!.availableKernels())
+            if (kernel == com.zephyr.engine.KernelKind.SINGBOX && ctx is VpnService) return EmbeddedSingbox(ctx, core, settings, mode)
+            return Embedded(ctx, core, settings, mode)
         }
 
         /** Why [pick] fell back to [Simulated]; shown as the failure reason. */
