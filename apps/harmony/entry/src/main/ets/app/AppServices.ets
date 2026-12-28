@@ -16,6 +16,8 @@ import { MemoryBackend, SettingsStore } from './SettingsStore';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ToastCenter, ToastEvent } from './ToastCenter';
 import { screenReaderOn } from '../common/A11y';
+import { AutoUpdateEnv, SubscriptionAutoUpdate } from './SubscriptionAutoUpdate';
+import { Settings } from '../engine/Model';
 
 export const ENGINE_KEY: string = 'zephyr.engine';
 export const VPN_KEY: string = 'zephyr.vpn';
@@ -31,6 +33,8 @@ export class AppServices {
   readonly settings: SettingsStore;
   /** 全局吐司 / 撤销（§16.e⑥），根页面的 ZToastHost 显示。 */
   readonly toasts: ToastCenter = new ToastCenter(screenReaderOn);
+  /** 订阅后台自动更新（§16.c / §29.c）；只有真实引擎有。 */
+  readonly autoUpdate: SubscriptionAutoUpdate | undefined;
 
   private static instance: AppServices | undefined = undefined;
 
@@ -48,6 +52,17 @@ export class AppServices {
       (engine as NativeEngine).setRuntimeHooks(new VpnRuntimeHooks(vpn));
     }
     this.logs = new LogsModel(engine);
+    if (engine instanceof NativeEngine) {
+      const env: AutoUpdateEnv = {
+        now: (): number => Date.now(),
+        onWifi: (): boolean => SubscriptionAutoUpdate.deviceOnWifi(),
+        settings: (): Settings => engine.settings().value
+      };
+      this.autoUpdate = new SubscriptionAutoUpdate(engine as NativeEngine, env);
+      this.autoUpdate.start(engine.connectionState());
+    } else {
+      this.autoUpdate = undefined;
+    }
   }
 
   static install(engine: ZephyrEngine, vpn: VpnController | undefined, settings: SettingsStore): AppServices {
@@ -75,6 +90,9 @@ export class AppServices {
   dispose(): void {
     if (this.engine instanceof NativeEngine) {
       (this.engine as NativeEngine).setRuntimeHooks(undefined);
+    }
+    if (this.autoUpdate !== undefined) {
+      this.autoUpdate.stop();
     }
     this.settings.dispose();
     this.connection.dispose();
