@@ -1193,6 +1193,9 @@ pub struct RuntimeOptions {
     pub log_level: String,
     /// 本地代理（设置 → 本地代理端口）：只监听 127.0.0.1 的 mixed 端口；None = 关（默认）。
     pub local_proxy: Option<LocalProxy>,
+    /// mihomo 内核目录（`zm_start` 的 home_dir）。可选：给了且里面有非空 `GeoSite.dat` 时，DNS 分流防泄漏（§25）
+    /// 用 `geosite:cn` / `geosite:private`；None 或没有该文件 → 用后缀策略（订阅本身已用 geosite 时除外）。
+    pub kernel_home: Option<String>,
 }
 
 pub fn runtime_options_to_js(v: zc::runtime_config::RuntimeOptions) -> RuntimeOptions {
@@ -1204,6 +1207,7 @@ pub fn runtime_options_to_js(v: zc::runtime_config::RuntimeOptions) -> RuntimeOp
         find_process: v.find_process,
         log_level: v.log_level,
         local_proxy: v.local_proxy.map(|v| local_proxy_to_js(v)),
+        kernel_home: v.kernel_home,
     }
 }
 
@@ -1216,6 +1220,7 @@ pub fn runtime_options_from_js(v: RuntimeOptions) -> Result<zc::runtime_config::
         find_process: v.find_process,
         log_level: v.log_level,
         local_proxy: v.local_proxy.map(|v| -> Result<_> { Ok(local_proxy_from_js(v)?) }).transpose()?,
+        kernel_home: v.kernel_home,
     })
 }
 
@@ -1627,7 +1632,7 @@ pub fn parse_import_payload(payload: String) -> Result<ImportPayload> {
     Ok(import_payload_to_js(r))
 }
 
-// ── MobileCore（66 个方法）──
+// ── MobileCore（68 个方法）──
 #[napi]
 impl JsMobileCore {
     /// 由全部订阅重建节点库，返回与旧库的差异（"+1,204 节点 −318 节点"）。
@@ -2046,6 +2051,14 @@ impl JsMobileCore {
         Ok(r.map(|v| BigInt::from(v)))
     }
 
+    /// 清空全局模式出口（回滚用：首次设置失败时没有"原节点"可恢复）。返回原出口。
+    /// 已连接时平台按需重载；不清空也不影响运行，只是配置里会多留一个节点。
+    #[napi]
+    pub fn clear_global_node(&self) -> Result<Option<BigInt>> {
+        let r = self.inner.clear_global_node().map_err(to_napi)?;
+        Ok(r.map(|v| BigInt::from(v)))
+    }
+
     /// 平台测得出口后回填（"198.51.100.7 · 美国"）。
     #[napi]
     pub fn report_scene_exit(&self, scene_id: String, ip: String, region: Option<String>, tested_at: i64) -> Result<()> {
@@ -2090,6 +2103,14 @@ impl JsMobileCore {
         let source = scene_source_from_js(&source)?;
         let r = self.inner.set_scene_source(scene_id, source, now_millis).map_err(to_napi)?;
         Ok(r.map(|v| scene_apply_to_js(v)))
+    }
+
+    /// 只记录来源，不触发 Auto 换点（回滚用：`setSceneSource(Auto)` 会立即换到最优节点）。
+    #[napi]
+    pub fn set_scene_source_quiet(&self, scene_id: String, source: String) -> Result<()> {
+        let source = scene_source_from_js(&source)?;
+        let r = self.inner.set_scene_source_quiet(scene_id, source).map_err(to_napi)?;
+        Ok(r)
     }
 
     /// §15.h 预览节点过滤："22 个中 14 个支持 4K"；当前节点不满足时给出最快的满足候选与出口变化。

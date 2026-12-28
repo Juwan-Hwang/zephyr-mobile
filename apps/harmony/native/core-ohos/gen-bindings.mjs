@@ -8,7 +8,7 @@
 //
 // 类型映射（JS 侧）：
 //   String→string，bool→boolean，i32/u32/u16/f32/f64/i64→number；
-//   u64：标识（字段 / 参数名 id、ids、node_id、previous，及 scanTargets / globalNode 的返回）→ bigint，
+//   u64：标识（字段 / 参数名 id、ids、node_id、previous，及 scanTargets / globalNode / clearGlobalNode 的返回）→ bigint，
 //        其余（计数、字节、耗时、token、offset）→ number；
 //   Option<T>：对象字段可缺省（undefined），返回值与数组元素为 null，入参 undefined / null 都收；Vec<T>→T[]，HashMap<String,String>→Record<string,string>；
 //   枚举→字符串，取契约 contract/zephyr-engine.md 的序列化名（snake_case；ImportPayloadKind.clashInstall 照契约）；
@@ -35,7 +35,7 @@ const ASYNC = new Set([
   'MihomoClient.*',
 ]);
 const ID_NAMES = new Set(['id', 'ids', 'node_id', 'previous']);
-const ID_RETURNS = new Set(['MobileCore.scan_targets', 'MobileCore.global_node']);
+const ID_RETURNS = new Set(['MobileCore.scan_targets', 'MobileCore.global_node', 'MobileCore.clear_global_node']);
 // 契约里不是 snake_case 的枚举序列化名
 const ENUM_NAME_OVERRIDE = { 'ImportPayloadKind.ClashInstall': 'clashInstall' };
 // 手写在 src/lib.rs 的 napi 类（UniFFI Object）
@@ -67,7 +67,8 @@ function docBefore(src, idx) {
 const records = new Map(); // name -> {mod, fields:[{name,type,doc}], doc}
 const enums = new Map(); // name -> {mod, variants:[name], doc}
 const fns = []; // {owner|null, name, params:[{name,type}], ret, doc, file}
-const files = readdirSync(srcDir).filter((f) => f.endsWith('.rs')).sort();
+// unlock.rs 只在 feature unlock 下编译；core-ohos 默认不开 unlock（契约 §24.e），不转发其导出。
+const files = readdirSync(srcDir).filter((f) => f.endsWith('.rs') && f !== 'unlock.rs').sort();
 for (const f of files) {
   const src = readFileSync(join(srcDir, f), 'utf8');
   const mod = f.replace(/\.rs$/, '');
