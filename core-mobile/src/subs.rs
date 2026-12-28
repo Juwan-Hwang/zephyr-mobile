@@ -82,7 +82,8 @@ pub(crate) struct Entry {
     pub script_status: Option<OverrideScriptRun>,
 }
 
-/// 设置脚本前的状态，失败时回滚（契约 §16.b）。
+/// 设置脚本前的状态，失败或撤销时恢复（契约 §16.b / §26.b）。
+#[derive(Clone)]
 pub(crate) struct ScriptSnapshot {
     id: String,
     script: Option<String>,
@@ -94,6 +95,8 @@ pub(crate) struct ScriptSnapshot {
 pub(crate) struct SubStore {
     dir: PathBuf,
     pub entries: Vec<Entry>,
+    /// 最近一次成功的 `set_override_script` 之前的状态（只在内存，供 `undoOverrideScript`）
+    undo: Option<ScriptSnapshot>,
 }
 
 /// 脱敏：复用桌面端 `mask_url`（https://sub***com/***）。
@@ -194,7 +197,7 @@ impl SubStore {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
             Err(e) => return Err(e.into()),
         };
-        Ok(Self { dir, entries })
+        Ok(Self { dir, entries, undo: None })
     }
 
     fn save(&self) -> Result<(), MobileError> {
@@ -335,8 +338,18 @@ impl SubStore {
         // 有脚本时比较的是生效正文（脚本失败则跳过脚本，用原始正文）
         let (eff, status) = self.materialize(slot, &body);
         let (diff, n) = diff_bodies(self.body(slot).as_deref(), eff.as_deref().unwrap_or(&body))?;
-        self.write_body(slot, &body)?;
-        self.write_effective(slot, eff.as_deref())?;
+        // 原始正文与生效正文要么都换新、要么都保持旧版本
+        let (old_raw, old_eff) = (self.raw_body(slot), std::fs::read_to_string(self.effective_path(slot)).ok());
+        if let Err(e) = self.write_body(slot, &body).and_then(|_| self.write_effective(slot, eff.as_deref())) {
+            if let Some(r) = &old_raw {
+                let _ = self.write_body(slot, r);
+            }
+            let _ = self.write_effective(slot, old_eff.as_deref());
+            return Err(e);
+        }
+        if self.undo.as_ref().is_some_and(|u| u.id == id) {
+            self.undo = None; // 原始正文变了，旧快照的生效正文不再对应
+        }
         self.entries[i].script_status = status;
         let (used, total, expire) = f.userinfo.as_deref().map(parse_userinfo).unwrap_or((None, None, None));
         let m = &mut self.entries[i].meta;
@@ -356,6 +369,9 @@ impl SubStore {
     pub fn delete(&mut self, id: &str) -> Result<(), MobileError> {
         let i = self.find(id)?;
         let e = self.entries.remove(i);
+        if self.undo.as_ref().is_some_and(|u| u.id == id) {
+            self.undo = None;
+        }
         let _ = std::fs::remove_file(self.body_path(e.slot));
         let _ = std::fs::remove_file(self.script_path(e.slot));
         let _ = std::fs::remove_file(self.effective_path(e.slot));
@@ -402,22 +418,33 @@ impl SubStore {
             }
         };
         let n = diff_bodies(None, eff.as_deref().unwrap_or(&raw))?.1;
-        match src {
-            Some(s) => Self::write_atomic(&self.script_path(slot), s)?,
-            None => match std::fs::remove_file(self.script_path(slot)) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
-                _ => {}
-            },
+        // 先写生效正文、再写脚本、最后写索引；任何一步失败都恢复到设置前（不留半截状态）
+        let written = (|| -> Result<(), MobileError> {
+            self.write_effective(slot, eff.as_deref())?;
+            match src {
+                Some(s) => Self::write_atomic(&self.script_path(slot), s)?,
+                None => match std::fs::remove_file(self.script_path(slot)) {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+                    _ => {}
+                },
+            }
+            Ok(())
+        })();
+        let saved = written.and_then(|_| {
+            self.entries[i].script_status = run.clone();
+            self.entries[i].meta.node_count = n;
+            self.save()
+        });
+        if let Err(e) = saved {
+            let _ = self.restore_script(&snap);
+            return Err(e);
         }
-        self.write_effective(slot, eff.as_deref())?;
-        self.entries[i].script_status = run.clone();
-        self.entries[i].meta.node_count = n;
-        self.save()?;
+        self.undo = Some(snap.clone());
         Ok((run, snap))
     }
 
-    /// 回滚 [`Self::set_override_script`]（重建节点库失败时）。
-    pub(crate) fn restore_script(&mut self, snap: ScriptSnapshot) -> Result<(), MobileError> {
+    /// 恢复到快照（重建节点库失败、写盘失败或撤销时）。
+    pub(crate) fn restore_script(&mut self, snap: &ScriptSnapshot) -> Result<(), MobileError> {
         let i = self.find(&snap.id)?;
         let slot = self.entries[i].slot;
         match &snap.script {
@@ -427,9 +454,26 @@ impl SubStore {
             }
         }
         self.write_effective(slot, snap.effective.as_deref())?;
-        self.entries[i].script_status = snap.status;
+        self.entries[i].script_status = snap.status.clone();
         self.entries[i].meta.node_count = snap.node_count;
         self.save()
+    }
+
+    /// 撤销该订阅最近一次成功的 `set_override_script`（只限本进程内最近一次、且之后没有别的脚本改动）。
+    /// 不重跑脚本：原样恢复旧脚本、旧生效正文与旧状态，所以对"更新时已被跳过"的旧脚本也成立。
+    pub fn undo_override_script(&mut self, id: &str) -> Result<(), MobileError> {
+        self.find(id)?;
+        match self.undo.take() {
+            Some(snap) if snap.id == id => self.restore_script(&snap),
+            other => {
+                self.undo = other;
+                Err(MobileError::Invalid("没有可撤销的覆写脚本改动".into()))
+            }
+        }
+    }
+
+    pub(crate) fn clear_undo(&mut self) {
+        self.undo = None;
     }
 
     /// 设为生效订阅（契约 §22.a）：把该订阅移到列表第一位并落盘，其余订阅相对顺序不变。

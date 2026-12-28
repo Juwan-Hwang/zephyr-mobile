@@ -222,7 +222,7 @@ v0.1 追加：`stale_token`（查询句柄已淘汰，UI 重新 queryNodes 即�
 - v0.11（2026-11-27）追加 §23：默认 DNS fallback 改为空（旧默认按空处理）；Android 上进程识别一律关；`runtimeConfigNotes`（订阅保留的解析 / 嗅探键，排障日志用）。只追加，不改名。
 - v0.12（2026-12-28）追加 §24：解锁检测（AI / 流媒体），复用桌面 zephyr-unlock；core-mobile 可选 feature `unlock`、`UnlockRunner`、mihomo-mobile `zm_probe_listener_open/close`。只追加，不改名。
 - v0.12（2026-12-28）追加 §25：规则模式 DNS 分流防泄漏（移植桌面 `runtime_dns.rs`；用户 fallback 非空时境外 DoH 升为 nameserver + `respect-rules`，国内走 `nameserver-policy` `#DIRECT`）、`RuntimeOptions.kernelHome`（可选）、订阅 `respect-rules` 缺 `proxy-server-nameserver` 时补上、JSON 格式 Clash 订阅、`<<` 继承的 DNS 键可被覆盖。只追加，不改名。
-- v0.13（2026-12-29）追加 §26：订阅覆写脚本（JS，复用桌面 clash-prism-script 0.3.1 / QuickJS）——`setOverrideScript` / `overrideScript` / `overrideScriptStatus` / `testOverrideScript` / `overrideScriptSupported`，订阅物化时执行，脚本改不了 dns / tun / mode / 控制面，内存 32 MB、3 秒，无跨运行 KV；ErrorCode += `override_invalid`；core-mobile 可选 feature `script`（默认开，鸿蒙默认构建不带）。只追加，不改名。
+- v0.13（2026-12-29）追加 §26：订阅覆写脚本（JS，复用桌面 clash-prism-script 0.3.1 / QuickJS）——`setOverrideScript` / `overrideScript` / `overrideScriptStatus` / `testOverrideScript` / `undoOverrideScript` / `overrideScriptSupported`，订阅物化时执行，脚本改不了 dns / tun / mode / 控制面，内存 32 MB、3 秒，无跨运行 KV；ErrorCode += `override_invalid`；core-mobile 可选 feature `script`（默认开，鸿蒙默认构建不带）。只追加，不改名。
 - v0.10（2026-11-26）追加 §22：`setActiveSubscription`（订阅列表点选设为生效订阅）；U27 修订——折叠的「错误详情」可显示经 `redactDiagnostic` 脱敏的原文。只追加，不改名。
 - v0.5（2026-11-21）追加 §17：鸿蒙（HarmonyOS，角色 D，#241）列——§11 平台层、§16.a②④⑤、§16.f、§16.i④ 的鸿蒙行为，鸿蒙平台差异（无控制中心磁贴、无实况窗、无换图标），导航结构与内部深链的决定。只追加，不改名。
 
@@ -1193,16 +1193,19 @@ MobileCore.setOverrideScript(subscriptionId: String, source: String?) throws -> 
 MobileCore.overrideScript(subscriptionId: String) throws -> String?                   // 当前脚本源码，没有为 null
 MobileCore.overrideScriptStatus(subscriptionId: String) throws -> OverrideScriptRun?  // 最近一次物化时的执行记录，没有脚本为 null
 MobileCore.testOverrideScript(source: String, sampleYaml: String) throws -> OverrideScriptRun   // 试运行，不落盘
+MobileCore.undoOverrideScript(subscriptionId: String) throws                          // 撤销最近一次 setOverrideScript（重载失败回滚用）
 ```
 - 每个订阅最多一个脚本（v1 只支持 JS；桌面的 Prism YAML 覆写、全局作用域、排序、远程脚本、导入导出见 26.g）。
-- `setOverrideScript(id, 源码)`：立即对该订阅的**原始正文**执行；成功则落盘脚本与生效正文，重建节点库、同步订阅规则（第 2 层），返回执行记录（`diff` 相对设置前的生效正文，`outputYaml` 为 null）。失败**什么都不改**（原脚本照旧），抛 `Invalid`，消息形如 `override_invalid: <类别>: <原文>`（类别即 `OverrideScriptErrorKind` 序列化名）。重建失败时回滚到原脚本与原生效正文后抛原错误。`source` 为 null 或空白 = 清除脚本，回到原始正文，返回 null。订阅不存在 → `SubscriptionNotFound`。
-- 隧道运行中，`setOverrideScript` 成功后平台按 §16.b ③ 重写配置并 reload（与订阅更新相同；重载失败则再调一次 `setOverrideScript(id, 旧源码)` 回滚）。
+- `setOverrideScript(id, 源码)`：立即对该订阅的**原始正文**执行；成功则落盘脚本与生效正文（写盘中途失败则恢复原状后抛 `Io`），重建节点库、同步订阅规则（第 2 层），返回执行记录（`diff` 相对设置前的生效正文，`outputYaml` 为 null）。失败**什么都不改**（原脚本照旧），抛 `Invalid`，消息形如 `override_invalid: <类别>: <原文>`（类别即 `OverrideScriptErrorKind` 序列化名）。重建失败时回滚到原脚本与原生效正文后抛原错误。`source` 为 null 或空白 = 清除脚本，回到原始正文，返回 null。订阅不存在 → `SubscriptionNotFound`。
+- 隧道运行中，`setOverrideScript` 成功后平台按 §16.b ③ 重写配置并 reload（与订阅更新相同）；重载失败调 **`undoOverrideScript(id)`** 回滚后抛 `core_crashed`。
+- `undoOverrideScript`：原样恢复设置前的脚本、生效正文与 `overrideScriptStatus`，**不重跑脚本**（旧脚本在最近一次更新时被跳过也能恢复，不能用"再设一次旧源码"代替），随后重建节点库、同步订阅规则。只撤销本进程内该订阅最近一次成功的 `setOverrideScript`，且之后没有更新 / 删除该订阅、没有改别的订阅的脚本；否则（含连续撤销两次）抛 `Invalid` → `internal`。
 - `testOverrideScript`：`sampleYaml` 按导入规则规整（base64 / JSON 同 `importSubscription`），无效 → `SubscriptionInvalid`；脚本失败**不抛错**，体现在返回值；成功时 `outputYaml` 是生效正文，`diff` 相对规整后的样本。编辑器保存前用它预览日志与节点 / 规则增减（样本用 `overrideScript` 所属订阅的当前正文，平台可从拉取缓存或让用户选订阅）。
 - `overrideScriptStatus.ok = false`：最近一次**订阅更新**时脚本失败、已跳过（26.c），UI 在该订阅上标红并显示"脚本已跳过，其余照常"，点开看 `error` / `logs`。
 
 ### 26.c 执行时机（订阅物化）
 - 生效正文 = 脚本(原始正文) → 恢复禁止键（26.d）→ `normalize_body`（去控制面键）。节点库、`runtimeConfig`、`runtimeConfigNotes`、场景候选、订阅规则（`001.zr`）**一律读生效正文**；`runtimeConfig` / 场景切换 / `reloadConfig` 不重跑 JS（便宜、确定）。
 - 只在三处执行：`setOverrideScript`、`updateSubscription`、`previewSubscriptionUpdate`（预览按生效正文算差异，不落盘）。`importSubscription` 时还没有脚本。
+- `updateSubscription` 原始正文与生效正文成对替换：任一写盘失败都恢复旧的一对后抛错。
 - 订阅更新时脚本失败（含超时、内存、结果无节点）：**跳过脚本**，生效正文 = 新的原始正文，更新照常成功（不阻止连接），`overrideScriptStatus` 记失败；脚本保留，下次更新再试。
 - 存储：`subs/<槽位>.override.js`、`subs/<槽位>.effective.yaml`（有脚本且最近一次成功时才有）；删除订阅一并删除。
 

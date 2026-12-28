@@ -19,12 +19,25 @@ impl MobileCore {
     pub fn set_override_script(&self, subscription_id: String, source: Option<String>) -> Result<Option<OverrideScriptRun>, MobileError> {
         let (run, snap) = self.subs.lock().set_override_script(&subscription_id, source.as_deref())?;
         if let Err(e) = self.rebuild_from_subscriptions(None).and_then(|_| self.sync_subscription_rules()) {
-            let _ = self.subs.lock().restore_script(snap);
+            {
+                let mut s = self.subs.lock();
+                let _ = s.restore_script(&snap);
+                s.clear_undo();
+            }
             let _ = self.rebuild_from_subscriptions(None);
             let _ = self.sync_subscription_rules();
             return Err(e);
         }
         Ok(run)
+    }
+
+    /// 撤销该订阅最近一次成功的 `setOverrideScript`（§16.b ③ 重载失败时的回滚）：原样恢复旧脚本、旧生效正文与旧状态，
+    /// 不重跑脚本（旧脚本在最近一次更新时已被跳过也能恢复）；随后重建节点库、同步订阅规则。
+    /// 只限本进程内最近一次、且之后没有更新 / 删除该订阅或改动别的订阅脚本；否则 `Invalid`。
+    pub fn undo_override_script(&self, subscription_id: String) -> Result<(), MobileError> {
+        self.subs.lock().undo_override_script(&subscription_id)?;
+        self.rebuild_from_subscriptions(None)?;
+        self.sync_subscription_rules()
     }
 
     /// 订阅当前的覆写脚本源码；没有为 None。
@@ -110,6 +123,14 @@ mod tests {
         assert_eq!(core.override_script(sub.id.clone()).unwrap().as_deref(), Some(drop_expired));
         assert!(core.override_script_status(sub.id.clone()).unwrap().unwrap().ok);
 
+        // 撤销：恢复上一次的脚本（这里是 drop_expired），只能撤销一次
+        let other = "function main(c){ c.proxies[0].name = 'X'; return c; }";
+        core.set_override_script(sub.id.clone(), Some(other.into())).unwrap();
+        core.undo_override_script(sub.id.clone()).unwrap();
+        assert_eq!(core.override_script(sub.id.clone()).unwrap().as_deref(), Some(drop_expired));
+        assert_eq!(core.subscriptions()[0].node_count, 1);
+        assert!(matches!(core.undo_override_script(sub.id.clone()), Err(MobileError::Invalid(_))));
+
         // 清除：回到原始正文
         assert_eq!(core.set_override_script(sub.id.clone(), None).unwrap(), None);
         assert_eq!(core.subscriptions()[0].node_count, 2);
@@ -132,6 +153,16 @@ mod tests {
         assert!(!st.ok);
         assert_eq!(st.error, Some(crate::script::OverrideScriptErrorKind::Runtime));
         assert_eq!(core.subscriptions()[0].node_count, 2, "脚本失败：跳过，用原始正文");
-        assert_eq!(core.override_script(sub.id).unwrap().as_deref(), Some(src), "脚本保留");
+        assert_eq!(core.override_script(sub.id.clone()).unwrap().as_deref(), Some(src), "脚本保留");
+
+        // 换成能用的脚本后撤销（模拟重载失败回滚）：旧脚本对当前正文会失败，撤销不重跑，原样恢复
+        let ok = "function main(c){ c.proxies.pop(); c['proxy-groups'][0].proxies = [c.proxies[0].name]; return c; }";
+        core.set_override_script(sub.id.clone(), Some(ok.into())).unwrap();
+        assert_eq!(core.subscriptions()[0].node_count, 1);
+        core.undo_override_script(sub.id.clone()).unwrap();
+        assert_eq!(core.override_script(sub.id.clone()).unwrap().as_deref(), Some(src));
+        assert!(!core.override_script_status(sub.id.clone()).unwrap().unwrap().ok);
+        assert_eq!(core.subscriptions()[0].node_count, 2);
+        assert_eq!(core.node_index().unwrap().total, 2);
     }
 }
