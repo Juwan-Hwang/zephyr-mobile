@@ -84,12 +84,9 @@ final class SubscriptionAutoUpdater {
         }
         if settings?.updateOnWifiOnly ?? true, !(await NetworkPathProbe.isUnmetered()) { return -1 }
 
-        var updated = 0
-        for id in ids {
-            if Task.isCancelled { break }
-            lastAttempt[id] = now
-            if (try? await engine.updateSubscription(id: id)) != nil { updated += 1 }
-        }
+        for id in ids { lastAttempt[id] = now }
+        // 契约 §29.c：一批交给引擎，隧道运行中最多重载一次，且只在配置真的变了时。
+        let updated = Task.isCancelled ? 0 : ((try? await engine.updateSubscriptions(ids: ids))?.count ?? 0)
         log.info("自动更新：到期 \(ids.count, privacy: .public)，成功 \(updated, privacy: .public)")
         await retestStaleScenes(engine: engine, settings: settings, now: ZFormat.nowMillis())
         return updated

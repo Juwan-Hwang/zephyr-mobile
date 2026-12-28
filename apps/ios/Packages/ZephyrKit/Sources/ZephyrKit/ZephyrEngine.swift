@@ -84,6 +84,9 @@ public protocol ZephyrEngine: AnyObject, Sendable {
     func previewUpdate(id: String) async throws -> SubscriptionDiff
     func updateSubscription(id: String) async throws -> SubscriptionDiff
     func updateAll() async throws -> [SubscriptionDiff]
+    /// 后台自动更新的一批（契约 §29.c：隧道运行中一批最多重载一次，且只在配置真的变了时）。
+    /// 单个失败不影响其余，返回成功的；全部失败时抛第一个错误。
+    func updateSubscriptions(ids: [String]) async throws -> [SubscriptionDiff]
     func deleteSubscription(id: String) async throws
     /// 契约 §22.a：设为生效订阅（移到列表第一位并落盘，其余相对顺序不变），返回调整后的列表。
     /// 隧道运行中随后用新的第一个订阅重写配置并热重载；不存在 → `subscription_not_found`。
@@ -178,6 +181,19 @@ public extension ZephyrEngine {
     }
     func setSceneNodeFilter(sceneId: String, filter: SceneNodeFilter?) async throws {
         throw ZephyrError(code: .internal, message: "setSceneNodeFilter unsupported")
+    }
+    /// 默认逐个 `updateSubscription`（Mock / 预览没有隧道，不涉及重载）。
+    func updateSubscriptions(ids: [String]) async throws -> [SubscriptionDiff] {
+        var out: [SubscriptionDiff] = []
+        var firstError: Error?
+        for id in ids {
+            try Task.checkCancellation()
+            do { out.append(try await updateSubscription(id: id)) } catch is CancellationError { throw CancellationError() } catch {
+                if firstError == nil { firstError = error }
+            }
+        }
+        if out.isEmpty, let firstError { throw firstError }
+        return out
     }
     /// 没有实现即无需扫描。
     func scanLatency(query: String) -> AsyncStream<ScanProgress> { AsyncStream { $0.finish() } }

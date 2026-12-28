@@ -62,6 +62,17 @@ final class FakeTunnel: TunnelPort, @unchecked Sendable {
     }
 }
 
+/// 测试里可变的拉取正文。
+final class BodyBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var v: String
+    init(_ v: String) { self.v = v }
+    var value: String {
+        get { lock.withLock { v } }
+        set { lock.withLock { v = newValue } }
+    }
+}
+
 final class CoreEngineLiveTests: XCTestCase {
     private var dir: URL!
 
@@ -126,14 +137,75 @@ final class CoreEngineLiveTests: XCTestCase {
         do { _ = try await e.groupMembers(group: "Proxy", offset: 0, limit: 10); XCTFail("控制口不可达应抛") } catch {}
     }
 
-    func testSubscriptionUpdateReloadsRunningTunnel() async throws {
-        let (e, t) = make()
+    /// 契约 v0.16 §29：更新后只在配置真的变了时重载。正文没变（只有用量头变）→ 不重载；正文变了 → 重载一次；未连接从不重载。
+    func testSubscriptionUpdateReloadsOnlyWhenContentChanged() async throws {
+        let body = BodyBox(CoreEngineTests.yaml)
+        let t = FakeTunnel(dir: dir)
+        let e = CoreEngine(dataDir: dir.appendingPathComponent("core"), mockData: false, fetcher: { _ in
+            CoreEngine.FetchedBody(body: body.value, userInfo: "upload=\(Int.random(in: 1...999)); download=1; total=10000", fileName: "Demo.yaml")
+        }, tunnel: t)
         let sub = try await e.importSubscription(source: .url, payload: "https://sub.example.com/a")
         _ = try await e.updateSubscription(id: sub.id)
-        XCTAssertEqual(t.reloads, 0, "未连接不重载")
+        XCTAssertEqual(t.lock.withLock { t.reloads }, 0, "未连接不重载")
         try await e.connect()
+        let before = try String(contentsOf: t.configURL, encoding: .utf8)
+
         _ = try await e.updateSubscription(id: sub.id)
-        XCTAssertEqual(t.reloads, 1)
+        XCTAssertEqual(t.lock.withLock { t.reloads }, 0, "正文没变：跳过重载")
+        XCTAssertEqual(try String(contentsOf: t.configURL, encoding: .utf8), before)
+
+        body.value = CoreEngineTests.yaml.replacingOccurrences(of: "hk2.example", with: "hk2b.example")
+        _ = try await e.updateSubscription(id: sub.id)
+        XCTAssertEqual(t.lock.withLock { t.reloads }, 1, "生效订阅正文变了：重载一次")
+        XCTAssertTrue(try String(contentsOf: t.configURL, encoding: .utf8).contains("hk2b.example"))
+
+        _ = try await e.updateSubscription(id: sub.id)
+        XCTAssertEqual(t.lock.withLock { t.reloads }, 1, "再更新一次（未变）不重载")
+    }
+
+    /// §29.c：一批更新（全部更新 / 后台到期）最多重载一次；只有非生效订阅变了、运行配置文本不变 → 不重载。
+    func testBatchUpdateReloadsAtMostOnce() async throws {
+        let bodies = BodyBox("")
+        let t = FakeTunnel(dir: dir)
+        let e = CoreEngine(dataDir: dir.appendingPathComponent("core"), mockData: false, fetcher: { url in
+            let h = url.host?.split(separator: ".").first.map(String.init) ?? "x"
+            return CoreEngine.FetchedBody(body: """
+            proxies:
+              - {name: "\(h)-node", server: \(h)-srv\(bodies.value).example, port: 443, type: vless, uuid: 00000000-0000-0000-0000-000000000001}
+            rules:
+              - MATCH,DIRECT
+            """, fileName: "\(h).yaml")
+        }, tunnel: t)
+        let alpha = try await e.importSubscription(source: .url, payload: "https://alpha.example.net/sub")
+        let beta = try await e.importSubscription(source: .url, payload: "https://beta.example.net/sub")
+        try await e.connect()
+
+        let same = try await e.updateAll()
+        XCTAssertEqual(same.count, 2)
+        XCTAssertEqual(t.lock.withLock { t.reloads }, 0, "都没变：不重载")
+
+        bodies.value = "-v2"
+        let configBefore = try String(contentsOf: t.configURL, encoding: .utf8)
+        _ = try await e.updateSubscriptions(ids: [beta.id])
+        // 只有非生效订阅变了：运行配置文本没变就不重载（场景若引用了它的节点，文本会变，那时重载一次也对）
+        let fresh = try await e.tunnelConfigText(controllerSocket: t.controllerSocketPath)
+        let r1 = t.lock.withLock { t.reloads }
+        XCTAssertEqual(r1, fresh == configBefore ? 0 : 1)
+
+        bodies.value = "-v3"
+        _ = try await e.updateSubscriptions(ids: [alpha.id, beta.id])
+        XCTAssertEqual(t.lock.withLock { t.reloads }, r1 + 1, "生效订阅变了：整批只重载一次")
+        XCTAssertTrue(try String(contentsOf: t.configURL, encoding: .utf8).contains("alpha-srv-v3"))
+    }
+
+    func testUpdatesNeedReloadGate() {
+        func d(_ changed: Bool, _ active: Bool) -> SubscriptionDiff {
+            SubscriptionDiff(addedNodes: 0, removedNodes: 0, ruleChanges: 0, overridesKept: true, scenesRetested: false,
+                             contentChanged: changed, isActive: active)
+        }
+        XCTAssertFalse(CoreEngine.updatesNeedReload([]))
+        XCTAssertFalse(CoreEngine.updatesNeedReload([d(true, false), d(false, true)]))
+        XCTAssertTrue(CoreEngine.updatesNeedReload([d(false, false), d(true, true)]))
     }
 
     /// 契约 §22.a：两个订阅（不同 YAML）时点选第二个——已连接：配置换成它并热重载一次；再点它不重载；
