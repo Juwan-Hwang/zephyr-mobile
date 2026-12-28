@@ -20,6 +20,7 @@ import { StateStream } from '../engine/Stream';
 import { ZephyrError } from '../engine/ZephyrEngine';
 import { CoreCall, CoreErrors } from '../engine/CoreErrors';
 import { LiveStore, ReloadRequest } from './LiveChannel';
+import { SessionOverrideItem, SessionOverridesStore } from './SessionOverrides';
 import type { RuntimeHooks } from '../engine/native/NativeEngine';
 import {
   IntentAmend, IntentDns, IntentLocalProxy, RECREATE_DELAY_MS, StartIntentInput, StartIntentStore, VPN_ABILITY_NAME, VpnPhase, VpnStatus, VpnStatusStore
@@ -94,6 +95,10 @@ export class VpnRuntimeHooks implements RuntimeHooks {
 
   reload(onlyIfChanged: boolean): Promise<boolean> {
     return this.vpn.reload(onlyIfChanged);
+  }
+
+  setSessionOverrides(items: SessionOverrideItem[]): void {
+    this.vpn.setSessionOverrides(items);
   }
 }
 
@@ -191,6 +196,15 @@ export class VpnController {
       setTimeout(resolve, RECREATE_DELAY_MS);
     });
     await this.start(opts);
+  }
+
+  /** 会话级主机例外交给扩展（重载 / 启动时它重新打开核心，核心不落盘这些）；写失败只记日志。 */
+  setSessionOverrides(items: SessionOverrideItem[]): void {
+    try {
+      new SessionOverridesStore(this.context.filesDir).write(items);
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'write session overrides failed');
+    }
   }
 
   /** 改写运行中意图的热生效字段（模式 / DNS / 本地代理），扩展重启或热重载都按新值。没在跑 → false。 */
