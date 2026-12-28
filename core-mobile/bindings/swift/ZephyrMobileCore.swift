@@ -5203,6 +5203,11 @@ public struct RuntimeOptions: Equatable, Hashable {
      * 用 `geosite:cn` / `geosite:private`；None 或没有该文件 → 用后缀策略（订阅本身已用 geosite 时除外）。
      */
     public var kernelHome: String?
+    /**
+     * WebRTC 防泄漏（§28，桌面设置 `webrtc_leak_protection`，默认关）：开 = `rules` 最前面插入
+     * STUN UDP 3478 / 19302 走代理目标的规则，规则模式下网页 WebRTC 拿不到直连出口 IP。
+     */
+    public var webrtcLeakProtection: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -5222,7 +5227,11 @@ public struct RuntimeOptions: Equatable, Hashable {
         /**
          * mihomo 内核目录（`zm_start` 的 home_dir）。可选：给了且里面有非空 `GeoSite.dat` 时，DNS 分流防泄漏（§25）
          * 用 `geosite:cn` / `geosite:private`；None 或没有该文件 → 用后缀策略（订阅本身已用 geosite 时除外）。
-         */kernelHome: String? = nil) {
+         */kernelHome: String? = nil, 
+        /**
+         * WebRTC 防泄漏（§28，桌面设置 `webrtc_leak_protection`，默认关）：开 = `rules` 最前面插入
+         * STUN UDP 3478 / 19302 走代理目标的规则，规则模式下网页 WebRTC 拿不到直连出口 IP。
+         */webrtcLeakProtection: Bool = false) {
         self.dns = dns
         self.tun = tun
         self.mode = mode
@@ -5231,6 +5240,7 @@ public struct RuntimeOptions: Equatable, Hashable {
         self.logLevel = logLevel
         self.localProxy = localProxy
         self.kernelHome = kernelHome
+        self.webrtcLeakProtection = webrtcLeakProtection
     }
 
     
@@ -5256,7 +5266,8 @@ public struct FfiConverterTypeRuntimeOptions: FfiConverterRustBuffer {
                 findProcess: FfiConverterBool.read(from: &buf), 
                 logLevel: FfiConverterString.read(from: &buf), 
                 localProxy: FfiConverterOptionTypeLocalProxy.read(from: &buf), 
-                kernelHome: FfiConverterOptionString.read(from: &buf)
+                kernelHome: FfiConverterOptionString.read(from: &buf), 
+                webrtcLeakProtection: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -5269,6 +5280,7 @@ public struct FfiConverterTypeRuntimeOptions: FfiConverterRustBuffer {
         FfiConverterString.write(value.logLevel, into: &buf)
         FfiConverterOptionTypeLocalProxy.write(value.localProxy, into: &buf)
         FfiConverterOptionString.write(value.kernelHome, into: &buf)
+        FfiConverterBool.write(value.webrtcLeakProtection, into: &buf)
     }
 }
 

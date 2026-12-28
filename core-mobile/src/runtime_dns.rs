@@ -334,6 +334,11 @@ fn is_safe_dns_dialer_name(name: &str) -> bool {
 /// MATCH 不走代理时给境外 DoH 挑的兜底拨号器：先 select 组、再自动组、最后单个节点；
 /// `deprioritized`（Zephyr 场景注入的组）排在订阅自己的组之后。
 fn fallback_proxy_target(root: &Mapping, require_udp: bool, deprioritized: &[String]) -> Option<String> {
+    fallback_proxy_target_named(root, require_udp, deprioritized, is_safe_dns_dialer_name)
+}
+
+/// 同 [`fallback_proxy_target`]，名字合法性由调用方给（DNS 拨号器与规则目标的限制不同，桌面同）。
+fn fallback_proxy_target_named(root: &Mapping, require_udp: bool, deprioritized: &[String], name_ok: fn(&str) -> bool) -> Option<String> {
     let groups: Vec<&Mapping> = merged_mapping_get(root, "proxy-groups", 0)
         .and_then(|v| v.as_sequence())
         .map(|l| l.iter().filter_map(|x| untagged(x).as_mapping()).collect())
@@ -347,11 +352,7 @@ fn fallback_proxy_target(root: &Mapping, require_udp: bool, deprioritized: &[Str
                     continue;
                 }
                 let Some(name) = name_of(g) else { continue };
-                if deprioritized.contains(&name) != scene_pass
-                    || name.eq_ignore_ascii_case("GLOBAL")
-                    || is_builtin_non_proxy_target(&name)
-                    || !is_safe_dns_dialer_name(&name)
-                {
+                if deprioritized.contains(&name) != scene_pass || name.eq_ignore_ascii_case("GLOBAL") || is_builtin_non_proxy_target(&name) || !name_ok(&name) {
                     continue;
                 }
                 if target_resolves_to_proxy(root, &name, require_udp) {
@@ -366,7 +367,7 @@ fn fallback_proxy_target(root: &Mapping, require_udp: bool, deprioritized: &[Str
             continue;
         }
         let Some(name) = merged_mapping_get(p, "name", 0).and_then(|n| n.as_str()) else { continue };
-        if !name.eq_ignore_ascii_case("GLOBAL") && !is_builtin_non_proxy_target(name) && is_safe_dns_dialer_name(name) {
+        if !name.eq_ignore_ascii_case("GLOBAL") && !is_builtin_non_proxy_target(name) && name_ok(name) {
             return Some(name.to_owned());
         }
     }
@@ -617,6 +618,93 @@ fn apply_split(dns: &mut Mapping, domestic: &[String], overseas: &[String], grou
     dns.insert(s("nameserver-policy"), Value::Mapping(merged));
 }
 
+// ── WebRTC 防泄漏（契约 §28，移植桌面 92b2d229 `inject_webrtc_leak_protection_rules`） ──────────
+
+/// 规则模式下 STUN（WebRTC 取公网地址）常用的 UDP 端口：3478（RFC 5389 默认）、19302（Google STUN）。桌面同表。
+pub const WEBRTC_STUN_UDP_PORTS: [u16; 2] = [3478, 19302];
+
+/// mihomo 规则目标名能否原样写进 `AND,(...),<target>`：非空、两端无空白、无逗号与控制字符（桌面 `is_valid_mihomo_rule_target`）。
+fn is_valid_rule_target(name: &str) -> bool {
+    !name.is_empty() && name.trim() == name && !name.contains(',') && !name.chars().any(char::is_control)
+}
+
+/// STUN 规则改走的目标：MATCH 目标（已知、名字合法、静态解析后走代理且支持 UDP），否则兜底组（同 §25 的挑法，要求 UDP）。
+fn proxy_target_for_webrtc_rules(root: &Mapping, deprioritized: &[String]) -> Option<String> {
+    let g = Groups { root };
+    effective_match_rule_target(root)
+        .filter(|t| is_valid_rule_target(t) && g.known(t) && target_resolves_to_proxy(root, t, true))
+        .or_else(|| fallback_proxy_target_named(root, true, deprioritized, is_valid_rule_target))
+}
+
+fn normalize_rule_tokens(rule: &str) -> String {
+    rule.chars().filter(|c| !c.is_ascii_whitespace()).collect::<String>().to_ascii_uppercase()
+}
+
+/// 这条规则是否已"保护"某个 STUN 端口（UDP + 该端口 → REJECT / 走代理的目标）。DIRECT / PASS / COMPATIBLE 不算。
+fn protected_stun_udp_port(root: &Mapping, rule: &str) -> Option<u16> {
+    let normalized = normalize_rule_tokens(rule);
+    for port in WEBRTC_STUN_UDP_PORTS {
+        let and_prefix = format!("AND,((NETWORK,UDP),(DST-PORT,{port})),");
+        let reversed_prefix = format!("AND,((DST-PORT,{port}),(NETWORK,UDP)),");
+        let bare_prefix = format!("DST-PORT,{port},");
+        let raw_target = if normalized.starts_with(&and_prefix) || normalized.starts_with(&reversed_prefix) {
+            rule.rsplit_once("))").and_then(|(_, tail)| tail.trim_start().strip_prefix(',')).and_then(|tail| tail.split(',').next()).map_or("", str::trim)
+        } else if normalized.starts_with(&bare_prefix) {
+            rule.split(',').nth(2).map_or("", str::trim)
+        } else {
+            continue;
+        };
+        let upper = raw_target.to_ascii_uppercase();
+        if upper.is_empty() || matches!(upper.as_str(), "DIRECT" | "PASS" | "COMPATIBLE") {
+            return None;
+        }
+        if matches!(upper.as_str(), "REJECT" | "REJECT-DROP") || target_resolves_to_proxy(root, raw_target, true) {
+            return Some(port);
+        }
+        return None;
+    }
+    None
+}
+
+/// 只认 `rules` **最前面**连续的保护规则（中间夹了别的规则就可能被它先命中）。
+fn leading_protected_stun_ports(root: &Mapping, rules: &[Value]) -> Vec<u16> {
+    let mut out = Vec::new();
+    for r in rules {
+        let Some(port) = untagged(r).as_str().and_then(|x| protected_stun_udp_port(root, x)) else { break };
+        out.push(port);
+    }
+    out
+}
+
+/// 最终运行配置的 `rules` 最前面是否已有覆盖全部 STUN 端口的保护规则（测试 / 诊断用，对照桌面 `rules_protect_webrtc`）。
+pub fn rules_protect_webrtc(root: &Mapping) -> bool {
+    let Some(rules) = merged_mapping_get(root, "rules", 0).and_then(|v| v.as_sequence()) else { return false };
+    let protected = leading_protected_stun_ports(root, rules);
+    WEBRTC_STUN_UDP_PORTS.iter().all(|p| protected.contains(p))
+}
+
+/// 在 `rules` 最前面插入 `AND,((NETWORK,UDP),(DST-PORT,<port>)),<代理目标>`（3478、19302），
+/// 让规则模式下的 WebRTC STUN 探测不能经直连规则暴露真实出口 IP，同时语音 / 视频通话仍可用（走代理，不是 REJECT）。
+/// 找不到走代理且支持 UDP 的目标、或没有规则时不改；已在最前面受保护的端口不重复插（幂等）。返回插入的条数。
+pub fn inject_webrtc_leak_protection_rules(root: &mut Mapping, deprioritized: &[String]) -> usize {
+    let Some(target) = proxy_target_for_webrtc_rules(root, deprioritized) else { return 0 };
+    let existing: Vec<Value> = match merged_mapping_get(root, "rules", 0).and_then(|v| v.as_sequence()) {
+        Some(l) if !l.is_empty() => l.clone(),
+        _ => return 0,
+    };
+    let already = leading_protected_stun_ports(root, &existing);
+    let mut rules: Vec<Value> =
+        WEBRTC_STUN_UDP_PORTS.iter().filter(|p| !already.contains(p)).map(|p| s(&format!("AND,((NETWORK,UDP),(DST-PORT,{p})),{target}"))).collect();
+    let n = rules.len();
+    if n == 0 {
+        return 0;
+    }
+    rules.extend(existing);
+    remove_keys_resolved(root, &["rules"]);
+    root.insert(s("rules"), Value::Sequence(rules));
+    n
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -698,5 +786,127 @@ mod tests {
         assert!(p.get(s("*.local")).is_some());
         let pp = dns["proxy-server-nameserver-policy"].as_mapping().unwrap();
         assert!(pp.get(s("geosite:cn")).is_none() && pp.get(s("+.example.org")).is_some());
+    }
+
+    // ── §28 WebRTC 防泄漏（对照桌面 runtime_dns.rs 92b2d229 的测试） ─────────────
+
+    fn webrtc(src: &str) -> (Mapping, usize) {
+        let mut m: Mapping = serde_yaml::from_str(src).unwrap();
+        let n = inject_webrtc_leak_protection_rules(&mut m, &[]);
+        (m, n)
+    }
+
+    fn rules_of(m: &Mapping) -> Vec<String> {
+        m.get(s("rules")).unwrap().as_sequence().unwrap().iter().filter_map(|x| x.as_str().map(String::from)).collect()
+    }
+
+    const JP: &str = "proxies:\n  - {name: JP-01, type: hysteria2, server: 192.0.2.10, port: 443}\n";
+
+    #[test]
+    fn webrtc_rules_prepend_using_match_proxy_target() {
+        let (m, n) = webrtc(&format!(
+            "mode: rule\n{JP}proxy-groups:\n  - {{name: YKKCLOUD, type: select, proxies: [JP-01]}}\nrules:\n  - DOMAIN-SUFFIX,bilibili.com,DIRECT\n  - GEOIP,CN,DIRECT\n  - MATCH,YKKCLOUD\n"
+        ));
+        assert_eq!(n, 2);
+        assert_eq!(
+            rules_of(&m),
+            vec![
+                "AND,((NETWORK,UDP),(DST-PORT,3478)),YKKCLOUD",
+                "AND,((NETWORK,UDP),(DST-PORT,19302)),YKKCLOUD",
+                "DOMAIN-SUFFIX,bilibili.com,DIRECT",
+                "GEOIP,CN,DIRECT",
+                "MATCH,YKKCLOUD",
+            ]
+        );
+        assert!(rules_protect_webrtc(&m));
+    }
+
+    #[test]
+    fn webrtc_rules_fall_back_to_primary_proxy_group_when_match_is_direct() {
+        let (m, _) = webrtc(&format!(
+            "mode: rule\n{JP}proxy-groups:\n  - {{name: AdBlock, type: select, proxies: [REJECT, DIRECT]}}\n  - {{name: '🚀 节点选择', type: select, proxies: [JP-01, DIRECT]}}\nrules:\n  - DOMAIN-SUFFIX,google.com,🚀 节点选择\n  - MATCH,DIRECT\n"
+        ));
+        let r = rules_of(&m);
+        assert_eq!(r[0], "AND,((NETWORK,UDP),(DST-PORT,3478)),🚀 节点选择");
+        assert_eq!(r[1], "AND,((NETWORK,UDP),(DST-PORT,19302)),🚀 节点选择");
+    }
+
+    #[test]
+    fn webrtc_rules_are_idempotent_and_respect_existing_port_rules() {
+        let mut m: Mapping = serde_yaml::from_str(&format!(
+            "mode: rule\n{JP}proxy-groups:\n  - {{name: Proxy, type: select, proxies: [JP-01]}}\nrules:\n  - AND,((DST-PORT,3478),(NETWORK,UDP)),REJECT\n  - MATCH,Proxy\n"
+        ))
+        .unwrap();
+        assert_eq!(inject_webrtc_leak_protection_rules(&mut m, &[]), 1);
+        assert_eq!(inject_webrtc_leak_protection_rules(&mut m, &[]), 0);
+        assert_eq!(rules_of(&m), vec!["AND,((NETWORK,UDP),(DST-PORT,19302)),Proxy", "AND,((DST-PORT,3478),(NETWORK,UDP)),REJECT", "MATCH,Proxy"]);
+    }
+
+    #[test]
+    fn webrtc_rules_resolve_merge_keys_and_skip_when_no_proxy_target_exists() {
+        let (m, _) = webrtc(&format!(
+            "base: &base\n  rules:\n    - DOMAIN-SUFFIX,miwifi.com,DIRECT\n    - MATCH,Proxy\n<<: *base\n{JP}proxy-groups:\n  - {{name: Proxy, type: select, proxies: [JP-01]}}\n"
+        ));
+        assert_eq!(
+            rules_of(&m),
+            vec!["AND,((NETWORK,UDP),(DST-PORT,3478)),Proxy", "AND,((NETWORK,UDP),(DST-PORT,19302)),Proxy", "DOMAIN-SUFFIX,miwifi.com,DIRECT", "MATCH,Proxy"]
+        );
+        let (direct_only, n) = webrtc("mode: rule\nrules:\n  - MATCH,DIRECT\n");
+        assert_eq!(n, 0);
+        assert_eq!(rules_of(&direct_only), vec!["MATCH,DIRECT"], "只有直连的订阅不插坏规则");
+        let (no_rules, n) = webrtc(&format!("{JP}proxy-groups:\n  - {{name: Proxy, type: select, proxies: [JP-01]}}\n"));
+        assert_eq!(n, 0);
+        assert!(no_rules.get(s("rules")).is_none());
+    }
+
+    #[test]
+    fn webrtc_rules_skip_comma_group_names_and_udp_less_targets() {
+        let (m, _) = webrtc(&format!(
+            "mode: rule\n{JP}proxy-groups:\n  - {{name: 'Bad,Group', type: select, proxies: [JP-01]}}\n  - {{name: CleanProxy, type: select, proxies: [JP-01]}}\nrules:\n  - MATCH,DIRECT\n"
+        ));
+        assert_eq!(rules_of(&m)[0], "AND,((NETWORK,UDP),(DST-PORT,3478)),CleanProxy");
+        // MATCH 组禁用 UDP、唯一节点是 HTTP：没有能承载 STUN 的代理目标 → 不改
+        let (m, n) = webrtc(
+            "proxies:\n  - {name: H, type: http, server: 192.0.2.1, port: 80}\nproxy-groups:\n  - {name: P, type: select, proxies: [H]}\nrules:\n  - MATCH,P\n",
+        );
+        assert_eq!(n, 0);
+        assert_eq!(rules_of(&m), vec!["MATCH,P"]);
+    }
+
+    #[test]
+    fn webrtc_skips_direct_first_utility_groups_and_deprioritizes_scene_groups() {
+        let src = "proxy-groups:\n  - {name: AdBlock, type: select, proxies: [REJECT, DIRECT, MainProxy]}\n  - {name: LocalOnly, type: select, proxies: [DIRECT]}\n  - {name: Scene, type: select, proxies: [JP-01]}\n  - {name: MainProxy, type: select, proxies: [JP-01, DIRECT]}\nproxies:\n  - {name: JP-01, type: socks5, server: 192.0.2.10, port: 1080, udp: true}\nrules:\n  - MATCH,LocalOnly\n";
+        let mut m: Mapping = serde_yaml::from_str(src).unwrap();
+        inject_webrtc_leak_protection_rules(&mut m, &["Scene".to_string()]);
+        let r = rules_of(&m);
+        assert_eq!(r[0], "AND,((NETWORK,UDP),(DST-PORT,3478)),MainProxy");
+        assert_eq!(r[1], "AND,((NETWORK,UDP),(DST-PORT,19302)),MainProxy");
+    }
+
+    #[test]
+    fn webrtc_rules_override_direct_and_shadowed_stun_rules() {
+        let mut m: Mapping = serde_yaml::from_str(&format!(
+            "mode: rule\n{JP}proxy-groups:\n  - {{name: Proxy, type: select, proxies: [JP-01]}}\nrules:\n  - AND,((NETWORK,UDP),(DST-PORT,3478)),DIRECT\n  - GEOIP,CN,DIRECT\n  - AND,((NETWORK,UDP),(DST-PORT,19302)),Proxy\n  - MATCH,Proxy\n"
+        ))
+        .unwrap();
+        assert!(!rules_protect_webrtc(&m));
+        inject_webrtc_leak_protection_rules(&mut m, &[]);
+        let r = rules_of(&m);
+        assert_eq!(r[0], "AND,((NETWORK,UDP),(DST-PORT,3478)),Proxy");
+        assert_eq!(r[1], "AND,((NETWORK,UDP),(DST-PORT,19302)),Proxy");
+        assert_eq!(r[2], "AND,((NETWORK,UDP),(DST-PORT,3478)),DIRECT");
+        inject_webrtc_leak_protection_rules(&mut m, &[]);
+        assert_eq!(rules_of(&m).len(), 6);
+        assert!(rules_protect_webrtc(&m));
+    }
+
+    #[test]
+    fn protected_stun_port_parsing() {
+        let m: Mapping = serde_yaml::from_str(&format!("{JP}proxy-groups:\n  - {{name: Proxy, type: select, proxies: [JP-01]}}\n")).unwrap();
+        assert_eq!(protected_stun_udp_port(&m, "DST-PORT,19302,REJECT-DROP"), Some(19302));
+        assert_eq!(protected_stun_udp_port(&m, "and, ((network, udp), (dst-port, 3478)), Proxy"), Some(3478));
+        assert_eq!(protected_stun_udp_port(&m, "AND,((NETWORK,UDP),(DST-PORT,3478)),PASS"), None);
+        assert_eq!(protected_stun_udp_port(&m, "AND,((NETWORK,UDP),(DST-PORT,3478)),Unknown"), None);
+        assert_eq!(protected_stun_udp_port(&m, "DST-PORT,443,Proxy"), None);
     }
 }
