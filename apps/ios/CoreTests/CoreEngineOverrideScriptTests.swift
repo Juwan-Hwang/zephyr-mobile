@@ -50,7 +50,7 @@ final class CoreEngineOverrideScriptTests: XCTestCase {
         do { _ = try await e.setOverrideScript(subscriptionId: sub.id, source: "function main(c) { throw new Error('x') }"); XCTFail("应抛") }
         catch let err as ZephyrError {
             XCTAssertEqual(err.code, .overrideInvalid)
-            XCTAssertEqual(OverrideScriptErrorKind.from(message: err.message), .runtime, err.message)
+            XCTAssertEqual(ZephyrKit.OverrideScriptErrorKind.from(message: err.message), .runtime, err.message)
         }
         let none = try await e.overrideScript(subscriptionId: sub.id)
         XCTAssertNil(none, "失败什么都不改")
