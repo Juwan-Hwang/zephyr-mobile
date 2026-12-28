@@ -15,7 +15,7 @@ import { MockCatalog } from '../mock/MockCatalog';
 import { MockCommands } from '../mock/MockFixtures';
 import { statfs } from '@kit.CoreFileKit';
 import { CoreBindings, coreDirOf } from './CoreBindings';
-import { FetchedBody, SubscriptionFetch } from './SubscriptionFetch';
+import { FetchedBody, FetchOptions, FetchProxy, FetchTransport, SubscriptionFetch } from './SubscriptionFetch';
 import { LiveNames, PendingReload } from './LiveNames';
 import { PingResult, PingTarget, TcpPinger } from './TcpPinger';
 import {
@@ -45,6 +45,8 @@ export interface RuntimeHooks {
   reload(onlyIfChanged: boolean): Promise<boolean>;
   /** 会话级主机例外的当前全集（核心不落盘，扩展重新打开核心后按它补上）。 */
   setSessionOverrides(items: SessionOverrideItem[]): void;
+  /** 停掉扩展（删光订阅后隧道没有可用配置）。 */
+  stop(): Promise<void>;
 }
 
 /** 自动更新间隔回滚用：订阅 id + 原小时数。 */
@@ -119,9 +121,18 @@ export class NativeEngine implements ZephyrEngine {
   /** 会话级（persistent=false）且不是 unchanged 的主机例外，与 UI 核心里的一致。 */
   private sessionOverrides: Map<string, SessionOverrideItem> = new Map<string, SessionOverrideItem>();
   private pending: PendingReload = new PendingReload();
+  /** 连接中改过模式：连上后对 mihomo setMode 一次。 */
+  private pendingMode: boolean = false;
+  /** 连接中热切（不需重载）的场景 / 来源选择：组 → 成员，连上后 selectInGroup。 */
+  private pendingSelects: Map<string, string> = new Map<string, string>();
   private names: Map<bigint, string> = new Map<bigint, string>();
   private credentials: LocalProxyCredentials | undefined = undefined;
   private urlTesterLoader: UrlTesterLoader = NativeEngine.loadUrlTester;
+  private appVersion: string | undefined = undefined;
+  private osVersion: string | undefined = undefined;
+  private mihomoVersion: string | undefined = undefined;
+  private mihomoVersionTried: boolean = false;
+  private fetchTransport: FetchTransport | undefined = undefined;
   private hostLimit: number = 50;
   private lastTrafficAt: number = 0;
   private groupsKey: string = '';
@@ -180,6 +191,11 @@ export class NativeEngine implements ZephyrEngine {
       // 核心目录打不开（权限 / 损坏）：保留绑定（纯函数仍可用），下沉调用报 core_crashed。
       return new NativeEngine(b, undefined, version, filesDir);
     }
+  }
+
+  /** 测试用：直接给绑定与核心（node 侧替身），不经动态 import。 */
+  static withCore(bindings: CoreBindings | undefined, core: MobileCore | undefined, filesDir: string): NativeEngine {
+    return new NativeEngine(bindings, core, bindings === undefined ? '' : 'test', filesDir);
   }
 
   get coreLoaded(): boolean {
@@ -797,7 +813,9 @@ export class NativeEngine implements ZephyrEngine {
       removedNodes: d.removedNodes,
       ruleChanges: d.ruleChanges,
       overridesKept: d.overridesKept,
-      scenesRetested: d.scenesRetested
+      scenesRetested: d.scenesRetested,
+      contentChanged: d.contentChanged === true,
+      isActive: d.isActive === true
     };
     return out;
   }
@@ -867,11 +885,59 @@ export class NativeEngine implements ZephyrEngine {
     this.history.clear();
     // §16.b③ 连接中排队的重载：连上后补一次。
     await this.flushPendingReload();
+    await this.applyAfterConnect();
+  }
+
+  /**
+   * 连上之后（排队的重载之后）：连接中改的模式与热切选择补到 mihomo；核心存着的全局出口一律 selectInGroup("GLOBAL", …)
+   * ——配置只带上该节点，不会替内置 GLOBAL 组选中它，缓存的旧选择也立不起离线新选的出口（§14.w，HeyDeer #367）。
+   * 失败只记日志；全局出口没选上时不把它显示成当前出口。
+   */
+  private async applyAfterConnect(): Promise<void> {
+    const l = this.live();
+    const mode = this.pendingMode;
+    this.pendingMode = false;
+    const selects = this.pendingSelects;
+    this.pendingSelects = new Map<string, string>();
+    if (l === undefined) {
+      return;
+    }
+    if (mode) {
+      try {
+        await l.setMode(NativeEngine.coreMode(this.connection.value.mode));
+      } catch (e) {
+        this.appLog(LogLevel.WARNING, 'queued mode change failed: ' + CoreErrors.from(e as Object, CoreCall.OTHER).message);
+      }
+    }
+    const groups: string[] = [];
+    selects.forEach((member: string, group: string) => {
+      groups.push(group);
+    });
+    for (const g of groups) {
+      try {
+        await l.selectInGroup(g, selects.get(g) as string);
+      } catch (e) {
+        this.appLog(LogLevel.WARNING, 'queued select failed: ' + g + ': ' + CoreErrors.from(e as Object, CoreCall.SELECT_IN_GROUP).message);
+      }
+    }
+    const gid = this.globalNodeId();
+    if (gid === undefined) {
+      return;
+    }
+    try {
+      const a: SceneApply = this.requireCore().setGlobalNode(gid);
+      await l.selectInGroup(a.group, a.member);
+    } catch (e) {
+      this.appLog(LogLevel.WARNING, 'global exit select failed: ' + CoreErrors.from(e as Object, CoreCall.SELECT_IN_GROUP).message);
+      this.setGlobalState(undefined);
+    }
   }
 
   async disconnect(): Promise<void> {
     this.mihomo = undefined;
     this.pending.take(false);
+    this.pendingMode = false;
+    this.pendingSelects.clear();
     this.history.clear();
     if (this.groups.value.length > 0) {
       this.groupsKey = '';
@@ -889,6 +955,8 @@ export class NativeEngine implements ZephyrEngine {
     this.mihomo = undefined;
     // 排队的重载属于没起来的那次连接；下次连接的配置本来就带上改动。
     this.pending.take(false);
+    this.pendingMode = false;
+    this.pendingSelects.clear();
     const c: ConnectionState = {
       status: ConnectionStatus.FAILED,
       mode: this.connection.value.mode,
@@ -913,6 +981,16 @@ export class NativeEngine implements ZephyrEngine {
   /** 已连接时热切 mihomo 模式（并改写意图，扩展重启 / 重载仍是这个模式）；未连接只记下，下次连接的 runtimeConfig 带上。 */
   async setMode(mode: ProxyMode): Promise<void> {
     const l = this.live();
+    const h0 = this.hooks;
+    if (l === undefined && h0 !== undefined && !this.connected() && h0.starting()) {
+      // 连接中（HeyDeer #367）：扩展已按启动时的模式起配置；改写意图（重启 / 重载按新值），连上后再热切一次。
+      try {
+        h0.amend(this.settingsState.value, mode);
+      } catch (e) {
+        this.appLog(LogLevel.WARNING, 'intent amend failed: ' + ZephyrError.from(e as Object).message);
+      }
+      this.pendingMode = true;
+    }
     if (l !== undefined) {
       try {
         await l.setMode(NativeEngine.coreMode(mode));
@@ -1127,15 +1205,14 @@ export class NativeEngine implements ZephyrEngine {
    */
   async applySceneChange(sceneId: string, nodeId: NodeId): Promise<void> {
     const now = this.clock();
+    const old = this.findScene(sceneId);
     const a = this.call(CoreCall.OTHER, (c: MobileCore) => c.applySceneChange(sceneId, nodeId, now));
     const undo = () => {
-      const prev = a.previous;
-      if (prev !== undefined && prev !== null) {
-        this.requireCore().applySceneChange(sceneId, prev, this.clock());
-      }
+      this.restoreScene(sceneId, a.previous, old);
     };
     const l = this.live();
     if (l === undefined) {
+      this.queueSelect(a);
       await this.rollbackOnFailure(undo, () => this.reloadIfRunning());
     } else if (!a.needsReload) {
       await this.rollbackOnFailure(undo, () => this.selectOn(l, a));
@@ -1143,6 +1220,29 @@ export class NativeEngine implements ZephyrEngine {
       await this.rollbackOnFailure(undo, () => this.reloadIfRunning());
     }
     this.refreshScenes();
+  }
+
+  /**
+   * 回滚场景（§16.b③）：有原节点 → 写回节点，再写回原来源（applySceneChange 会把来源改成 manual，HeyDeer #367）。
+   * 首次选择（原来没有节点）核心没有“清空选择”的接口：只能写回来源，新节点仍留在核心里（待 core 补 API，见 #367 回复）。
+   */
+  private restoreScene(sceneId: string, prev: bigint | null | undefined, old: CoreScene | undefined): void {
+    const c = this.requireCore();
+    if (prev !== undefined && prev !== null) {
+      c.applySceneChange(sceneId, prev, this.clock());
+    }
+    if (old !== undefined) {
+      // Quiet：setSceneSource(Auto) 会立刻换到最优节点，回滚不该触发（#359）
+      c.setSceneSourceQuiet(sceneId, old.source);
+    }
+  }
+
+  /** 连接中（扩展已按旧选择起配置）的选择：连上后补 selectInGroup（排队的重载不改 mihomo 记住的选中项）。 */
+  private queueSelect(a: SceneApply): void {
+    const h = this.hooks;
+    if (h !== undefined && !this.connected() && h.starting()) {
+      this.pendingSelects.set(a.group, a.member);
+    }
   }
 
   private async selectOn(l: MihomoClient, a: SceneApply): Promise<void> {
@@ -1259,24 +1359,20 @@ export class NativeEngine implements ZephyrEngine {
     const old = this.findScene(sceneId);
     const a = this.call(CoreCall.OTHER, (c: MobileCore) => c.setSceneSource(sceneId, NativeEngine.coreSceneSource(source), now));
     if (a !== null) {
+      // 先写回节点再写回来源：反过来 applySceneChange 会把刚恢复的来源改成 manual（HeyDeer #367）。
       const undo = () => {
-        const c = this.requireCore();
-        if (old !== undefined) {
-          // Quiet：setSceneSource(Auto) 会立刻换到最优节点，回滚不该触发（#359）
-          c.setSceneSourceQuiet(sceneId, old.source);
-        }
-        const prev = a.previous;
-        if (prev !== undefined && prev !== null) {
-          c.applySceneChange(sceneId, prev, this.clock());
-        }
+        this.restoreScene(sceneId, a.previous, old);
       };
       if (a.needsReload) {
+        this.queueSelect(a);
         await this.rollbackOnFailure(undo, () => this.reloadIfRunning());
       } else {
         const l = this.live();
         if (l !== undefined) {
           // 热切失败要传出去并回滚（HeyDeer #362）：不能让核心记着隧道没采纳的节点。
           await this.rollbackOnFailure(undo, () => this.selectOn(l, a));
+        } else {
+          this.queueSelect(a);
         }
       }
     }
@@ -1707,13 +1803,79 @@ export class NativeEngine implements ZephyrEngine {
     return NativeEngine.sub(s);
   }
 
-  private fetch(url: string): Promise<FetchedBody> {
+  private async fetch(url: string): Promise<FetchedBody> {
     const b = this.bindings;
     if (b === undefined) {
-      return Promise.reject<FetchedBody>(new ZephyrError(ErrorCode.CORE_CRASHED, 'libcore_ohos.so not packaged'));
+      throw new ZephyrError(ErrorCode.CORE_CRASHED, 'libcore_ohos.so not packaged');
     }
-    return SubscriptionFetch.fetch(b, url, 'Zephyr/harmony clash.meta mihomo');
+    const proxy = await this.fetchProxy();
+    const opts: FetchOptions = { userAgent: await this.userAgent(), proxy: proxy };
+    const t = this.fetchTransport;
+    if (t !== undefined) {
+      opts.transport = t;
+    }
+    return SubscriptionFetch.fetch(b, url, opts);
   }
+
+  /** EntryAbility 注入（§17.d UA）：App 版本（BundleInfo.versionName）与 HarmonyOS 版本。 */
+  setClientInfo(appVersion: string | undefined, osVersion: string | undefined): void {
+    this.appVersion = appVersion;
+    this.osVersion = osVersion;
+  }
+
+  /** 测试注入：订阅拉取的单跳请求。 */
+  setFetchTransport(t: FetchTransport | undefined): void {
+    this.fetchTransport = t;
+  }
+
+  /** §16.i② / §17.d：内置 mihomo 版本取本进程测速内核的 zm_version（只试一次，拿不到写 unknown）。 */
+  private async userAgent(): Promise<string> {
+    if (!this.mihomoVersionTried) {
+      this.mihomoVersionTried = true;
+      try {
+        const m = await this.urlTesterLoader();
+        this.mihomoVersion = m === undefined ? undefined : m.version();
+      } catch (e) {
+        this.mihomoVersion = undefined;
+      }
+    }
+    return SubscriptionFetch.userAgent(this.appVersion, this.osVersion, this.mihomoVersion);
+  }
+
+  /**
+   * §16.i④ / §17.d：App 在 blockedApplications 里不进隧道；隧道运行（或正在起）时经回环 mixed 端口拉取，鉴权跟随该端口
+   * 当时的配置。鸿蒙目前只有用户开了本地代理时才有这个端口：没开 → 不直连（会暴露真实出口、也到不了只能经隧道访问的订阅），
+   * 报 subscription_fetch_failed「断开后更新」；要密码却读不到凭据同样不直连。
+   */
+  private async fetchProxy(): Promise<FetchProxy | undefined> {
+    const h = this.hooks;
+    if (!this.connected() && (h === undefined || !h.starting())) {
+      return undefined;
+    }
+    const s = this.settingsState.value;
+    if (!s.localProxyEnabled) {
+      throw new ZephyrError(ErrorCode.SUBSCRIPTION_FETCH_FAILED, NativeEngine.DISCONNECT_TO_UPDATE);
+    }
+    if (!s.localProxyAuth) {
+      const open: FetchProxy = { port: s.localProxyPort };
+      return open;
+    }
+    let cred: string | undefined = undefined;
+    try {
+      cred = await this.creds().peek();
+    } catch (e) {
+      cred = undefined;
+    }
+    const i = cred === undefined ? -1 : cred.indexOf(':');
+    if (cred === undefined || i <= 0) {
+      throw new ZephyrError(ErrorCode.SUBSCRIPTION_FETCH_FAILED, NativeEngine.DISCONNECT_TO_UPDATE);
+    }
+    const p: FetchProxy = { port: s.localProxyPort, username: cred.substring(0, i), password: cred.substring(i + 1) };
+    return p;
+  }
+
+  /** 已连接但没有可用的回环 mixed 端口时拉取订阅的错误信息（UI 据此提示“断开后更新”）。 */
+  static readonly DISCONNECT_TO_UPDATE: string = 'disconnect to update: no loopback mixed port while connected';
 
   private fetchUrl(id: string): string {
     const url = this.call(CoreCall.OTHER, (c: MobileCore) => c.subscriptionFetchUrl(id));
@@ -1731,12 +1893,11 @@ export class NativeEngine implements ZephyrEngine {
   }
 
   /**
-   * 拉取 + 核心更新。§16.f E33：隧道运行中任何订阅更新成功后重建配置，与正在跑的不同才 zm_reload（失败 core_crashed，
-   * 更新本身已落盘不回滚，同 Android）。
+   * 拉取 + 核心更新，然后按 §29.c 至多重载一次（reloadAfterUpdates）。重载失败 core_crashed，更新本身已落盘不回滚（同 Android）。
    */
   async updateSubscription(id: string): Promise<SubscriptionDiff> {
     const d = await this.fetchAndUpdate(id);
-    await this.reloadIfRunning(true);
+    await this.reloadAfterUpdates([d]);
     return d;
   }
 
@@ -1749,7 +1910,24 @@ export class NativeEngine implements ZephyrEngine {
     return NativeEngine.diff(d);
   }
 
-  /** 全部更新：单个失败不影响其余；有成功的合并为一次重载（配置没变不重载）。 */
+  /**
+   * 契约 §29.c（移植桌面 f157078f；同 Android updateDue → reloadIfRunning(onlyIfChanged = true)）：一批订阅更新之后，
+   * 隧道没在跑 → 什么都不做（reloadIfRunning 本身如此；连接中排队）；在跑 → 本批有 isActive && contentChanged 的 diff 时
+   * 直接重写配置并重载，否则让扩展重新生成配置、与在用的文本不同才重载（兜底场景注入、规则集等间接变化）。一批至多一次。
+   */
+  private async reloadAfterUpdates(diffs: SubscriptionDiff[]): Promise<void> {
+    if (diffs.length === 0) {
+      return;
+    }
+    await this.reloadIfRunning(!NativeEngine.activeContentChanged(diffs));
+  }
+
+  /** 纯函数：§29.c 第一条（本批里某个生效订阅的正文真的变了）。 */
+  static activeContentChanged(diffs: SubscriptionDiff[]): boolean {
+    return diffs.some((d: SubscriptionDiff) => d.isActive === true && d.contentChanged === true);
+  }
+
+  /** 全部更新：单个失败不影响其余；有成功的按 §29.c 合并为至多一次重载。 */
   async updateAll(): Promise<SubscriptionDiff[]> {
     const ids = this.refreshSubs().filter((s: Subscription) => s.url !== undefined).map((s: Subscription) => s.id);
     const out: SubscriptionDiff[] = [];
@@ -1760,15 +1938,73 @@ export class NativeEngine implements ZephyrEngine {
         // 单个失败不影响其余（同 Android updateAll）。
       }
     }
-    if (out.length > 0) {
-      await this.reloadIfRunning(true);
-    }
+    await this.reloadAfterUpdates(out);
     return out;
   }
 
+  /**
+   * 后台自动更新（§16.c autoUpdateHours，§29.c）：更新所有到期的订阅（核心 dueSubscriptions，0 = 手动的不在内），
+   * 然后按 §29.c 至多重载一次；重载失败只记日志（新内容已保存，同 Android updateDue）。返回更新成功的 id；失败的留给下次
+   * （核心仍算到期）。隧道运行中却没有回环 mixed 端口时整批跳过（§17.d 不直连），断开后再更新。
+   */
+  async updateDue(): Promise<string[]> {
+    const c = this.core;
+    if (c === undefined) {
+      return [];
+    }
+    let due: string[] = [];
+    try {
+      due = c.dueSubscriptions(this.clock());
+    } catch (e) {
+      return [];
+    }
+    if (due.length === 0) {
+      return [];
+    }
+    try {
+      await this.fetchProxy();
+    } catch (e) {
+      this.appLog(LogLevel.INFO, 'auto-update deferred: ' + ZephyrError.from(e as Object).message);
+      return [];
+    }
+    const ids: string[] = [];
+    const diffs: SubscriptionDiff[] = [];
+    for (const id of due) {
+      try {
+        diffs.push(await this.fetchAndUpdate(id));
+        ids.push(id);
+      } catch (e) {
+        this.appLog(LogLevel.WARNING, 'auto-update failed: ' + ZephyrError.from(e as Object).message);
+      }
+    }
+    try {
+      await this.reloadAfterUpdates(diffs);
+    } catch (e) {
+      this.appLog(LogLevel.WARNING, 'auto-update reload failed: ' + ZephyrError.from(e as Object).message);
+    }
+    return ids;
+  }
+
+  /**
+   * 删的是生效订阅（列表第一个，§22.a）且隧道运行中 / 正在起：核心已把第二个提为生效并同步规则层，用它重写配置并重载
+   * （失败 core_crashed，删除保留，同 setActiveSubscription）；删光了 → 断开并停掉扩展（没有可用配置，HeyDeer #367）。
+   */
   async deleteSubscription(id: string): Promise<void> {
+    const before = this.subs.value.length > 0 ? this.subs.value[0].id : undefined;
     await this.callAsync(CoreCall.OTHER, (c: MobileCore) => c.deleteSubscription(id));
     this.afterLibraryChange();
+    if (before !== id) {
+      return;
+    }
+    const h = this.hooks;
+    if (this.subs.value.length === 0) {
+      if (h !== undefined && (this.connected() || h.starting())) {
+        await this.disconnect();
+        await h.stop();
+      }
+      return;
+    }
+    await this.reloadIfRunning();
   }
 
   /**
@@ -1966,6 +2202,13 @@ export class NativeEngine implements ZephyrEngine {
       }
       throw e as Error;
     }
+  }
+
+  /** 启动回放：只设当前值与核心的测速有效期；各订阅自己的间隔（导入时可能各不相同）不动，不重载（HeyDeer #367）。 */
+  async restoreSettings(saved: Settings): Promise<void> {
+    const s = copySettings(saved);
+    this.settingsState.value = s;
+    this.applyTtl(s);
   }
 
   /** E15：进运行配置、可热重载的字段（iOS affectsRuntime；TUN 栈 / MTU / IPv6 需重连，不在内）。 */

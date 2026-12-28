@@ -171,6 +171,11 @@ try {
   // 地理数据 / TUN 结论
   ok(BundledGeodata.missing(['GeoSite.dat', 'geoip.metadb', '.x', 'a/b'], (n) => n === 'GeoSite.dat').join() === 'geoip.metadb', 'geodata missing');
   ok(!BundledGeodata.allPresent([], dir), 'allPresent empty');
+  const snap = ['GeoSite.dat', 'geoip.metadb'];
+  ok(BundledGeodata.timeoutFor([], () => true) === -1, 'geodata timeout: no snapshot → default');
+  ok(BundledGeodata.timeoutFor(snap, (n) => snap.includes(n)) === -1, 'geodata timeout: snapshot only → keep download (ASN.mmdb / GeoIP.dat missing)');
+  ok(BundledGeodata.timeoutFor(snap, (n) => n !== 'ASN.mmdb') === -1, 'geodata timeout: ASN missing → default');
+  ok(BundledGeodata.timeoutFor(snap, () => true) === 0, 'geodata timeout: everything local → 0');
   ok(TunStartCheck.outcome(['x', '[TUN] Tun adapter listening at: utun']) === '' && TunStartCheck.outcome(['Start TUN listening error: boom']) === 'boom' && TunStartCheck.outcome(['x']) === undefined, 'tun verdict');
 
   // NativeTunBridge.reload：未运行、配置没变跳过、zm_reload 失败、生成配置失败

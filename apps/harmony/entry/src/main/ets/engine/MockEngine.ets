@@ -1066,6 +1066,10 @@ export class MockEngine implements ZephyrEngine {
     this.settingsState.value = copySettings(patch);
   }
 
+  async restoreSettings(saved: Settings): Promise<void> {
+    this.settingsState.value = copySettings(saved);
+  }
+
   async storage(): Promise<StorageInfo> {
     const s: StorageInfo = { nodesBytes: 600000000, rulesBytes: 1900000000, freeBytes: 3100000000 };
     return s;

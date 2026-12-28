@@ -133,6 +133,11 @@ export interface ZephyrEngine {
   setLogLevel(level: LogLevel): Promise<void>;
   settings(): StateStream<Settings>;
   updateSettings(patch: Settings): Promise<void>;
+  /**
+   * 启动时回放落盘的设置（SettingsStore.restore）：同 updateSettings 设好当前值与运行默认值，但**不是**用户改动——
+   * 不批量改写各订阅的自动更新间隔（§16.c 只在用户改全局值时改写），不重载。
+   */
+  restoreSettings(saved: Settings): Promise<void>;
   storage(): Promise<StorageInfo>;
   /** §16.g①：本地代理凭据 "zephyr:<24 位>"。 */
   localProxyCredential(): Promise<string>;

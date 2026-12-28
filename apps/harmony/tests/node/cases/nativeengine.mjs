@@ -130,7 +130,8 @@ if (process.env.CORE_OHOS_NODE) {
     await e.importSubscription('clipboard', YAML);
     const hooks = { startingNow: false, reloads: [], amends: 0, fail: undefined,
       starting() { return this.startingNow; }, amend() { this.amends++; },
-      async reload(only) { this.reloads.push(only); if (this.fail) throw this.fail; return true; } };
+      async reload(only) { this.reloads.push(only); if (this.fail) throw this.fail; return true; },
+      setSessionOverrides() {}, async stop() { this.stopped = (this.stopped ?? 0) + 1; } };
     e.setRuntimeHooks(hooks);
     // 未连接：不重载；连接中：排队，connect 后补一次
     const scenes = e.scenes().value;

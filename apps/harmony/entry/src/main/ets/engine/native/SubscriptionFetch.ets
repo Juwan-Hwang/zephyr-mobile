@@ -17,6 +17,29 @@ interface FetchTargetInfo {
   userEnteredPrivate: boolean;
 }
 
+/** 隧道运行中经回环 mixed 端口拉取（§16.i④ / §17.d）；username / password 按端口当时的鉴权配置。 */
+export interface FetchProxy {
+  port: number;
+  username?: string;
+  password?: string;
+}
+
+/** 单跳请求（不跟随重定向）；timeoutMs = 本跳剩余的总预算。测试注入替身。 */
+export type FetchTransport = (url: string, userAgent: string, proxy: FetchProxy | undefined, connectTimeoutMs: number,
+  timeoutMs: number) => Promise<http.HttpResponse>;
+/** 主机名 → 地址列表（系统 DNS）。 */
+export type FetchResolver = (host: string) => Promise<string[]>;
+
+export interface FetchOptions {
+  userAgent: string;
+  proxy?: FetchProxy;
+  /** 默认 §16.i② 的 30 s（含 DNS、重定向、读完正文）。 */
+  totalTimeoutMs?: number;
+  clock?: () => number;
+  transport?: FetchTransport;
+  resolve?: FetchResolver;
+}
+
 export interface FetchedBody {
   body: string;
   /** 原样的 subscription-userinfo 响应头。 */
@@ -28,11 +51,32 @@ export interface FetchedBody {
 export class SubscriptionFetch {
   static readonly MAX_BYTES: number = 32 * 1024 * 1024;
   static readonly CONNECT_TIMEOUT_MS: number = 15000;
-  static readonly READ_TIMEOUT_MS: number = 30000;
+  /** §16.i②：整个请求（DNS、重定向、读完正文）的总时限。 */
+  static readonly TOTAL_TIMEOUT_MS: number = 30000;
   static readonly MAX_REDIRECTS: number = 5;
   static readonly NAME_MAX_CHARS: number = 64;
 
-  static async fetch(core: CoreBindings, url: string, userAgent: string): Promise<FetchedBody> {
+  /** §16.i② / §17.d：`Zephyr/<App 版本> (HarmonyOS <系统版本>) clash.meta mihomo/<内置 mihomo 版本>`，缺的写 unknown。 */
+  static userAgent(appVersion: string | undefined, osVersion: string | undefined, mihomoVersion: string | undefined): string {
+    const v = (x: string | undefined): string => x !== undefined && x.trim().length > 0 ? x.trim() : 'unknown';
+    return 'Zephyr/' + v(appVersion) + ' (HarmonyOS ' + v(osVersion) + ') clash.meta mihomo/' + v(mihomoVersion);
+  }
+
+  /**
+   * 一个总截止时间（§16.i② 30 s）覆盖 DNS 校验、每一跳请求与读正文：每跳只拿剩余预算，用完 → subscription_fetch_failed。
+   */
+  static async fetch(core: CoreBindings, url: string, opts: FetchOptions): Promise<FetchedBody> {
+    const clock: () => number = opts.clock ?? Date.now;
+    const transport: FetchTransport = opts.transport ?? SubscriptionFetch.once;
+    const resolve: FetchResolver = opts.resolve ?? SubscriptionFetch.systemResolve;
+    const deadline = clock() + (opts.totalTimeoutMs ?? SubscriptionFetch.TOTAL_TIMEOUT_MS);
+    const left = (): number => {
+      const ms = deadline - clock();
+      if (ms <= 0) {
+        throw new ZephyrError(ErrorCode.SUBSCRIPTION_FETCH_FAILED, 'fetch: timed out');
+      }
+      return ms;
+    };
     let current = url;
     const origin: FetchTargetInfo = SubscriptionFetch.target(core, url);
     let resp: http.HttpResponse | undefined = undefined;
@@ -42,9 +86,11 @@ export class SubscriptionFetch {
         throw new ZephyrError(ErrorCode.SUBSCRIPTION_FETCH_FAILED, 'refused redirect off the private host');
       }
       if (!origin.userEnteredPrivate) {
-        await SubscriptionFetch.checkPublic(core, t.host);
+        await SubscriptionFetch.withDeadline(SubscriptionFetch.checkPublic(core, t.host, resolve), left());
       }
-      resp = await SubscriptionFetch.once(current, userAgent);
+      const budget = left();
+      resp = await SubscriptionFetch.withDeadline(transport(current, opts.userAgent, opts.proxy,
+        Math.min(SubscriptionFetch.CONNECT_TIMEOUT_MS, budget), budget), budget);
       const c = resp.responseCode as number;
       if (c < 300 || c >= 400 || c === 304) {
         break;
@@ -91,8 +137,22 @@ export class SubscriptionFetch {
     }
   }
 
-  /** 单次请求，不跟随重定向。 */
-  private static async once(url: string, userAgent: string): Promise<http.HttpResponse> {
+  /** 剩余预算到了就以超时失败（底层请求另有同样的 readTimeout，到点自己结束）。 */
+  private static withDeadline<T>(p: Promise<T>, ms: number): Promise<T> {
+    let timer: number = -1;
+    const expire = new Promise<T>((resolve: (v: T) => void, reject: (e: Error) => void) => {
+      timer = setTimeout(() => {
+        reject(new ZephyrError(ErrorCode.SUBSCRIPTION_FETCH_FAILED, 'fetch: timed out'));
+      }, ms);
+    });
+    return Promise.race<T>([p, expire]).finally(() => {
+      clearTimeout(timer);
+    });
+  }
+
+  /** 单次请求，不跟随重定向；proxy = 回环 mixed 端口（隧道运行中）。 */
+  static async once(url: string, userAgent: string, proxy: FetchProxy | undefined, connectTimeoutMs: number,
+    timeoutMs: number): Promise<http.HttpResponse> {
     const req = http.createHttp();
     try {
       const hdr: Record<string, string> = { 'User-Agent': userAgent, 'Accept': '*/*' };
@@ -101,11 +161,19 @@ export class SubscriptionFetch {
         expectDataType: http.HttpDataType.STRING,
         usingCache: false,
         header: hdr,
-        connectTimeout: SubscriptionFetch.CONNECT_TIMEOUT_MS,
-        readTimeout: SubscriptionFetch.READ_TIMEOUT_MS,
+        connectTimeout: Math.max(1, Math.floor(connectTimeoutMs)),
+        readTimeout: Math.max(1, Math.floor(timeoutMs)),
         maxLimit: SubscriptionFetch.MAX_BYTES,
         maxRedirects: 0
       };
+      if (proxy !== undefined) {
+        const hp: connection.HttpProxy = { host: '127.0.0.1', port: proxy.port, exclusionList: [] };
+        if (proxy.username !== undefined && proxy.password !== undefined) {
+          hp.username = proxy.username;
+          hp.password = proxy.password;
+        }
+        opts.usingProxy = hp;
+      }
       try {
         return await req.request(url, opts);
       } catch (e) {
@@ -147,13 +215,13 @@ export class SubscriptionFetch {
   }
 
   /** §16.i③：解析出的地址必须都是公网（用户手输的内网主机除外，由核心 fetchTarget 判定）。 */
-  private static async checkPublic(core: CoreBindings, host: string): Promise<void> {
+  private static async checkPublic(core: CoreBindings, host: string, resolve: FetchResolver): Promise<void> {
     if (core.isPublicFetchAddress(host)) {
       return; // IP 字面量
     }
-    let addrs: connection.NetAddress[] = [];
+    let addrs: string[] = [];
     try {
-      addrs = await connection.getAddressesByName(host);
+      addrs = await resolve(host);
     } catch (e) {
       throw new ZephyrError(SubscriptionFetch.offline() ? ErrorCode.NETWORK_UNAVAILABLE : ErrorCode.SUBSCRIPTION_FETCH_FAILED,
         'dns: ' + SubscriptionFetch.describe(e as Object));
@@ -162,10 +230,15 @@ export class SubscriptionFetch {
       throw new ZephyrError(ErrorCode.SUBSCRIPTION_FETCH_FAILED, 'dns: no address');
     }
     for (const a of addrs) {
-      if (!core.isPublicFetchAddress(a.address)) {
+      if (!core.isPublicFetchAddress(a)) {
         throw new ZephyrError(ErrorCode.SUBSCRIPTION_FETCH_FAILED, 'refused non-public address');
       }
     }
+  }
+
+  static async systemResolve(host: string): Promise<string[]> {
+    const addrs = await connection.getAddressesByName(host);
+    return addrs.map((a: connection.NetAddress) => a.address);
   }
 
   private static offline(): boolean {

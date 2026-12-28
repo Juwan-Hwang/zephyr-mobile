@@ -3,7 +3,7 @@
  * GeoSite.dat，构建时 tools/fetch-geodata.sh 按 tools/geodata.lock 拉取并校验，不入库）。每次 zm_start 前，内核目录
  * （filesDir/mihomo）里还没有的文件从 rawfile 拷进去——首次启动、清数据后、升级新增了文件时。已有的从不覆盖（mihomo 的
  * geo 自动更新可能刷新过）。先写临时名再 rename，拷到一半崩溃也不会留下截断的正式文件。
- * 快照齐全时 zm_set_geodata_timeout(0)（只用本地文件，不联网），否则保留默认 15 s 下载上限。
+ * 快照与 ASN.mmdb / GeoIP.dat 都在时 zm_set_geodata_timeout(0)（只用本地文件，不联网），否则保留默认 15 s 下载上限。
  */
 import { fileIo } from '@kit.CoreFileKit';
 import { resourceManager } from '@kit.LocalizationKit';
@@ -40,6 +40,32 @@ export class BundledGeodata {
       }
     }
     return true;
+  }
+
+  /**
+   * 快照之外、某些配置会用到的文件：IP-ASN 规则读 ASN.mmdb，geodata-mode 下 GEOIP 读 GeoIP.dat（§20.b）。
+   * 快照不带，只能靠 mihomo 下载或 seedKernelGeodata。
+   */
+  static readonly UNBUNDLED: string[] = ['ASN.mmdb', 'GeoIP.dat'];
+
+  /**
+   * 纯函数：zm_set_geodata_timeout 的值。快照与 UNBUNDLED 全在内核目录 → 0（只用本地文件）；否则 -1（默认 15 s 有界下载，
+   * mihomo 只下缺的）。只看快照齐全就置 0 会让要 ASN.mmdb / GeoIP.dat 的订阅在新装机上必然起不来（HeyDeer #367）。
+   */
+  static timeoutFor(bundled: string[], exists: (name: string) => boolean): number {
+    if (bundled.length === 0) {
+      return -1;
+    }
+    for (const n of bundled.concat(BundledGeodata.UNBUNDLED)) {
+      if (!exists(n)) {
+        return -1;
+      }
+    }
+    return 0;
+  }
+
+  static timeoutIn(bundled: string[], dir: string): number {
+    return BundledGeodata.timeoutFor(bundled, (n: string) => fileIo.accessSync(dir + '/' + n));
   }
 
   /** 把缺的拷进 dir，返回拷入的文件名；单个失败跳过（onError），mihomo 随后报 `geodata missing:`。 */

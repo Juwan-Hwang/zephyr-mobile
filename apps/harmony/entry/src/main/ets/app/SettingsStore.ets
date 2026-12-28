@@ -1,6 +1,6 @@
 /*
  * 设置落盘（契约 §16.c / E42，对照 Android `SettingsStore.kt`）。
- * - 启动：读整份设置 JSON → SettingsCodec 逐字段宽松解码 → engine.updateSettings 回放；再回放代理模式（Mock 引擎不自己落盘）。
+ * - 启动：读整份设置 JSON → SettingsCodec 逐字段宽松解码 → engine.restoreSettings 回放（不当作用户改动）；再回放代理模式（Mock 引擎不自己落盘）。
  *   EntryAbility 在 loadContent 之前 await restore()，按需连接等逻辑读到的就是落盘值。
  * - 写：页面一律经 update(next)：先乐观写引擎，再写盘；写盘失败把引擎回滚到上一份已落盘的值并抛错，由页面提示（不静默）。
  * - 模式：跟随 connectionState.mode 变化写盘（只在值变化时写）。
@@ -54,7 +54,8 @@ export class SettingsStore {
     try {
       const raw = await this.backend.get(KEY_SETTINGS);
       if (raw !== undefined && raw.length > 0) {
-        await this.engine.updateSettings(SettingsCodec.decode(raw));
+        // 回放不是用户改动：不批量改写订阅间隔、不重载（HeyDeer #367）。
+        await this.engine.restoreSettings(SettingsCodec.decode(raw));
         this.persisted = SettingsCodec.encode(this.engine.settings().value);
       }
     } catch (e) {
