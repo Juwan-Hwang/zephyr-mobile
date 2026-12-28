@@ -475,3 +475,46 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: android-16k-logcat, path: /tmp/*log*.txt, if-no-files-found: ignore }
+  android-singbox:
+    # 非阻塞（契约 §27.g，3.0 多内核第一步）：mihomo + sing-box 合并变体。默认构建不受影响（不设 ZEPHYR_KERNELS）。
+    # 补丁（series 里 kernels=singbox 的行）能打上 + 补丁测试；linux 上两内核同进程冒烟（init 不 panic、起停、互斥）；
+    # Android arm64 c-shared：只有 mihomo vs 合并，体积与 gzip -9（≈APK 内压缩后）写进 job summary，超预算只告警。
+    needs: detect
+    if: needs.detect.outputs.android == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ZEPHYR_KERNELS: mihomo,singbox
+      # 合并后 APK 内压缩增量预算（MiB）；原型实测 +13.64（kernels-proto/FINDINGS.md §2）
+      SINGBOX_GZIP_BUDGET_MIB: '16'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.27', cache-dependency-path: 'mihomo-mobile/kernels/singbox.sum' }
+      - name: 合并变体补丁（kernels=singbox）能打上 + vet + 补丁测试
+        run: tools/build-mihomo.sh check-patches
+      - name: linux 冒烟（mihomo + sing-box 同进程：init、起停、重载、互斥）
+        run: tools/build-mihomo.sh smoke-singbox
+      - name: libzmihomo.so 只有 mihomo（arm64，基线）
+        run: ZEPHYR_KERNELS=mihomo ABIS=arm64-v8a OUT=$RUNNER_TEMP/base tools/build-mihomo.sh android
+      - name: libzmihomo.so mihomo + sing-box（arm64）
+        run: ABIS=arm64-v8a OUT=$RUNNER_TEMP/combined tools/build-mihomo.sh android
+      - name: 体积（job summary）
+        run: |
+          b=$RUNNER_TEMP/base/arm64-v8a/libzmihomo.so; c=$RUNNER_TEMP/combined/arm64-v8a/libzmihomo.so
+          gzip -9 -k "$b" "$c"
+          sz() { stat -c %s "$1"; }; mib() { awk -v x="$1" 'BEGIN{printf "%.2f", x/1048576}'; }
+          db=$(( $(sz "$c") - $(sz "$b") )); dg=$(( $(sz "$c.gz") - $(sz "$b.gz") ))
+          {
+            echo "### libzmihomo.so android/arm64：mihomo vs mihomo + sing-box（契约 §27.g）"
+            echo "| | 只有 mihomo | mihomo + sing-box | 增量 |"; echo "|---|---|---|---|"
+            echo "| .so | $(mib $(sz "$b")) MiB | $(mib $(sz "$c")) MiB | +$(mib $db) MiB |"
+            echo "| gzip -9（≈APK 内） | $(mib $(sz "$b.gz")) MiB | $(mib $(sz "$c.gz")) MiB | +$(mib $dg) MiB（预算 ${SINGBOX_GZIP_BUDGET_MIB} MiB） |"
+            echo; echo '导出：'; echo '```'
+            "$(echo "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin)/llvm-nm" -D --defined-only "$c" | awk '{print $NF}' | grep -E '^z[ms]_' | sort
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$dg" -gt $(( SINGBOX_GZIP_BUDGET_MIB * 1048576 )) ]; then
+            echo "::warning::sing-box 压缩后增量 $(mib $dg) MiB 超过预算 ${SINGBOX_GZIP_BUDGET_MIB} MiB"
+          fi
