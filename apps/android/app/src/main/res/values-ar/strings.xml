@@ -555,6 +555,8 @@
     <!-- ── Settings ── -->
     <string name="settings_trusted_wifi">شبكات Wi‑Fi بدون وكيل</string>
     <string name="settings_local_proxy">منفذ الوكيل المحلي</string>
+    <string name="settings_webrtc_proxy">WebRTC عبر الوكيل</string>
+    <string name="settings_webrtc_proxy_hint">يخفي عنوان IP الحقيقي عن WebRTC. قد لا تتصل بعض المكالمات.</string>
     <string name="settings_section_connection">الاتصال</string>
     <string name="settings_on_demand">الاتصال عند الطلب</string>
     <string name="settings_on_demand_hint">يعيد الاتصال تلقائيًا بعد انقطاعه</string>

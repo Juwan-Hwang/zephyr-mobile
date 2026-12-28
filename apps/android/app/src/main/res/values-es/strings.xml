@@ -438,6 +438,8 @@
     <string name="onboarding_change_later">Puedes cambiarlo cuando quieras en Ajustes.</string>
     <string name="settings_trusted_wifi">Wi‑Fi sin proxy</string>
     <string name="settings_local_proxy">Puerto de proxy local</string>
+    <string name="settings_webrtc_proxy">WebRTC por el proxy</string>
+    <string name="settings_webrtc_proxy_hint">Oculta tu IP real a WebRTC. Algunas llamadas podrían no conectar.</string>
     <string name="settings_section_connection">Conexión</string>
     <string name="settings_on_demand">Conexión a petición</string>
     <string name="settings_on_demand_hint">Se reconecta automáticamente si se corta</string>

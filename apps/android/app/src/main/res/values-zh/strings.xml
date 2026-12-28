@@ -401,6 +401,8 @@
     <!-- ── Settings ── -->
     <string name="settings_trusted_wifi">不走代理的 Wi‑Fi</string>
     <string name="settings_local_proxy">本地代理端口</string>
+    <string name="settings_webrtc_proxy">WebRTC 走代理</string>
+    <string name="settings_webrtc_proxy_hint">网页无法通过 WebRTC 看到真实 IP，部分通话可能连不上</string>
     <string name="settings_section_connection">连接</string>
     <string name="settings_on_demand">按需连接</string>
     <string name="settings_on_demand_hint">断线后自动重连</string>

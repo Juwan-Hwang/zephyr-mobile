@@ -376,6 +376,8 @@
     <string name="onboarding_change_later">Bạn có thể thay đổi bất cứ lúc nào trong Cài đặt.</string>
     <string name="settings_trusted_wifi">Wi‑Fi không dùng proxy</string>
     <string name="settings_local_proxy">Cổng proxy cục bộ</string>
+    <string name="settings_webrtc_proxy">WebRTC qua proxy</string>
+    <string name="settings_webrtc_proxy_hint">Ẩn IP thật khỏi WebRTC. Một số cuộc gọi có thể không kết nối được.</string>
     <string name="settings_section_connection">Kết nối</string>
     <string name="settings_on_demand">Kết nối theo yêu cầu</string>
     <string name="settings_on_demand_hint">Tự động kết nối lại khi bị rớt</string>

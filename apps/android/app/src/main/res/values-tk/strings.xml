@@ -407,6 +407,8 @@
     <string name="onboarding_change_later">Muny islän wagtyňyz Sazlamalarda üýtgedip bilersiňiz.</string>
     <string name="settings_trusted_wifi">Proksisiz Wi‑Fi</string>
     <string name="settings_local_proxy">Ýerli proksi porty</string>
+    <string name="settings_webrtc_proxy">WebRTC proksi arkaly</string>
+    <string name="settings_webrtc_proxy_hint">Hakyky IP-ňizi WebRTC-den gizleýär. Käbir jaňlar birikmän biler.</string>
     <string name="settings_section_connection">Birikme</string>
     <string name="settings_on_demand">Zerur bolanda birikdir</string>
     <string name="settings_on_demand_hint">Baglanyşyk kesilende awtomatik täzeden birigýär</string>

@@ -36,6 +36,7 @@ class SettingsPolicyTest {
         assertTrue(CoreEngine.affectsRuntime(d, d.copy(tun = d.tun.copy(stack = TunStack.values().first { it != d.tun.stack }))))
         assertTrue(CoreEngine.affectsRuntime(d, d.copy(localProxyEnabled = !d.localProxyEnabled)))
         assertTrue(CoreEngine.affectsRuntime(d, d.copy(localProxyAuth = !d.localProxyAuth)))
+        assertTrue(CoreEngine.affectsRuntime(d, d.copy(webrtcLeakProtection = true))) // §28.d
         assertFalse(CoreEngine.affectsRuntime(d, d.copy(testOnWifiOnly = !d.testOnWifiOnly)))
         assertFalse(CoreEngine.affectsRuntime(d, d.copy(tun = d.tun.copy(mtu = 1500)))) // Builder-level: next connect
     }

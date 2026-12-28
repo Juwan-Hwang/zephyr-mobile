@@ -431,6 +431,8 @@
     <!-- ── Settings ── -->
     <string name="settings_trusted_wifi">Wi‑Fi بدون پراکسی</string>
     <string name="settings_local_proxy">پورت پروکسی محلی</string>
+    <string name="settings_webrtc_proxy">WebRTC از طریق پروکسی</string>
+    <string name="settings_webrtc_proxy_hint">IP واقعی را از WebRTC پنهان می‌کند. ممکن است برخی تماس‌ها وصل نشوند.</string>
     <string name="settings_section_connection">اتصال</string>
     <string name="settings_on_demand">اتصال در صورت نیاز</string>
     <string name="settings_on_demand_hint">پس از قطع شدن، خودکار دوباره وصل می‌شود</string>

@@ -376,6 +376,8 @@
     <string name="onboarding_change_later">ဆက်တင်များတွင် အချိန်မရွေး ပြောင်းနိုင်သည်။</string>
     <string name="settings_trusted_wifi">ပရောက်စီ မသုံးသော Wi‑Fi</string>
     <string name="settings_local_proxy">စက်တွင်း ပရောက်စီ ပေါ့တ်</string>
+    <string name="settings_webrtc_proxy">WebRTC ကို ပရောက်စီဖြင့်</string>
+    <string name="settings_webrtc_proxy_hint">WebRTC မှ သင့် IP အစစ်ကို ဖုံးထားသည်။ ခေါ်ဆိုမှုအချို့ မချိတ်နိုင်ပါ။</string>
     <string name="settings_section_connection">ချိတ်ဆက်မှု</string>
     <string name="settings_on_demand">လိုအပ်မှ ချိတ်ဆက်ရန်</string>
     <string name="settings_on_demand_hint">ပြတ်သွားလျှင် အလိုအလျောက် ပြန်ချိတ်သည်</string>

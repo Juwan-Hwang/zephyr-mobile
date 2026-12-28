@@ -475,6 +475,8 @@
     <!-- ── Settings ── -->
     <string name="settings_trusted_wifi">Wi‑Fi without proxy</string>
     <string name="settings_local_proxy">Local proxy port</string>
+    <string name="settings_webrtc_proxy">Route WebRTC via proxy</string>
+    <string name="settings_webrtc_proxy_hint">Hides your real IP from WebRTC. Some calls may not connect.</string>
     <string name="settings_section_connection">Connection</string>
     <string name="settings_on_demand">Connect on demand</string>
     <string name="settings_on_demand_hint">Reconnects automatically after a drop</string>

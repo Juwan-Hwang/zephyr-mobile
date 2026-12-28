@@ -95,6 +95,12 @@ fun SettingsScreen(back: BackTo, onLogs: () -> Unit = {}, onTrustedWifi: () -> U
                     subtitle = "127.0.0.1:${s.localProxyPort}" + if (s.localProxyAuth) " · " + stringResource(R.string.settings_password_required) else "",
                     value = stringResource(if (s.localProxyEnabled) R.string.common_on else R.string.common_off), chevron = true, onClick = onLocalProxy,
                 )
+                ZDivider()
+                // Contract §28.d: network group (Android has no DNS page); hot-reloads a running tunnel via updateSettings.
+                ZSettingsRow(
+                    stringResource(R.string.settings_webrtc_proxy), subtitle = stringResource(R.string.settings_webrtc_proxy_hint),
+                    checked = s.webrtcLeakProtection, onCheckedChange = { v -> set { it.copy(webrtcLeakProtection = v) } },
+                )
                 KernelRow(s, remember { engine.availableKernels() }) { k ->
                     scope.launch {
                         // §27.a: saved first, then a running tunnel restarts with the new kernel.

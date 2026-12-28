@@ -407,6 +407,8 @@
     <string name="onboarding_change_later">Unaweza kubadilisha hili wakati wowote katika Mipangilio.</string>
     <string name="settings_trusted_wifi">Wi‑Fi bila proksi</string>
     <string name="settings_local_proxy">Mlango wa proksi ya ndani</string>
+    <string name="settings_webrtc_proxy">WebRTC kupitia proksi</string>
+    <string name="settings_webrtc_proxy_hint">Huficha IP yako halisi kwa WebRTC. Baadhi ya simu huenda zisiunganishwe.</string>
     <string name="settings_section_connection">Muunganisho</string>
     <string name="settings_on_demand">Unganisha inapohitajika</string>
     <string name="settings_on_demand_hint">Huunganisha tena kiotomatiki muunganisho ukikatika</string>

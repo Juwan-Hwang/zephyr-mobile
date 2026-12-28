@@ -438,6 +438,7 @@ class CoreEngine(
             mode = when (mode) { ProxyMode.RULE -> CoreMode.RULE; ProxyMode.GLOBAL -> CoreMode.GLOBAL; ProxyMode.DIRECT -> CoreMode.DIRECT },
             controllerSocket = controllerSocket, findProcess = true, logLevel = LOG_LEVEL_DEFAULT, // §16.h
             localProxy = com.zephyr.core.mobile.LocalProxy(proxyPort(settings).toUShort(), proxyAuth(settings)),
+            webrtcLeakProtection = settings.webrtcLeakProtection, // §28.c
         )
         return withContext(io) {
             wrap { c.runtimeConfig(id, opts) }.also {
@@ -725,7 +726,7 @@ class CoreEngine(
     /**
      * Contract §15.e: core's scene freshness window follows 设置 › 测速 › 结果保留 (process-local, re-sent on every change).
      * Audit E16: out-of-range values are rejected like iOS (port, TTL, auto-update, MTU 576…9000).
-     * Audit E15: DNS / TUN stack / local-proxy changes rebuild the runtime config and hot-reload a running core.
+     * Audit E15: DNS / TUN stack / local-proxy / WebRTC (§28.d) changes rebuild the runtime config and hot-reload a running core.
      * A failed reload (§16.b③) restores the previous settings and rethrows, so the UI can say 未能应用更改.
      * MTU, IPv6 and excluded apps live on the VpnService.Builder and still apply on the next connect (same as iOS NE).
      */
@@ -1338,7 +1339,8 @@ class CoreEngine(
         /** Fields that end up in the mihomo runtime config (audit E15; iOS `affectsRuntime`). */
         fun affectsRuntime(a: Settings, b: Settings): Boolean =
             a.dns != b.dns || a.tun.stack != b.tun.stack || a.tun.strictRoute != b.tun.strictRoute ||
-                a.localProxyEnabled != b.localProxyEnabled || a.localProxyPort != b.localProxyPort || a.localProxyAuth != b.localProxyAuth
+                a.localProxyEnabled != b.localProxyEnabled || a.localProxyPort != b.localProxyPort || a.localProxyAuth != b.localProxyAuth ||
+                a.webrtcLeakProtection != b.webrtcLeakProtection // §28.d: hot reload, like dns
 
         const val GLOBAL = "GLOBAL"
         /** A name no subscription rule matches (`.invalid` is reserved, RFC 2606), so [finalPolicy] reads the MATCH rule. */
