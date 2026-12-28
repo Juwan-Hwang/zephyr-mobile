@@ -236,10 +236,7 @@ impl SceneStore {
     /// 同一 host 由 `set_override` 替换，等价于后写为准。
     pub fn override_for(&self, host: &str) -> Option<&HostOverride> {
         let h = host.to_ascii_lowercase();
-        self.overrides
-            .iter()
-            .filter(|o| h == o.host || h.ends_with(&format!(".{}", o.host)))
-            .max_by_key(|o| o.host.len())
+        self.overrides.iter().filter(|o| h == o.host || h.ends_with(&format!(".{}", o.host))).max_by_key(|o| o.host.len())
     }
 
     /// 应用名单：该场景影响的应用（去掉例外）与保持不变的应用（例外）。
