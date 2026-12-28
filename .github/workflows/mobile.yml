@@ -245,7 +245,7 @@ jobs:
       - name: Zmihomo.xcframework（→ build/ios）
         if: steps.ncache.outputs.cache-hit != 'true'
         run: tools/build-mihomo.sh ios
-      - name: xcodegen（brew 最新版；2.49+ 的 -ObjC 由 project.yml requiresObjCLinking: false 处理）
+      - name: xcodegen（brew 最新版；2.49+ 的 -ObjC 由 project.yml 的 requiresObjCLinking=false 处理）
         run: |
           brew install xcodegen
           xcodegen --version
@@ -302,7 +302,7 @@ jobs:
       - name: Zmihomo.xcframework（→ build/ios）
         if: steps.ncache.outputs.cache-hit != 'true'
         run: tools/build-mihomo.sh ios
-      - name: xcodegen（brew 最新版；2.49+ 的 -ObjC 由 project.yml requiresObjCLinking: false 处理）
+      - name: xcodegen（brew 最新版；2.49+ 的 -ObjC 由 project.yml 的 requiresObjCLinking=false 处理）
         run: |
           brew install xcodegen
           xcodegen --version
