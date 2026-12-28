@@ -701,6 +701,14 @@ export class MockEngine implements ZephyrEngine {
         list.push(id);
       }
     }
+    // 等最后一桶推完再返回，页面的“测速中”才不会在结果到来前消失。
+    let lastBucket = 0;
+    buckets.forEach((list: NodeId[], bucket: number) => {
+      lastBucket = Math.max(lastBucket, bucket);
+    });
+    const done = new Promise<void>((resolve: () => void) => {
+      setTimeout(resolve, this.scaled(lastBucket * 50) + 1);
+    });
     buckets.forEach((list: NodeId[], bucket: number) => {
       setTimeout(() => {
         const now = this.clock();
@@ -716,6 +724,7 @@ export class MockEngine implements ZephyrEngine {
         this.latencyBus.emit(updates);
       }, this.scaled(bucket * 50));
     });
+    await done;
   }
 
   latencyUpdates(): EventStream<LatencyUpdate[]> {

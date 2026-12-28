@@ -254,6 +254,8 @@ export class NativeEngine implements ZephyrEngine {
   }
 
   private afterLibraryChange(): void {
+    this.globalRegionId = undefined;
+    this.globalRegion = undefined;
     this.queries.clear();
     this.remapped.clear();
     this.refreshSubs();
@@ -902,11 +904,16 @@ export class NativeEngine implements ZephyrEngine {
     const a: SceneApply = this.call(CoreCall.NODE, (c: MobileCore) => c.setGlobalNode(id));
     this.setGlobalState(id);
     const l = this.live();
+    const back = before ?? (a.previous !== undefined && a.previous !== null ? a.previous : undefined);
     if (l === undefined) {
-      await this.reloadIfRunning();
+      await this.rollbackOnFailure(() => {
+        if (back !== undefined) {
+          this.requireCore().setGlobalNode(back);
+        }
+        this.setGlobalState(back);
+      }, () => this.reloadIfRunning());
       return preview;
     }
-    const back = before ?? (a.previous !== undefined && a.previous !== null ? a.previous : undefined);
     await this.rollbackOnFailure(() => {
       if (back !== undefined) {
         this.requireCore().setGlobalNode(back);
@@ -1067,7 +1074,7 @@ export class NativeEngine implements ZephyrEngine {
     };
     const l = this.live();
     if (l === undefined) {
-      await this.reloadIfRunning();
+      await this.rollbackOnFailure(undo, () => this.reloadIfRunning());
     } else if (!a.needsReload) {
       await this.rollbackOnFailure(undo, () => this.selectOn(l, a));
     } else {
@@ -1854,6 +1861,15 @@ export class NativeEngine implements ZephyrEngine {
       this.settingsState.value = old;
       this.applyTtl(old);
       this.restoreAutoUpdate(changed);
+      // reloadIfRunning 已把新值写进启动意图；失败后把意图也改回旧设置，否则扩展重启会读到被拒的 DNS / 本地代理。
+      const hk = this.hooks;
+      if (hk !== undefined && this.connected()) {
+        try {
+          hk.amend(old, this.connection.value.mode);
+        } catch (u) {
+          this.appLog(LogLevel.WARNING, 'intent rollback failed: ' + ZephyrError.from(u as Object).message);
+        }
+      }
       throw e as Error;
     }
   }
