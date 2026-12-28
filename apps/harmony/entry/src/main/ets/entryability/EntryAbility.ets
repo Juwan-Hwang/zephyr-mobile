@@ -6,7 +6,8 @@
  * 引擎：默认 MockEngine；USE_NATIVE_KEY（AppStorage）或 Want 参数 zephyr.nativeEngine = true 时用 NativeEngine，
  * 创建失败（缺 .so 等）退回 Mock 并记日志。引擎是异步建的，所以 loadContent 放在 install 之后。
  */
-import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
+import { AbilityConstant, bundleManager, Configuration, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { AppServices, USE_NATIVE_KEY } from '../app/AppServices';
@@ -80,9 +81,14 @@ export default class EntryAbility extends UIAbility {
 
   onForeground(): void {
     // 扩展在另一个进程：回前台时读一次 status.json（期间可能被系统停掉）。
-    const vpn = AppServices.get().vpn;
+    const svc = AppServices.get();
+    const vpn = svc.vpn;
     if (vpn !== undefined) {
       vpn.syncFromStatus();
+    }
+    // §16.f 订阅自动更新：回前台检查一次到期的（节流 15 分钟，§29.c 按需重载）。
+    if (svc.autoUpdate !== undefined) {
+      svc.autoUpdate.trigger();
     }
   }
 
@@ -135,12 +141,33 @@ export default class EntryAbility extends UIAbility {
   private async createEngine(): Promise<ZephyrEngine> {
     if (this.wantsNative) {
       try {
-        return await NativeEngine.create(this.context.filesDir);
+        const n = await NativeEngine.create(this.context.filesDir);
+        n.setClientInfo(this.appVersion(), this.osVersion());
+        return n;
       } catch (e) {
         hilog.error(DOMAIN, TAG, 'NativeEngine unavailable, falling back to mock: %{public}s', String(e));
       }
     }
     return new MockEngine();
+  }
+
+  /** 订阅拉取 UA（§17.d）：App 版本。 */
+  private appVersion(): string | undefined {
+    try {
+      return bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName;
+    } catch (e) {
+      return undefined;
+    }
+  }
+
+  /** 订阅拉取 UA（§17.d）：HarmonyOS 版本（发行版版本号，如 5.0.0）。 */
+  private osVersion(): string | undefined {
+    try {
+      const v = deviceInfo.distributionOSVersion;
+      return v !== undefined && v.length > 0 ? v : deviceInfo.osFullName;
+    } catch (e) {
+      return undefined;
+    }
   }
 
   /** 服务卡片电源按钮（postCardAction router，契约 §17.e③）：用户在卡片上的操作，断开算手动断开（§16.a⑤）。 */

@@ -153,3 +153,24 @@ core-ohos 导出了 `seedKernelGeodata`（index.d.ts），所以三步都做：
 4. `context.resourceManager.getRawFdSync` 在扩展进程可用；13 MB 拷贝耗时（首次启动）。
 5. 扩展每秒原子改写 live.json 的开销 / 闪存写入（必要时降到 2 s 或只在 UI 前台时写）；UI 退后台被冻结后回前台读 usage.json 是否连续。
 6. `zm_reload` 后 ctl.sock 是否重建、NativeEngine 缓存的 MihomoClient 下一次调用能否照常连上。
+
+## 4. 审查 #367 修复与订阅自动更新（2026-12-29）
+
+### 订阅拉取（§16.i / §17.d）
+- 隧道运行（或正在起）时经回环 mixed 端口拉取：`SubscriptionFetch` 的 `usingProxy = {127.0.0.1, localProxyPort}`，端口要密码时带 `zephyr:<24>`（Asset 只读 `peek`）。鸿蒙目前只有用户开了本地代理才有该端口（E12 常开私有端口未做）：没开 / 读不到凭据 → `subscription_fetch_failed`（`NativeEngine.DISCONNECT_TO_UPDATE`），**不直连**。SSRF 逐跳校验不变。
+- 一个 30 s 总截止（`TOTAL_TIMEOUT_MS`）覆盖 DNS、每跳请求与读正文：每跳只拿剩余预算，到点以 `subscription_fetch_failed` 结束。
+- UA：`Zephyr/<versionName> (HarmonyOS <distributionOSVersion>) clash.meta mihomo/<zm_version>`；App / 系统版本由 EntryAbility `setClientInfo` 注入，mihomo 版本取本进程测速内核（只试一次，拿不到写 unknown）。
+
+### 连接与回滚
+- 连上之后（排队的重载之后）`applyAfterConnect`：连接中改的模式 `setMode`、连接中热切的场景 / 来源选择 `selectInGroup`、核心存着的全局出口 `selectInGroup("GLOBAL", …)`（离线选的出口配置里只带节点，不会被选中）；全局出口选不上 → 不显示为当前出口（仍保存）。
+- 场景回滚：先写回原节点，再 `setSceneSourceQuiet(原来源)`（`applySceneChange` 会把来源改成 manual）。首次选择（原来没有节点）核心没有“清空选择”接口，新节点仍留着——待 core-mobile 补 API。
+- 删除生效订阅：运行中 / 连接中用新的第一个订阅重载；删光 → 断开并 `RuntimeHooks.stop()`。
+- `VpnController.reload` 串行：请求文件只有一份，上一个回结果前不写下一个。
+- 设置回放 `restoreSettings`：不批量改写各订阅自动更新间隔、不重载（§16.c 只在用户改全局值时改写）。
+- 地理数据：快照 + `ASN.mmdb` + `GeoIP.dat` 都在内核目录才 `zm_set_geodata_timeout(0)`，否则 -1（`BundledGeodata.timeoutFor`）。
+
+### 订阅自动更新（§16.c / §16.f / §29.c）
+- `NativeEngine.updateDue()`：核心 `dueSubscriptions` → 逐个拉取更新（单个失败留到下次）→ 一批至多一次重载：本批有 `isActive && contentChanged` → 强制重载；否则 `onlyIfChanged`（扩展重新生成配置，与在用的文本不同才 `zm_reload`）。隧道没在跑不重载、连接中排队；重载失败只记日志。运行中没有回环端口时整批推迟到断开后。`updateSubscription` / `updateAll` 同一规则（`reloadAfterUpdates`）。
+- 调度 `app/SubscriptionAutoUpdate.ets`（UI 进程）：启动时一次、每小时一次、回前台一次（节流 15 分钟）、从已连接变为断开时一次（不节流）；单飞；`updateOnWifiOnly` 时非 Wi‑Fi 跳过。
+- 不用 WorkScheduler：它在独立进程里要再打开一份核心目录，与 UI / 扩展进程的核心实例并发写，UI 的内存状态会过期；且运行中无回环端口时本来也要推迟。真机后若要进程死后也更新，再评估“扩展进程内更新 + UI 重开核心”。
+- 测试：`tests/node/cases/nativefake.mjs`（JS 替身核心 / 控制口 / 请求，不需要 .so）。

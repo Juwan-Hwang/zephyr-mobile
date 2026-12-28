@@ -21,3 +21,8 @@ export class UIAbility {
 import { window } from './kit.ArkUI';
 export interface Configuration { colorMode?: ConfigurationConstant.ColorMode }
 export namespace ConfigurationConstant { enum ColorMode { COLOR_MODE_NOT_SET = -1, COLOR_MODE_DARK = 0, COLOR_MODE_LIGHT = 1 } }
+export namespace bundleManager {
+  enum BundleFlag { GET_BUNDLE_INFO_DEFAULT = 0 }
+  interface BundleInfo { name: string; versionName: string; versionCode: number }
+  function getBundleInfoForSelfSync(bundleFlags: number): BundleInfo;
+}
