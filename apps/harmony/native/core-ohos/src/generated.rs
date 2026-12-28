@@ -109,6 +109,37 @@ pub fn layer_kind_from_js(v: &str) -> Result<zc::rules::LayerKind> {
     })
 }
 
+/// 失败类别（契约 §26.c）。平台按它选文案；对应 ErrorCode 一律 `override_invalid`（§26.e）。
+pub fn override_script_error_kind_to_js(v: zc::script::OverrideScriptErrorKind) -> String {
+    match v {
+        zc::script::OverrideScriptErrorKind::Syntax => "syntax",
+        zc::script::OverrideScriptErrorKind::Runtime => "runtime",
+        zc::script::OverrideScriptErrorKind::Timeout => "timeout",
+        zc::script::OverrideScriptErrorKind::Memory => "memory",
+        zc::script::OverrideScriptErrorKind::BadReturn => "bad_return",
+        zc::script::OverrideScriptErrorKind::Rejected => "rejected",
+        zc::script::OverrideScriptErrorKind::TooLarge => "too_large",
+        zc::script::OverrideScriptErrorKind::InvalidOutput => "invalid_output",
+        zc::script::OverrideScriptErrorKind::Unsupported => "unsupported",
+    }
+    .to_string()
+}
+
+pub fn override_script_error_kind_from_js(v: &str) -> Result<zc::script::OverrideScriptErrorKind> {
+    Ok(match v {
+        "syntax" => zc::script::OverrideScriptErrorKind::Syntax,
+        "runtime" => zc::script::OverrideScriptErrorKind::Runtime,
+        "timeout" => zc::script::OverrideScriptErrorKind::Timeout,
+        "memory" => zc::script::OverrideScriptErrorKind::Memory,
+        "bad_return" => zc::script::OverrideScriptErrorKind::BadReturn,
+        "rejected" => zc::script::OverrideScriptErrorKind::Rejected,
+        "too_large" => zc::script::OverrideScriptErrorKind::TooLarge,
+        "invalid_output" => zc::script::OverrideScriptErrorKind::InvalidOutput,
+        "unsupported" => zc::script::OverrideScriptErrorKind::Unsupported,
+        _ => return Err(invalid(format!("OverrideScriptErrorKind: unknown value {v:?}"))),
+    })
+}
+
 pub fn proxy_mode_to_js(v: zc::runtime_config::ProxyMode) -> String {
     match v {
         zc::runtime_config::ProxyMode::Rule => "rule",
@@ -934,6 +965,75 @@ pub fn node_row_from_js(v: NodeRow) -> Result<zc::nodes::NodeRow> {
 }
 
 #[napi(object)]
+pub struct OverrideScriptLog {
+    /// debug / info / warn / error
+    pub level: String,
+    pub message: String,
+}
+
+pub fn override_script_log_to_js(v: zc::script::OverrideScriptLog) -> OverrideScriptLog {
+    OverrideScriptLog {
+        level: v.level,
+        message: v.message,
+    }
+}
+
+pub fn override_script_log_from_js(v: OverrideScriptLog) -> Result<zc::script::OverrideScriptLog> {
+    Ok(zc::script::OverrideScriptLog {
+        level: v.level,
+        message: v.message,
+    })
+}
+
+/// 一次脚本执行的结果（契约 §26.a）。
+#[napi(object)]
+pub struct OverrideScriptRun {
+    pub ok: bool,
+    pub error: Option<String>,
+    /// 引擎原文（只进日志 / 折叠的错误详情，§16.b ①）
+    pub message: Option<String>,
+    /// 脚本 `log.*` 输出（最多 200 条）
+    pub logs: Vec<OverrideScriptLog>,
+    /// 脚本改了但被恢复的键（[`FORBIDDEN_KEYS`]），只有键名
+    pub ignored_keys: Vec<String>,
+    pub duration_ms: u32,
+    /// 生效正文的节点数（失败为 0）
+    pub node_count: i64,
+    /// 相对脚本输入（原始正文）的增减
+    pub diff: Option<SubscriptionDiff>,
+    /// 生效正文 YAML（只有 `testOverrideScript` 填；状态里恒为 null）
+    pub output_yaml: Option<String>,
+}
+
+pub fn override_script_run_to_js(v: zc::script::OverrideScriptRun) -> OverrideScriptRun {
+    OverrideScriptRun {
+        ok: v.ok,
+        error: v.error.map(|v| override_script_error_kind_to_js(v)),
+        message: v.message,
+        logs: v.logs.into_iter().map(|v| override_script_log_to_js(v)).collect(),
+        ignored_keys: v.ignored_keys,
+        duration_ms: v.duration_ms,
+        node_count: v.node_count,
+        diff: v.diff.map(|v| subscription_diff_to_js(v)),
+        output_yaml: v.output_yaml,
+    }
+}
+
+pub fn override_script_run_from_js(v: OverrideScriptRun) -> Result<zc::script::OverrideScriptRun> {
+    Ok(zc::script::OverrideScriptRun {
+        ok: v.ok,
+        error: v.error.map(|v| -> Result<_> { Ok(override_script_error_kind_from_js(&v)?) }).transpose()?,
+        message: v.message,
+        logs: v.logs.into_iter().map(|v| -> Result<_> { Ok(override_script_log_from_js(v)?) }).collect::<Result<Vec<_>>>()?,
+        ignored_keys: v.ignored_keys,
+        duration_ms: v.duration_ms,
+        node_count: v.node_count,
+        diff: v.diff.map(|v| -> Result<_> { Ok(subscription_diff_from_js(v)?) }).transpose()?,
+        output_yaml: v.output_yaml,
+    })
+}
+
+#[napi(object)]
 pub struct PolicyGroup {
     pub name: String,
     pub group_type: String,
@@ -1632,7 +1732,14 @@ pub fn parse_import_payload(payload: String) -> Result<ImportPayload> {
     Ok(import_payload_to_js(r))
 }
 
-// ── MobileCore（68 个方法）──
+/// 本构建是否带脚本引擎（feature `script`）。false 时平台隐藏「覆写脚本」入口（如鸿蒙默认构建）。
+#[napi]
+pub fn override_script_supported() -> Result<bool> {
+    let r = zc::script_api::override_script_supported();
+    Ok(r)
+}
+
+// ── MobileCore（73 个方法）──
 #[napi]
 impl JsMobileCore {
     /// 由全部订阅重建节点库，返回与旧库的差异（"+1,204 节点 −318 节点"）。
@@ -2162,6 +2269,51 @@ impl JsMobileCore {
     pub fn storage_info(&self) -> Result<StorageInfo> {
         let r = self.inner.storage_info();
         Ok(storage_info_to_js(r))
+    }
+
+    /// 设置（Some）或清除（None / 空白）订阅的覆写脚本，立即对该订阅的原始正文执行并重建节点库、同步订阅规则。
+    /// 脚本失败 → `Invalid("override_invalid: <类别>: …")`，不做任何改动（平台映射为 `override_invalid`，§26.e）。
+    /// 成功返回执行记录（diff 相对设置前的生效正文）；清除返回 None。隧道运行中平台随后重写配置并 reload（§16.b ③）。
+    #[napi]
+    pub async fn set_override_script(&self, subscription_id: String, source: Option<String>) -> Result<Option<OverrideScriptRun>> {
+        let inner = self.inner.clone();
+        let r = blocking(move || inner.set_override_script(subscription_id, source)).await?;
+        Ok(r.map(|v| override_script_run_to_js(v)))
+    }
+
+    /// 撤销该订阅最近一次成功的 `setOverrideScript`（§16.b ③ 重载失败时的回滚）：原样恢复旧脚本、旧生效正文与旧状态，
+    /// 不重跑脚本（旧脚本在最近一次更新时已被跳过也能恢复）；随后重建节点库、同步订阅规则。
+    /// 只限本进程内最近一次、且之后没有更新 / 删除该订阅或改动别的订阅脚本；否则 `Invalid`。
+    #[napi]
+    pub async fn undo_override_script(&self, subscription_id: String) -> Result<()> {
+        let inner = self.inner.clone();
+        let r = blocking(move || inner.undo_override_script(subscription_id)).await?;
+        Ok(r)
+    }
+
+    /// 订阅当前的覆写脚本源码；没有为 None。
+    #[napi]
+    pub fn override_script(&self, subscription_id: String) -> Result<Option<String>> {
+        let r = self.inner.override_script(subscription_id).map_err(to_napi)?;
+        Ok(r)
+    }
+
+    /// 最近一次物化（设置脚本 / 更新订阅）时脚本的执行记录；没有脚本为 None。
+    /// `ok = false` 表示最近一次更新时脚本失败、已跳过（订阅照常用原始正文），UI 标红。
+    #[napi]
+    pub fn override_script_status(&self, subscription_id: String) -> Result<Option<OverrideScriptRun>> {
+        let r = self.inner.override_script_status(subscription_id).map_err(to_napi)?;
+        Ok(r.map(|v| override_script_run_to_js(v)))
+    }
+
+    /// 试运行：对 `sample_yaml`（订阅正文，可为 base64 / JSON，先按导入规则规整）执行脚本，不落盘。
+    /// 脚本失败体现在返回值（`ok = false` + `error`），不抛错；正文本身无效才抛 `SubscriptionInvalid`。
+    /// 成功时 `output_yaml` 是生效正文，`diff` 相对规整后的样本。
+    #[napi]
+    pub async fn test_override_script(&self, source: String, sample_yaml: String) -> Result<OverrideScriptRun> {
+        let inner = self.inner.clone();
+        let r = blocking(move || inner.test_override_script(source, sample_yaml)).await?;
+        Ok(override_script_run_to_js(r))
     }
 }
 

@@ -32,6 +32,7 @@ const ASYNC = new Set([
   'MobileCore.delete_subscription', 'MobileCore.set_active_subscription', 'MobileCore.sync_subscription_rules',
   'MobileCore.rebuild_from_subscriptions', 'MobileCore.compile_rule_layer', 'MobileCore.load_rules',
   'MobileCore.seed_kernel_geodata', 'MobileCore.compile_geo', 'MobileCore.compile_rule_provider',
+  'MobileCore.set_override_script', 'MobileCore.undo_override_script', 'MobileCore.test_override_script',
   'MihomoClient.*',
 ]);
 const ID_NAMES = new Set(['id', 'ids', 'node_id', 'previous']);
