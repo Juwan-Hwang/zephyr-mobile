@@ -245,11 +245,14 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
     }
     // 核心在打开时读入订阅 / 场景 / 例外：UI 在连接中改过之后，启动时打开的那份已过期，每次重载请求重新打开一份（HeyDeer #357）。
     const fresh = await CoreRuntimeConfig.load(this.context.filesDir);
-    const live = fresh !== undefined ? fresh : core;
-    this.core = live;
-    if (fresh !== undefined) {
-      this.applySessionOverrides(fresh);
+    if (fresh === undefined) {
+      // 重新打开失败不能拿旧实例顶替：旧实例没有 UI 刚写入的订阅 / 场景 / 例外，报成功会让 UI 不回滚（HeyDeer #362）。
+      const f: ReloadOutcome = { skipped: false, error: new ZephyrError(ErrorCode.INTERNAL, 'reload: core reopen failed') };
+      return f;
     }
+    const live = fresh;
+    this.core = live;
+    this.applySessionOverrides(fresh);
     const cred = await CoreRuntimeConfig.credentialFor(intent);
     const r = await bridge.reload(CoreRuntimeConfig.provider(live, intent, cred), onlyIfChanged);
     if (r.error === undefined) {
