@@ -286,7 +286,7 @@ impl MobileCore {
         let mut text = String::new();
         // mihomo 规则自上而下第一条命中：按 host 长度降序，保证最长后缀优先，不依赖写入顺序。
         let mut overrides = sc.overrides.clone();
-        overrides.sort_by(|a, b| b.host.len().cmp(&a.host.len()));
+        overrides.sort_by_key(|a| std::cmp::Reverse(a.host.len()));
         for o in &overrides {
             let p = match o.target {
                 TraceTarget::Direct => "DIRECT".to_string(),
