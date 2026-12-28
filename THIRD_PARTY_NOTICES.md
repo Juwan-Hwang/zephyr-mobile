@@ -11,6 +11,7 @@
 - **MPL-2.0**（`uniffi*` 等）：文件级 copyleft。分发二进制时须告知其源码获取方式并附 MPL-2.0 全文：源码见 crates.io 对应版本（https://crates.io/crates/<名称>/<版本>）及本仓库 tag；许可全文见 THIRD_PARTY_LICENSES.txt。本项目未修改任何 MPL-2.0 文件。
 - Go 标准库与运行时（go1.27.5）：BSD-3-Clause。
 - ⚠️ `github.com/rasky/go-lzo` v0.0.0-20200203143853-96a758eda86e：README 称沿用原 LZO 的 GPLv2（原 LZO 库为 GPL-2.0-or-later）；若为 GPL-2.0-only 则与 GPL-3.0 不兼容，由上游 mihomo 引入，需跟进。
+- ⚠️ **sing-box**（`github.com/sagernet/sing-box` `v1.14.10`）：只在可选的合并变体（`tools/build-mihomo.sh --with-singbox` / `ZEPHYR_KERNELS=mihomo,singbox`）里链接，默认构建（下方依赖表）不含。许可为 GPL-3.0-or-later，**另附名称使用限制条款**（衍生作品未经事先同意不得使用其名称或暗示与其有关联），原文见文末。合并变体随 App 分发前须由项目所有者做许可决定（见契约 §27.g）。
 
 ## Rust 运行时依赖（core-mobile，251 个）
 
@@ -402,3 +403,27 @@
 | golang.org/x/text | v0.22.0 | BSD-3-Clause |
 | golang.org/x/time | v0.10.0 | BSD-3-Clause |
 | google.golang.org/protobuf | v1.34.2 | BSD-3-Clause |
+
+## 可选构建变体：sing-box（仅 `--with-singbox`）
+
+`github.com/sagernet/sing-box` `v1.14.10`：GPL-3.0-or-later + 名称使用限制条款。只适用于合并变体，默认构建不链接。合并变体额外引入的 Go 依赖（`mihomo-mobile/kernels/singbox.sum`）未在上表逐个登记，发版前补齐。LICENSE 原文：
+
+```text
+Copyright (C) 2022 by nekohasekai <contact-sagernet@sekai.icu>
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see <http://www.gnu.org/licenses/>.
+
+In addition, no derivative work may use the name or imply association
+with this application without prior consent.
+```

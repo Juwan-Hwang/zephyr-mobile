@@ -1237,7 +1237,7 @@ MobileCore.undoOverrideScript(subscriptionId: String) throws                    
 - 平台 UI（B / C / D）：订阅详情里「覆写脚本」入口（`overrideScriptSupported()` 为 false 时隐藏）；等宽编辑器，保存前 `testOverrideScript` 显示日志、`ignoredKeys`、节点 / 规则增减；保存 = `setOverrideScript`，清除 = 传 null；`overrideScriptStatus.ok = false` 标红；首次启用时提示"脚本可修改节点与规则"。MockEngine：`overrideScriptSupported` = false 或返回固定成功记录均可。
 
 ## 27. v0.14 追加（2026-12-29，内核选择 / 3.0 多内核，#1，设计与原型见 docs/plan-3.0/README.md §3、PR #358 kernels-proto/FINDINGS.md，只追加）
-3.0 起同一个 App 里有两个内核：**mihomo（默认）** 与 **sing-box**（experimental/libbox），用户可选。两者编进**同一个** Go 库（`libzmihomo.so` / `Zmihomo.xcframework`，库名不变），`zs_*` 与 `zm_*` 并列导出；一个进程只有一个 Go 运行时，所以不存在"两个库"。订阅、场景、覆写、脚本覆写（§26）都仍以 **Clash YAML** 为唯一真源（canonical），sing-box 的 JSON 由 core 从同一份 canonical 渲染。本节自成一体；§26 若晚于本节合入，编号不变。
+3.0 起同一个 App 里有两个内核：**mihomo（默认）** 与 **sing-box**（experimental/libbox），用户可选。两者编进**同一个** Go 库（`libzmihomo.so` / `Zmihomo.xcframework`，库名不变），`zs_*` 与 `zm_*` 并列导出；一个进程只有一个 Go 运行时，所以不存在"两个库"。订阅、场景、覆写、脚本覆写（§26）都仍以 **Clash YAML** 为唯一真源（canonical），sing-box 的 JSON 由 core 从同一份 canonical 渲染。本节自成一体；§26（订阅覆写脚本，#361）已先合入，两节互不依赖。
 
 ### 27.a 内核 id、默认与选择持久化
 ```
@@ -1343,7 +1343,8 @@ availableKernels() / kernelCaps(kind)                                 // 27.b（
   - iOS：脚本对 `ios` + sing-box 直接报错（门控），B 的内存实测通过后再开。
   - 鸿蒙：脚本对 `ohos` + sing-box 直接报错；3.0 只上 mihomo。
 - CI：`mobile.yml` 的 `android-singbox` 作业（非阻塞）：合并变体补丁检查、linux 冒烟（`tools/build-mihomo.sh smoke-singbox`：同进程两内核 init、起停、重载、互斥）、arm64 .so 只有 mihomo vs 合并的体积与 gzip 增量写进 job summary，压缩增量超过 16 MiB 预算告警。默认的 core / android / ohos / ios 作业不设 `ZEPHYR_KERNELS`，不受影响。
-- 许可：sing-box 为 GPL-3.0-or-later，且有名称使用条款；合并变体随 App 分发前，A 在 `THIRD_PARTY_NOTICES.md` / `tools/gen-third-party.sh` 补登记（发版前置条件，不在本节的第一步里）。
+- 许可：sing-box `v1.14.10` 为 GPL-3.0-or-later，另附名称使用限制条款（"no derivative work may use the name or imply association with this application without prior consent"）。已登记在 `THIRD_PARTY_NOTICES.md` / `THIRD_PARTY_LICENSES.txt`（`tools/gen-third-party.sh` 从 `mihomo-mobile/kernels/singbox.mod` 取版本、从 `mihomo-mobile/kernels/singbox.LICENSE` 取原文），标明**只适用于 `--with-singbox` 合并变体**，默认构建不链接。
+  - **发版前置：项目所有者的许可决定。** 合并变体随 App 分发时，App 要承担 sing-box 的 GPL 义务（与现有 mihomo 的 GPL-3.0 分发口径一致：提供对应源码、附许可全文；iOS App Store 分发与 GPL 的关系需一并考虑），且 App 名称、宣传文案不得使用 sing-box 名称或暗示与其有关联（UI 里内核选项如何称呼也受此约束）。在所有者给出决定之前，合并变体只用于 CI / 本地验证，不进任何发布渠道；合并变体额外引入的 Go 依赖（`kernels/singbox.sum`）也要在发版前逐个登记。
 
 ### 27.h 三端列
 | | iOS（B） | Android（C） | 鸿蒙（D） |
