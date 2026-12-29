@@ -55,7 +55,8 @@ final class OverrideScriptModel {
 
     /// 首次启用（还没有脚本）时显示提示。
     var isFirstEnable: Bool { loaded && original == nil }
-    var hasChanges: Bool { source != (original ?? "") }
+    /// 与打开时的内容比（还没有脚本时编辑器里是模板，原样不算改动）。
+    var hasChanges: Bool { source != (original ?? Self.template) }
     var canSave: Bool { loaded && !busy && hasChanges && !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     static let template = """
