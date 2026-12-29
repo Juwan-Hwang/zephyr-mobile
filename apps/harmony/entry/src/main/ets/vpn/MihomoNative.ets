@@ -62,6 +62,12 @@ export interface MihomoNative {
   setGeodataTimeout(ms: number): void;
   /** zm_set_socket_hook；undefined 卸载。 */
   setSocketHook(hook: SocketHook | undefined): void;
+  /** §24.c：已加载的库带 zm_probe_listener_open / close。 */
+  probeSupported(): boolean;
+  /** zm_probe_listener_open：返回 JSON（成功 {"id","port","user","pass"}，失败 {"error"}）；未加载 / 缺符号抛 core_crashed。 */
+  probeOpen(proxyJson: string, idleMs: number): string;
+  /** zm_probe_listener_close：true = 已关闭。不抛（finally 路径）。 */
+  probeClose(id: string): boolean;
 }
 
 /** 未打包 / 未实现时的占位：available = false，任何调用都抛 core_crashed（调用方应先看 available）。 */
@@ -123,6 +129,18 @@ export class StubMihomoNative implements MihomoNative {
 
   setSocketHook(hook: SocketHook | undefined): void {
     // 没有内核就没有出站 socket。
+  }
+
+  probeSupported(): boolean {
+    return false;
+  }
+
+  probeOpen(proxyJson: string, idleMs: number): string {
+    throw StubMihomoNative.err('zm_probe_listener_open');
+  }
+
+  probeClose(id: string): boolean {
+    return false;
   }
 }
 
