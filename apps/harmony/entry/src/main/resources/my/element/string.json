@@ -593,6 +593,22 @@
       "value": "ယနေ့ %1$s"
     },
     {
+      "name": "kernel_failure_unavailable",
+      "value": "ဤစက်တွင် ရွေးထားသော Core ကို မပံ့ပိုးပါ"
+    },
+    {
+      "name": "kernel_failure_unsupported",
+      "value": "နုဒ်အချို့အတွက် mihomo လိုအပ်သည်"
+    },
+    {
+      "name": "kernel_node_unsupported",
+      "value": "ဤ Core တွင် မပံ့ပိုးပါ"
+    },
+    {
+      "name": "kernel_use_mihomo",
+      "value": "mihomo ဖြင့် ချိတ်ဆက်ရန်"
+    },
+    {
       "name": "library_groups",
       "value": "မူဝါဒ အုပ်စုများ"
     },
@@ -1335,6 +1351,34 @@
     {
       "name": "subs_script_skipped_short",
       "value": "စခရစ် ကျော်ထားသည်"
+    },
+    {
+      "name": "subs_script_test",
+      "value": "စမ်းသပ်ရန်"
+    },
+    {
+      "name": "subs_script_test_diff",
+      "value": "နုဒ် +%1$s −%2$s၊ စည်းမျဉ်း ပြောင်းလဲမှု %3$s"
+    },
+    {
+      "name": "subs_script_test_failed",
+      "value": "စမ်းသပ်မှု မအောင်မြင်ပါ- %1$s"
+    },
+    {
+      "name": "subs_script_test_ignored",
+      "value": "မသက်ရောက်ပါ- %1$s"
+    },
+    {
+      "name": "subs_script_test_logs",
+      "value": "Script မှတ်တမ်း"
+    },
+    {
+      "name": "subs_script_test_no_sample",
+      "value": "စာရင်းသွင်းမှုကို ဖွင့်၍ မရပါ"
+    },
+    {
+      "name": "subs_script_test_ok",
+      "value": "စမ်းသပ်မှု အောင်မြင်သည်"
     },
     {
       "name": "subs_script_title",

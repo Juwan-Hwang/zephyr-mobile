@@ -593,6 +593,22 @@
       "value": "آج \\u2068%1$s\\u2069"
     },
     {
+      "name": "kernel_failure_unavailable",
+      "value": "یہ آلہ منتخب کور کو سپورٹ نہیں کرتا"
+    },
+    {
+      "name": "kernel_failure_unsupported",
+      "value": "کچھ نوڈز کو mihomo درکار ہے"
+    },
+    {
+      "name": "kernel_node_unsupported",
+      "value": "اس کور میں سپورٹ نہیں"
+    },
+    {
+      "name": "kernel_use_mihomo",
+      "value": "mihomo سے منسلک کریں"
+    },
+    {
       "name": "library_groups",
       "value": "پالیسی گروپس"
     },
@@ -1335,6 +1351,34 @@
     {
       "name": "subs_script_skipped_short",
       "value": "اسکرپٹ چھوڑ دیا گیا"
+    },
+    {
+      "name": "subs_script_test",
+      "value": "آزمائشی رن"
+    },
+    {
+      "name": "subs_script_test_diff",
+      "value": "نوڈز +%1$s −%2$s، رول تبدیلیاں: %3$s"
+    },
+    {
+      "name": "subs_script_test_failed",
+      "value": "ٹیسٹ ناکام: %1$s"
+    },
+    {
+      "name": "subs_script_test_ignored",
+      "value": "لاگو نہیں ہوا: %1$s"
+    },
+    {
+      "name": "subs_script_test_logs",
+      "value": "اسکرپٹ لاگ"
+    },
+    {
+      "name": "subs_script_test_no_sample",
+      "value": "سبسکرپشن لوڈ نہیں ہو سکی"
+    },
+    {
+      "name": "subs_script_test_ok",
+      "value": "ٹیسٹ کامیاب"
     },
     {
       "name": "subs_script_title",

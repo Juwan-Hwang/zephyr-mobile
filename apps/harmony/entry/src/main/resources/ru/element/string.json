@@ -593,6 +593,22 @@
       "value": "Сегодня %1$s"
     },
     {
+      "name": "kernel_failure_unavailable",
+      "value": "Выбранное ядро не поддерживается на этом устройстве"
+    },
+    {
+      "name": "kernel_failure_unsupported",
+      "value": "Некоторым узлам нужен mihomo"
+    },
+    {
+      "name": "kernel_node_unsupported",
+      "value": "Не поддерживается этим ядром"
+    },
+    {
+      "name": "kernel_use_mihomo",
+      "value": "Подключиться через mihomo"
+    },
+    {
       "name": "library_groups",
       "value": "Группы политик"
     },
@@ -1335,6 +1351,34 @@
     {
       "name": "subs_script_skipped_short",
       "value": "Скрипт пропущен"
+    },
+    {
+      "name": "subs_script_test",
+      "value": "Тестовый запуск"
+    },
+    {
+      "name": "subs_script_test_diff",
+      "value": "Узлы +%1$s −%2$s, изменений правил: %3$s"
+    },
+    {
+      "name": "subs_script_test_failed",
+      "value": "Тест не пройден: %1$s"
+    },
+    {
+      "name": "subs_script_test_ignored",
+      "value": "Не применено: %1$s"
+    },
+    {
+      "name": "subs_script_test_logs",
+      "value": "Журнал скрипта"
+    },
+    {
+      "name": "subs_script_test_no_sample",
+      "value": "Не удалось загрузить подписку"
+    },
+    {
+      "name": "subs_script_test_ok",
+      "value": "Тест пройден"
     },
     {
       "name": "subs_script_title",

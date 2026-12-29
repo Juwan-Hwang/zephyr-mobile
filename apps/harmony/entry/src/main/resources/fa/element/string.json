@@ -593,6 +593,22 @@
       "value": "امروز \\u2068%1$s\\u2069"
     },
     {
+      "name": "kernel_failure_unavailable",
+      "value": "این دستگاه از هستهٔ انتخاب‌شده پشتیبانی نمی‌کند"
+    },
+    {
+      "name": "kernel_failure_unsupported",
+      "value": "برخی نودها به mihomo نیاز دارند"
+    },
+    {
+      "name": "kernel_node_unsupported",
+      "value": "این هسته پشتیبانی نمی‌کند"
+    },
+    {
+      "name": "kernel_use_mihomo",
+      "value": "اتصال با mihomo"
+    },
+    {
       "name": "library_groups",
       "value": "گروه‌های سیاست"
     },
@@ -1335,6 +1351,34 @@
     {
       "name": "subs_script_skipped_short",
       "value": "اسکریپت رد شد"
+    },
+    {
+      "name": "subs_script_test",
+      "value": "اجرای آزمایشی"
+    },
+    {
+      "name": "subs_script_test_diff",
+      "value": "نودها +%1$s −%2$s، تغییر قوانین: %3$s"
+    },
+    {
+      "name": "subs_script_test_failed",
+      "value": "آزمایش ناموفق بود: %1$s"
+    },
+    {
+      "name": "subs_script_test_ignored",
+      "value": "اعمال نشد: %1$s"
+    },
+    {
+      "name": "subs_script_test_logs",
+      "value": "گزارش اسکریپت"
+    },
+    {
+      "name": "subs_script_test_no_sample",
+      "value": "اشتراک بارگیری نشد"
+    },
+    {
+      "name": "subs_script_test_ok",
+      "value": "آزمایش موفق بود"
     },
     {
       "name": "subs_script_title",

@@ -593,6 +593,22 @@
       "value": "Şu gün %1$s"
     },
     {
+      "name": "kernel_failure_unavailable",
+      "value": "Bu enjam saýlanan ýadrony goldamaýar"
+    },
+    {
+      "name": "kernel_failure_unsupported",
+      "value": "Käbir düwünlere mihomo gerek"
+    },
+    {
+      "name": "kernel_node_unsupported",
+      "value": "Bu ýadro goldamaýar"
+    },
+    {
+      "name": "kernel_use_mihomo",
+      "value": "mihomo bilen birikdir"
+    },
+    {
       "name": "library_groups",
       "value": "Syýasat toparlary"
     },
@@ -1335,6 +1351,34 @@
     {
       "name": "subs_script_skipped_short",
       "value": "Skript geçildi"
+    },
+    {
+      "name": "subs_script_test",
+      "value": "Synag işlet"
+    },
+    {
+      "name": "subs_script_test_diff",
+      "value": "Düwünler +%1$s −%2$s, düzgün üýtgeşmeleri: %3$s"
+    },
+    {
+      "name": "subs_script_test_failed",
+      "value": "Synag şowsuz: %1$s"
+    },
+    {
+      "name": "subs_script_test_ignored",
+      "value": "Ulanylmady: %1$s"
+    },
+    {
+      "name": "subs_script_test_logs",
+      "value": "Skript žurnaly"
+    },
+    {
+      "name": "subs_script_test_no_sample",
+      "value": "Abunalyk ýüklenmedi"
+    },
+    {
+      "name": "subs_script_test_ok",
+      "value": "Synag üstünlikli"
     },
     {
       "name": "subs_script_title",

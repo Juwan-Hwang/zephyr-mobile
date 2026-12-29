@@ -745,6 +745,22 @@
       "value": "Today %1$s"
     },
     {
+      "name": "kernel_failure_unavailable",
+      "value": "This device doesn’t support the selected core"
+    },
+    {
+      "name": "kernel_failure_unsupported",
+      "value": "Some nodes need mihomo"
+    },
+    {
+      "name": "kernel_node_unsupported",
+      "value": "Not supported by this core"
+    },
+    {
+      "name": "kernel_use_mihomo",
+      "value": "Connect with mihomo"
+    },
+    {
       "name": "library_groups",
       "value": "Policy groups"
     },
@@ -1491,6 +1507,34 @@
     {
       "name": "subs_script_skipped_short",
       "value": "Script skipped"
+    },
+    {
+      "name": "subs_script_test",
+      "value": "Test run"
+    },
+    {
+      "name": "subs_script_test_diff",
+      "value": "Nodes +%1$s −%2$s, rule changes %3$s"
+    },
+    {
+      "name": "subs_script_test_failed",
+      "value": "Test failed: %1$s"
+    },
+    {
+      "name": "subs_script_test_ignored",
+      "value": "Not applied: %1$s"
+    },
+    {
+      "name": "subs_script_test_logs",
+      "value": "Script log"
+    },
+    {
+      "name": "subs_script_test_no_sample",
+      "value": "Couldn’t load the subscription"
+    },
+    {
+      "name": "subs_script_test_ok",
+      "value": "Test passed"
     },
     {
       "name": "subs_script_title",

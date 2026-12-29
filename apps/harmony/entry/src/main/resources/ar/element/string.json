@@ -593,6 +593,22 @@
       "value": "اليوم \\u2068%1$s\\u2069"
     },
     {
+      "name": "kernel_failure_unavailable",
+      "value": "هذا الجهاز لا يدعم النواة المحددة"
+    },
+    {
+      "name": "kernel_failure_unsupported",
+      "value": "بعض العقد تحتاج إلى mihomo"
+    },
+    {
+      "name": "kernel_node_unsupported",
+      "value": "غير مدعوم في هذه النواة"
+    },
+    {
+      "name": "kernel_use_mihomo",
+      "value": "الاتصال عبر mihomo"
+    },
+    {
       "name": "library_groups",
       "value": "مجموعات السياسات"
     },
@@ -1335,6 +1351,34 @@
     {
       "name": "subs_script_skipped_short",
       "value": "تم تخطي النص البرمجي"
+    },
+    {
+      "name": "subs_script_test",
+      "value": "تشغيل تجريبي"
+    },
+    {
+      "name": "subs_script_test_diff",
+      "value": "العقد +%1$s −%2$s، تغييرات القواعد: %3$s"
+    },
+    {
+      "name": "subs_script_test_failed",
+      "value": "فشل الاختبار: %1$s"
+    },
+    {
+      "name": "subs_script_test_ignored",
+      "value": "لم يُطبَّق: %1$s"
+    },
+    {
+      "name": "subs_script_test_logs",
+      "value": "سجل البرنامج النصي"
+    },
+    {
+      "name": "subs_script_test_no_sample",
+      "value": "تعذّر تحميل الاشتراك"
+    },
+    {
+      "name": "subs_script_test_ok",
+      "value": "نجح الاختبار"
     },
     {
       "name": "subs_script_title",
