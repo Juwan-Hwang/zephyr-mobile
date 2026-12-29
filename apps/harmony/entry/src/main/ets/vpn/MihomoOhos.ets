@@ -1,7 +1,7 @@
 /*
  * libmihomo_ohos.so（native/mihomo-ohos：dlopen libzmihomo.so 的 napi 薄层）的唯一静态 import 点。
  * 其他代码一律经 MihomoLoader 动态 import 本文件：.so 没打包时只是 install() 返回原因，扩展照旧失败关闭。
- * 只在 VPN 扩展进程使用（UI 进程不加载 73 MB 的 libzmihomo.so）。
+ * VPN 扩展进程（内核）用；UI 进程在需要时也加载（已连接时 zm_url_test 测速、§24 解锁检测的探测监听，App 自身不走隧道）。
  */
 import mihomo from 'libmihomo_ohos.so';
 import type { Traffic } from 'libmihomo_ohos.so';
@@ -105,6 +105,30 @@ class NapiMihomoNative implements MihomoNative {
       mihomo.setSocketHook(hook === undefined ? null : hook, MihomoOhos.HOOK_TIMEOUT_MS);
     } catch (e) {
       throw wrap(e as Object);
+    }
+  }
+
+  probeSupported(): boolean {
+    try {
+      return typeof mihomo.probeSupported === 'function' && mihomo.probeSupported();
+    } catch (e) {
+      return false;
+    }
+  }
+
+  probeOpen(proxyJson: string, idleMs: number): string {
+    try {
+      return mihomo.probeListenerOpen(proxyJson, idleMs);
+    } catch (e) {
+      throw wrap(e as Object);
+    }
+  }
+
+  probeClose(id: string): boolean {
+    try {
+      return typeof mihomo.probeListenerClose === 'function' && mihomo.probeListenerClose(id);
+    } catch (e) {
+      return false;
     }
   }
 }

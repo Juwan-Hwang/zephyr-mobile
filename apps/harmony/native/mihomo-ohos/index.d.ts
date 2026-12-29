@@ -1,6 +1,6 @@
 // libmihomo_ohos.so 的 ArkTS/TS 类型声明（手写；gen-dts.mjs --check 与 src/lib.rs 的 #[napi] 函数逐个核对，
 // 并同步到 entry/src/main/cpp/types/libmihomo_ohos/index.d.ts）。用法：import mihomo from 'libmihomo_ohos.so';
-// 只在 VPN 扩展进程使用。libzmihomo.so 由 load() 按需 dlopen；未加载时 stop / running / traffic / memory /
+// VPN 扩展进程（内核）与 App 进程（zm_url_test 测速、§24 解锁检测的探测监听）都用。libzmihomo.so 由 load() 按需 dlopen；未加载时 stop / running / traffic / memory /
 // freeOsMemory 是空操作或零值，其余抛 Error('libzmihomo not loaded: <原因>')。
 // 内核错误串（start / reload 的 resolve 值）原样透传，只进日志，UI 按 ErrorCode 本地化。
 
@@ -53,6 +53,15 @@ export function setGeodataTimeout(ms: number): void;
 
 /** zm_version，例如 "mihomo v1.19.35"。 */
 export function mihomoVersion(): string;
+
+/** 已加载的 libzmihomo 带 §24.c 的 zm_probe_listener_open / close。 */
+export function probeSupported(): boolean;
+
+/** zm_probe_listener_open（契约 §24.c）：成功 JSON {"id","port","user","pass"}，失败 {"error":"..."}。 */
+export function probeListenerOpen(proxyJson: string, idleMs: number): string;
+
+/** zm_probe_listener_close：true = 已关闭，false = 不存在 / 未加载。 */
+export function probeListenerClose(id: string): boolean;
 
 /**
  * zm_set_socket_hook：mihomo 每建一个出站 socket 都在 ArkTS 主线程上调 hook(fd, network)；返回 true（或 resolve true）放行，
