@@ -1521,6 +1521,10 @@
       "value": "节点 +%1$s −%2$s · 规则变更 %3$s"
     },
     {
+      "name": "subs_script_test_duration",
+      "value": "耗时 %1$s ms"
+    },
+    {
       "name": "subs_script_test_failed",
       "value": "试运行失败：%1$s"
     },

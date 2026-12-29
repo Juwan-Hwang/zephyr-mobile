@@ -1042,7 +1042,7 @@
     },
     {
       "name": "settings_kernel_hint",
-      "value": "ပြောင်းလိုက်ပါက ပြန်ချိတ်ဆက်ပါမည်"
+      "value": "ပြောင်းလိုက်လျှင် ပြန်ချိတ်ဆက်မည်။"
     },
     {
       "name": "settings_kernel_unavailable",
@@ -1134,11 +1134,11 @@
     },
     {
       "name": "settings_webrtc_proxy",
-      "value": "WebRTC ကို ပရောက်စီဖြင့်"
+      "value": "WebRTC ပေါက်ကြားမှု ကာကွယ်ရေး"
     },
     {
       "name": "settings_webrtc_proxy_hint",
-      "value": "WebRTC မှ သင့် IP အစစ်ကို ဖုံးထားသည်။ ခေါ်ဆိုမှုအချို့ မချိတ်နိုင်ပါ။"
+      "value": "စည်းမျဉ်း မုဒ်တွင် STUN တောင်းဆိုမှုများကို proxy မှတစ်ဆင့် ပို့ပြီး ဝဘ်ဆိုက်များက သင့်စစ်မှန်သော IP ကို မမြင်နိုင်စေရန် လုပ်ဆောင်သည်။ အသံ သို့မဟုတ် ဗီဒီယိုခေါ်ဆိုမှု အချို့ အကျိုးသက်ရောက်နိုင်သည်။"
     },
     {
       "name": "subs_add",
@@ -1322,11 +1322,11 @@
     },
     {
       "name": "subs_script_hint",
-      "value": "စခရစ်က နုဒ်များနှင့် စည်းမျဉ်းများကို ပြောင်းနိုင်သည်။"
+      "value": "စခရစ်ပ်များက ဤစာရင်းသွင်းမှု၏ node များနှင့် စည်းမျဉ်းများကို ပြောင်းလဲနိုင်သည်။"
     },
     {
       "name": "subs_script_last_error",
-      "value": "နောက်ဆုံး အမှားများ"
+      "value": "မှတ်တမ်းကြည့်ရန်"
     },
     {
       "name": "subs_script_save",
@@ -1334,23 +1334,23 @@
     },
     {
       "name": "subs_script_save_failed",
-      "value": "စခရစ် မသိမ်းနိုင်ပါ"
+      "value": "စခရစ်ပ် မအောင်မြင်ပါ"
     },
     {
       "name": "subs_script_save_failed_reason",
-      "value": "စခရစ် မသိမ်းနိုင်ပါ- %1$s"
+      "value": "နောက်ဆုံးအသုံးပြုမှု မအောင်မြင်ပါ- %1$s"
     },
     {
       "name": "subs_script_saved",
-      "value": "စခရစ် သိမ်းပြီး"
+      "value": "သိမ်းပြီး"
     },
     {
       "name": "subs_script_skipped",
-      "value": "စခရစ်ကို ကျော်လိုက်သည်။ ကျန်တာများ ပုံမှန် အပ်ဒိတ်ဖြစ်သည်။"
+      "value": "နောက်ဆုံးအသုံးပြုမှု မအောင်မြင်ပါ။ စာရင်းသွင်းမှုကို မူလအတိုင်း သုံးထားသည်။"
     },
     {
       "name": "subs_script_skipped_short",
-      "value": "စခရစ် ကျော်ထားသည်"
+      "value": "နောက်ဆုံးအသုံးပြုမှု မအောင်မြင်ပါ"
     },
     {
       "name": "subs_script_test",
@@ -1359,6 +1359,10 @@
     {
       "name": "subs_script_test_diff",
       "value": "နုဒ် +%1$s −%2$s၊ စည်းမျဉ်း ပြောင်းလဲမှု %3$s"
+    },
+    {
+      "name": "subs_script_test_duration",
+      "value": "%1$s မီလီစက္ကန့် ကြာသည်"
     },
     {
       "name": "subs_script_test_failed",
@@ -1778,7 +1782,7 @@
     },
     {
       "name": "unlock_group_ai",
-      "value": "AI"
+      "value": "AI ချတ်"
     },
     {
       "name": "unlock_group_streaming",
@@ -1850,11 +1854,11 @@
     },
     {
       "name": "unlock_partial",
-      "value": "တစ်စိတ်တစ်ပိုင်း သုံးနိုင်သည်"
+      "value": "ကန့်သတ်ချက်ရှိ"
     },
     {
       "name": "unlock_reason_blocked",
-      "value": "ပိတ်ဆို့ခံရသည်"
+      "value": "ဘော့ စစ်ဆေးမှု"
     },
     {
       "name": "unlock_reason_network",
@@ -1874,7 +1878,7 @@
     },
     {
       "name": "unlock_restricted",
-      "value": "သုံး၍မရပါ"
+      "value": "ငြင်းပယ်ထားသည်"
     },
     {
       "name": "unlock_rule_stale",
@@ -1886,7 +1890,7 @@
     },
     {
       "name": "unlock_running",
-      "value": "စစ်ဆေးနေသည်…"
+      "value": "စစ်ဆေးနေသည်"
     },
     {
       "name": "unlock_show_details",

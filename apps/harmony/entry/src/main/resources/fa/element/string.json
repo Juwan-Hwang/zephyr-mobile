@@ -1042,7 +1042,7 @@
     },
     {
       "name": "settings_kernel_hint",
-      "value": "با تغییر، دوباره وصل می‌شود"
+      "value": "تغییر این گزینه اتصال را دوباره برقرار می‌کند."
     },
     {
       "name": "settings_kernel_unavailable",
@@ -1134,11 +1134,11 @@
     },
     {
       "name": "settings_webrtc_proxy",
-      "value": "WebRTC از طریق پروکسی"
+      "value": "جلوگیری از نشت WebRTC"
     },
     {
       "name": "settings_webrtc_proxy_hint",
-      "value": "IP واقعی را از WebRTC پنهان می‌کند. ممکن است برخی تماس‌ها وصل نشوند."
+      "value": "در حالت قانون، درخواست‌های STUN را از طریق پروکسی می‌فرستد تا وب‌سایت‌ها IP واقعی شما را نبینند. ممکن است برخی تماس‌های صوتی یا تصویری تحت تأثیر قرار بگیرند."
     },
     {
       "name": "subs_add",
@@ -1322,11 +1322,11 @@
     },
     {
       "name": "subs_script_hint",
-      "value": "اسکریپت می‌تواند گره‌ها و قوانین را تغییر دهد."
+      "value": "اسکریپت‌ها می‌توانند گره‌ها و قوانین این اشتراک را تغییر دهند."
     },
     {
       "name": "subs_script_last_error",
-      "value": "خطاهای اخیر"
+      "value": "مشاهده گزارش"
     },
     {
       "name": "subs_script_save",
@@ -1334,23 +1334,23 @@
     },
     {
       "name": "subs_script_save_failed",
-      "value": "اسکریپت ذخیره نشد"
+      "value": "اسکریپت ناموفق بود"
     },
     {
       "name": "subs_script_save_failed_reason",
-      "value": "اسکریپت ذخیره نشد: %1$s"
+      "value": "اجرای قبلی ناموفق بود: %1$s"
     },
     {
       "name": "subs_script_saved",
-      "value": "اسکریپت ذخیره شد"
+      "value": "ذخیره شد"
     },
     {
       "name": "subs_script_skipped",
-      "value": "اسکریپت رد شد. بقیه به‌روز شد."
+      "value": "اجرای قبلی ناموفق بود. اشتراک بدون تغییر استفاده می‌شود."
     },
     {
       "name": "subs_script_skipped_short",
-      "value": "اسکریپت رد شد"
+      "value": "اجرای قبلی ناموفق بود"
     },
     {
       "name": "subs_script_test",
@@ -1359,6 +1359,10 @@
     {
       "name": "subs_script_test_diff",
       "value": "نودها +%1$s −%2$s، تغییر قوانین: %3$s"
+    },
+    {
+      "name": "subs_script_test_duration",
+      "value": "%1$s میلی‌ثانیه طول کشید"
     },
     {
       "name": "subs_script_test_failed",
@@ -1778,7 +1782,7 @@
     },
     {
       "name": "unlock_group_ai",
-      "value": "هوش مصنوعی"
+      "value": "گفتگوی هوش مصنوعی"
     },
     {
       "name": "unlock_group_streaming",
@@ -1850,11 +1854,11 @@
     },
     {
       "name": "unlock_partial",
-      "value": "تا حدی در دسترس"
+      "value": "محدود"
     },
     {
       "name": "unlock_reason_blocked",
-      "value": "مسدود شد"
+      "value": "تأیید ربات‌ها"
     },
     {
       "name": "unlock_reason_network",
@@ -1874,7 +1878,7 @@
     },
     {
       "name": "unlock_restricted",
-      "value": "در دسترس نیست"
+      "value": "رد شده"
     },
     {
       "name": "unlock_rule_stale",
@@ -1886,7 +1890,7 @@
     },
     {
       "name": "unlock_running",
-      "value": "در حال بررسی…"
+      "value": "در حال بررسی"
     },
     {
       "name": "unlock_show_details",
