@@ -85,6 +85,8 @@ export default class EntryAbility extends UIAbility {
     const vpn = svc.vpn;
     if (vpn !== undefined) {
       vpn.syncFromStatus();
+      // M3 被杀重连：后台期间扩展没了而意图仍 active → 按冷却重拉（看门狗没赶上时）。
+      svc.connection.checkReconnect();
     }
     // §16.f 订阅自动更新：回前台检查一次到期的（节流 15 分钟，§29.c 按需重载）。
     if (svc.autoUpdate !== undefined) {

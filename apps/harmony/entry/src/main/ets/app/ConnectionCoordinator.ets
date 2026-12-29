@@ -6,15 +6,20 @@
  * - 运行中扩展自己变 IDLE（系统设置里关掉 VPN、被别的 VPN 顶掉）→ engine.disconnect，开关跟着回到“未连接”。
  * - §23.c：每次 engine.connect 前取生效订阅（列表第一个）的 runtimeConfigNotes，非空时打一行 info
  *   `runtime config keeps subscription keys: …`（hilog，不进 UI）；取不到就跳过。
+ * - 被杀重连（M3，§16.a⑤ / §17.b⑤）：运行中扩展没了（心跳过期 / 被系统停掉）而意图仍 active、按需连接开着 →
+ *   引擎先回到“未连接”，再按 Reconnect.ets 的冷却原地重拉（VpnController.resume）；回前台时也查一次（checkReconnect）。
+ *   UI 进程被回收期间由看门狗（watchdog/ZephyrWatchdogAbility）重拉。扩展在跑而引擎未连接（冷启动、看门狗拉起后回前台）→
+ *   直接接管（engine.connect），不再起一次扩展。重试无用 / 用户手动连接失败 → 不重拉，首页照常显示错误。
  * vpn 为 undefined（DevEco 预览器没有 UIAbility）时只驱动引擎，界面照常可点。
  */
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Diagnostics } from '../engine/Diagnostics';
-import { ConnectionStatus, ErrorCode, ZephyrErrorInfo } from '../engine/Model';
+import { ConnectionStatus, ErrorCode, Settings, ZephyrErrorInfo } from '../engine/Model';
 import { EventStream, Subscription as StreamSub } from '../engine/Stream';
 import { ZephyrEngine, ZephyrError } from '../engine/ZephyrEngine';
 import { VpnPhase } from '../vpn/StartIntent';
 import { VpnController, VpnState } from '../vpn/VpnController';
+import { Liveness, ReconnectAction } from '../vpn/Reconnect';
 
 function errorFromInfo(info: ZephyrErrorInfo | undefined): ZephyrError {
   if (info === undefined) {
@@ -31,12 +36,26 @@ export class ConnectionCoordinator {
   private pendingGeneration: number = 0;
   private wasRunning: boolean = false;
   private busy: boolean = false;
+  private settingsSub: StreamSub | undefined = undefined;
+  private lastOnDemand: boolean | undefined = undefined;
+  private reconnectTimer: number = -1;
+  /** 本会话里由 UI 发起过重拉、还没看到结果：重试无用时才把失败交给首页（冷启动读到的旧失败不弹）。 */
+  private resuming: boolean = false;
 
   constructor(engine: ZephyrEngine, vpn: VpnController | undefined) {
     this.engine = engine;
     this.vpn = vpn;
     if (vpn !== undefined) {
       this.vpnSub = vpn.state().subscribe((s: VpnState) => this.onVpnState(s));
+      this.settingsSub = engine.settings().subscribe((s: Settings) => {
+        if (this.lastOnDemand !== undefined && this.lastOnDemand !== s.onDemand) {
+          vpn.setOnDemand(s.onDemand);
+          if (!s.onDemand) {
+            this.cancelReconnect();
+          }
+        }
+        this.lastOnDemand = s.onDemand;
+      });
     }
   }
 
@@ -75,6 +94,8 @@ export class ConnectionCoordinator {
       return;
     }
     this.busy = true;
+    this.cancelReconnect();
+    this.resuming = false;
     try {
       const vpn = this.vpn;
       if (vpn === undefined) {
@@ -101,6 +122,8 @@ export class ConnectionCoordinator {
 
   async disconnect(): Promise<void> {
     this.pendingGeneration = 0;
+    this.resuming = false;
+    this.cancelReconnect();
     try {
       await this.engine.disconnect();
     } finally {
@@ -111,9 +134,60 @@ export class ConnectionCoordinator {
   }
 
   dispose(): void {
+    this.cancelReconnect();
     if (this.vpnSub !== undefined) {
       this.vpnSub.cancel();
       this.vpnSub = undefined;
+    }
+    if (this.settingsSub !== undefined) {
+      this.settingsSub.cancel();
+      this.settingsSub = undefined;
+    }
+  }
+
+  /**
+   * 回前台 / 状态变化时：隧道该连着却不在 → 按冷却重拉；冷却中 → 定时再查。重试无用 → 把失败交给首页显示。
+   * 返回本次的动作（测试用）。
+   */
+  checkReconnect(): ReconnectAction {
+    const vpn = this.vpn;
+    if (vpn === undefined || this.busy || this.pendingGeneration !== 0) {
+      return ReconnectAction.NONE;
+    }
+    const phase = vpn.state().value.phase;
+    if (phase === VpnPhase.STARTING || phase === VpnPhase.STOPPING) {
+      return ReconnectAction.NONE;
+    }
+    const d = vpn.decide(Date.now());
+    switch (d.action) {
+      case ReconnectAction.RESTART:
+        this.cancelReconnect();
+        this.resuming = true;
+        vpn.resume('ui').catch((e: Error) => {
+          hilog.warn(0x5A50, 'Zephyr', 'resume failed: %{public}s', String(e));
+        });
+        break;
+      case ReconnectAction.WAIT:
+        this.cancelReconnect();
+        this.reconnectTimer = setTimeout(() => {
+          this.reconnectTimer = -1;
+          this.checkReconnect();
+        }, d.waitMs);
+        break;
+      default:
+        if (d.liveness === Liveness.GAVE_UP && this.resuming && vpn.state().value.phase === VpnPhase.FAILED) {
+          this.resuming = false;
+          this.engine.reportConnectFailure(errorFromInfo(vpn.state().value.error));
+        }
+        break;
+    }
+    return d.action;
+  }
+
+  private cancelReconnect(): void {
+    if (this.reconnectTimer >= 0) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = -1;
     }
   }
 
@@ -165,6 +239,7 @@ export class ConnectionCoordinator {
 
   private onVpnState(s: VpnState): void {
     const running = s.phase === VpnPhase.RUNNING;
+    const down = s.phase === VpnPhase.IDLE || s.phase === VpnPhase.FAILED;
     if (this.pendingGeneration !== 0 && s.generation === this.pendingGeneration) {
       if (running) {
         this.pendingGeneration = 0;
@@ -173,12 +248,23 @@ export class ConnectionCoordinator {
         this.pendingGeneration = 0;
         this.engine.reportConnectFailure(errorFromInfo(s.error));
       }
-    } else if (this.wasRunning && s.phase === VpnPhase.IDLE) {
-      // 扩展被系统 / 别的 VPN 停掉：引擎跟着断开。
+    } else if (running) {
+      // 扩展已在跑（冷启动接管、看门狗 / 重连拉起）而引擎未连接：接管，不再起一次扩展。
+      this.resuming = false;
       const st = this.engine.connectionState().value.status;
-      if (st === ConnectionStatus.CONNECTED || st === ConnectionStatus.CONNECTING) {
-        this.engine.disconnect();
+      if (this.pendingGeneration === 0 && !this.busy && (st === ConnectionStatus.DISCONNECTED || st === ConnectionStatus.FAILED)) {
+        this.engineConnect();
       }
+    } else if (down && this.pendingGeneration === 0) {
+      if (this.wasRunning) {
+        // 扩展被系统 / 别的 VPN 停掉、进程被杀：引擎跟着断开；意图仍 active（不是用户断开）→ 按冷却重拉。
+        const st = this.engine.connectionState().value.status;
+        if (st === ConnectionStatus.CONNECTED || st === ConnectionStatus.CONNECTING) {
+          this.engine.disconnect();
+        }
+      }
+      // 重拉失败 / 冷启动时发现扩展已不在：交给重连判断（不在重连序列里的手动失败 decide 会放弃）。
+      this.checkReconnect();
     }
     this.wasRunning = running;
   }

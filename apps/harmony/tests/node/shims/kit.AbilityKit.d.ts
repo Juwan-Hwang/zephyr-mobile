@@ -5,7 +5,8 @@ export namespace common {
   interface ResourceManager { getStringSync(id: number, ...args: (string | number)[]): string }
   interface Context { filesDir: string; applicationInfo: ApplicationInfo; resourceManager: ResourceManager }
   interface ApplicationContext { setColorMode(mode: ConfigurationConstant.ColorMode): void }
-  interface UIAbilityContext extends Context { config: Configuration; getApplicationContext(): ApplicationContext }
+  interface AbilityInfo { bundleName: string; name: string }
+  interface UIAbilityContext extends Context { config: Configuration; abilityInfo: AbilityInfo; getApplicationContext(): ApplicationContext }
 }
 export class UIAbility {
   context: common.UIAbilityContext;
@@ -25,4 +26,11 @@ export namespace bundleManager {
   enum BundleFlag { GET_BUNDLE_INFO_DEFAULT = 0 }
   interface BundleInfo { name: string; versionName: string; versionCode: number }
   function getBundleInfoForSelfSync(bundleFlags: number): BundleInfo;
+}
+export interface WantAgent { readonly __wantAgent?: number }
+export namespace wantAgent {
+  enum OperationType { START_ABILITY = 1 }
+  enum WantAgentFlags { UPDATE_PRESENT_FLAG = 3 }
+  interface WantAgentInfo { wants: Want[]; actionType?: OperationType; requestCode: number; actionFlags?: WantAgentFlags[]; wantAgentFlags?: WantAgentFlags[] }
+  function getWantAgent(info: WantAgentInfo): Promise<WantAgent>;
 }
