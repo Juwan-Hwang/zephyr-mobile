@@ -5,5 +5,9 @@
 gvisor-fstat-tun.patch      github.com/metacubex/gvisor  ohos
 android-package-rules.patch github.com/metacubex/mihomo  android
 # 两个 tailscale fork 的同名包在 init 里 expvar.Publish 同一批名字，合并产物一加载就 panic（kernels-proto/FINDINGS.md §1）。
-tailscale-expvar-once-metacubex.patch github.com/metacubex/tailscale android,linux kernels=singbox
-tailscale-expvar-once-sagernet.patch  github.com/sagernet/tailscale  android,linux kernels=singbox
+tailscale-expvar-once-metacubex.patch github.com/metacubex/tailscale android,linux,ohos kernels=singbox
+tailscale-expvar-once-sagernet.patch  github.com/sagernet/tailscale  android,linux,ohos kernels=singbox
+# 鸿蒙合并变体（3.x，D 12-29 06:51 结论）：sing-box 链接 sagernet/gvisor 的 fdbased，同样要放行 fstat；
+# sing-tun 在系统交来的 TUN fd 上 TUNGETIFF 被 SELinux 拒，按「无 IFF_VNET_HDR / 用配置的接口名」处理。
+gvisor-fstat-tun.patch      github.com/sagernet/gvisor   ohos kernels=singbox
+sing-tun-ohos-tungetiff.patch github.com/sagernet/sing-tun ohos kernels=singbox

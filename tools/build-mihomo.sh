@@ -10,7 +10,8 @@
 # 内核变体（契约 §27.g，默认只有 mihomo，与以前的构建完全相同）：
 #   --with-singbox 或 ZEPHYR_KERNELS=mihomo,singbox → 同一个 libzmihomo.so 里再编进 sing-box（libbox），zs_* 变成真实现；
 #   用 mihomo-mobile/kernels/singbox.mod 代替 go.mod，额外打 series 里标了 kernels=singbox 的补丁。
-#   目前只有 android（与 smoke-singbox / check-patches）接受；ios 等 B 的 PacketTunnel 内存实测，鸿蒙 3.0 不上。
+#   目前只有 android（与 smoke-singbox / check-patches）接受；ios 等 B 的 PacketTunnel 内存实测；鸿蒙 3.0 不上，
+#   3.x 实验构建另设 ZEPHYR_OHOS_SINGBOX=1（CI 非阻塞 ohos-singbox）。
 set -euo pipefail
 ARGS=()
 KERNELS=${ZEPHYR_KERNELS:-mihomo}
@@ -166,7 +167,8 @@ android)
   fi
   ;;
 ohos)
-  singbox_gate ohos "鸿蒙 3.0 只上 mihomo；sagernet/gvisor 的 fstat 补丁与静态 TLS 检查由 D 先验证"
+  # 鸿蒙合并变体只在 3.x 实验（D 12-29 06:51：能编过，真机未验）：须同时设 ZEPHYR_OHOS_SINGBOX=1，CI 只在非阻塞 ohos-singbox 里跑。
+  [[ ${ZEPHYR_OHOS_SINGBOX:-0} == 1 ]] || singbox_gate ohos "鸿蒙 3.0 只上 mihomo；实验构建另设 ZEPHYR_OHOS_SINGBOX=1"
   # 鸿蒙（arm64）：c-shared，VpnExtensionAbility 里 dlopen。
   # OHOS 的 musl 对 dlopen 库里的 initial-exec TLS 硬拒绝（"initial-exec TLS resolves to dynamic definition"），
   # 上游 Go 的 linux/arm64 c-shared 必带 R_AARCH64_TLS_TPREL64（runtime.tlsg），GOOS=android 又在 ArkTS 线程上崩，
@@ -187,20 +189,12 @@ ohos)
   export GOROOT=$GOR GOTOOLCHAIN=local GOFLAGS=-mod=mod GOOS=openharmony GOARCH=arm64
   export CC="$GOR/ohos-scripts/cc-arm64" CXX="$GOR/ohos-scripts/cxx-arm64" AR="$NDK/llvm/bin/llvm-ar"
   export CGO_CFLAGS="-O2 -g0 -ftls-model=global-dynamic"
-  SRC=$BUILD/src; rm -rf "$SRC"; mkdir -p "$SRC"
-  cp go.mod go.sum "$SRC/"
-  find . -maxdepth 1 -name '*.go' ! -name '*_test.go' -exec cp {} "$SRC/" \;
-  cd "$SRC"
-  "$GO" mod download github.com/metacubex/gvisor
-  GV_VER=$("$GO" list -m -f '{{.Version}}' github.com/metacubex/gvisor)
-  GV_DIR=$("$GO" list -m -f '{{.Dir}}' github.com/metacubex/gvisor)
-  PATCH=$ROOT/mihomo-mobile/patches/gvisor-fstat-tun.patch
-  PG=$BUILD/gvisor-$GV_VER
-  rm -rf "$PG"; cp -R "$GV_DIR" "$PG"; chmod -R u+w "$PG"
-  apply_patch "$PG" "$PATCH"
-  "$GO" mod edit -replace="github.com/metacubex/gvisor=$PG"
+  # 补丁按 series（ohos 列；合并变体另加 kernels=singbox 行：sagernet/gvisor fstat、sing-tun TUNGETIFF、tailscale expvar）。
+  export PATH=$GOR/bin:$PATH
+  patched_src "$BUILD" ohos
   MV=$("$GO" list -m -f '{{.Version}}' github.com/metacubex/mihomo)
-  echo "go $("$GO" env GOVERSION)，mihomo ${MV}，gvisor ${GV_VER}（已打 fstat 补丁）"
+  echo "go $("$GO" env GOVERSION)，mihomo ${MV}"
+  singbox_flags
   "$GO" build -trimpath -tags "$TAGS" \
     -ldflags "$LDFLAGS -X github.com/metacubex/mihomo/constant.Version=$MV -extldflags=-Wl,-soname,libzmihomo.so" \
     -buildmode=c-shared -o "$SO" .
@@ -248,6 +242,7 @@ check-patches)
   BUILD=${BUILD_DIR:-$ROOT/build/patch-check}
   # 合并变体只查 android（sing-box 只在 android 上开）；默认查 android + ohos，跳过 kernels=singbox 的行。
   CHECK_TARGETS="android ohos"; [[ $WITH_SINGBOX == 1 ]] && CHECK_TARGETS=android
+  [[ $WITH_SINGBOX == 1 && ${ZEPHYR_OHOS_SINGBOX:-0} == 1 ]] && CHECK_TARGETS="android ohos"
   for t in $CHECK_TARGETS; do
     (
       patched_src "$BUILD/$t" "$t"

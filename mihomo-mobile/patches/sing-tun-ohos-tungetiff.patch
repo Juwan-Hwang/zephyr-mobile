@@ -1,0 +1,29 @@
+--- a/tun_linux.go
++++ b/tun_linux.go
+@@ -288,6 +288,11 @@
+ 		uintptr(unsafe.Pointer(&ifr[0])),
+ 	)
+ 	if errno != 0 {
++		// Zephyr/OHOS: TUNGETIFF on the system-provided fd is denied (see
++		// checkVNETHDREnabled); fall back to the configured interface name.
++		if (errno == unix.EACCES || errno == unix.EPERM) && t.options.Name != "" {
++			return t.options.Name, nil
++		}
+ 		return "", os.NewSyscallError("ioctl TUNGETIFF", errno)
+ 	}
+ 	return unix.ByteSliceToString(ifr[:]), nil
+--- a/tun_linux_flags.go
++++ b/tun_linux_flags.go
+@@ -23,6 +23,12 @@
+ 	}
+ 	err = unix.IoctlIfreq(fd, unix.TUNGETIFF, ifr)
+ 	if err != nil {
++		// Zephyr/OHOS: SELinux does not let the app domain ioctl the TUN fd the
++		// system VPN hands over. Treat a denied TUNGETIFF as "no IFF_VNET_HDR",
++		// i.e. run without offload, instead of failing to open the TUN.
++		if err == unix.EACCES || err == unix.EPERM {
++			return false, nil
++		}
+ 		return false, os.NewSyscallError("TUNGETIFF", err)
+ 	}
+ 	return ifr.Uint16()&unix.IFF_VNET_HDR != 0, nil
