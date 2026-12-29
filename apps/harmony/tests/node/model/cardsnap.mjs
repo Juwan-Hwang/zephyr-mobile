@@ -14,4 +14,11 @@ let ids=CardSnapshots.withId([], '1', false); ids=CardSnapshots.withId(ids,'2',t
 ok(ids.length===2&&CardSnapshots.wideOf(ids,'1')&&CardSnapshots.wideOf(ids,'2')&&!CardSnapshots.wideOf(ids,'3'),'ids wide');
 ids=CardSnapshots.withoutId(ids,'1'); ok(ids.length===1&&CardSnapshots.idOf(ids[0])==='2','remove');
 ok(CardSnapshots.decodeIds('["a#s","a#s",3]').length===1&&CardSnapshots.decodeIds('x').length===0,'decode ids');
+// M3：扩展确认隧道在跑时把过期的“未连接”快照改成已连接；已连接 / 连接中（UI 收尾）不动。
+const off=new CardSnapshot(); off.detail='未连接'; off.toggleLabel='连接'; off.today='今日 1 MB';
+const run=CardSnapshots.running(off,'已连接','断开连接');
+ok(run!==off&&run.on&&!run.busy&&run.title==='已连接'&&run.detail===''&&run.toggleLabel==='断开连接'&&run.today==='今日 1 MB'&&!off.on,'running fixes stale off, copy');
+ok(CardSnapshots.running(back,'x','y')===back,'already on: same object');
+const busy=new CardSnapshot(); busy.busy=true; ok(CardSnapshots.running(busy,'x','y')===busy,'busy left to UI');
+ok(CardSnapshots.running(off,'','').title==='Zephyr','empty labels keep old');
 console.log(bad?'FAILED '+bad:'cardsnap OK'); process.exit(bad?1:0);

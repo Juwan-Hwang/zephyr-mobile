@@ -4,5 +4,6 @@ export namespace resourceManager {
     getRawFileListSync(path: string): Array<string>;
     getRawFdSync(path: string): RawFileDescriptor;
     closeRawFdSync(path: string): void;
+    getStringSync(id: number, ...args: (string | number)[]): string;
   }
 }

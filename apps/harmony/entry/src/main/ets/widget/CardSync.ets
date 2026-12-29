@@ -4,6 +4,7 @@
  * - 连接期间：UI 进程在前台时每 CARD_LIVE_REFRESH_MS（60 s）重写快照（今日用量、场景出口），只写文件不推卡片；
  *   每 60 s 的 updateForm 由 VPN 扩展进程读文件发起（#297：UI 进程进后台会被冻结）；
  * - 文案按当前语言格式化好再写（卡片进程不加载引擎）。
+ * M3：被杀重连中（引擎已回到未连接、扩展正在按意图重拉）卡片显示“连接中…”，不闪成“未连接”。
  * 详情行同 Android：连接中 → “连接中…”；未连接 → “未连接”；已连接 → “模式 · 出口”（规则 = 第一个场景的出口，全局 = 全局节点，直连无出口）。
  */
 import { common } from '@kit.AbilityKit';
@@ -17,6 +18,8 @@ import { ZTerm } from '../generated/ZTerms';
 import { CARD_LIVE_REFRESH_MS, CARD_SCENE_ROWS, CardScene, CardSnapshot, CardSnapshots } from './CardSnapshot';
 import { CardPush } from './CardPush';
 import { CardStore } from './CardStore';
+import { VpnController, VpnState } from '../vpn/VpnController';
+import { VpnPhase } from '../vpn/StartIntent';
 
 const DOMAIN: number = 0x5A50;
 const TAG: string = 'CardSync';
@@ -29,10 +32,19 @@ export class CardSync {
   private lastKey: string = '';
   private scenes: Scene[] = [];
   private pending: boolean = false;
+  private readonly vpn: VpnController | undefined;
+  private lastPhase: VpnPhase | undefined = undefined;
 
-  constructor(ctx: common.UIAbilityContext, engine: ZephyrEngine) {
+  constructor(ctx: common.UIAbilityContext, engine: ZephyrEngine, vpn?: VpnController) {
     this.ctx = ctx;
     this.engine = engine;
+    this.vpn = vpn;
+  }
+
+  /** 引擎未连接而扩展正按意图重拉（M3 被杀重连）。 */
+  private reconnecting(): boolean {
+    const vpn = this.vpn;
+    return vpn !== undefined && vpn.state().value.phase === VpnPhase.STARTING && vpn.intentActive();
   }
 
   start(): void {
@@ -48,6 +60,15 @@ export class CardSync {
       this.scenes = s;
       this.refresh();
     }));
+    const vpn = this.vpn;
+    if (vpn !== undefined) {
+      this.subs.push(vpn.state().subscribe((v: VpnState) => {
+        if (v.phase !== this.lastPhase) {
+          this.lastPhase = v.phase;
+          this.refresh();
+        }
+      }));
+    }
   }
 
   dispose(): void {
@@ -94,9 +115,10 @@ export class CardSync {
     const on = c.status === ConnectionStatus.CONNECTED;
     const s = new CardSnapshot();
     s.on = on;
-    s.busy = c.status === ConnectionStatus.CONNECTING || c.status === ConnectionStatus.DISCONNECTING;
+    const resuming = !on && this.reconnecting();
+    s.busy = c.status === ConnectionStatus.CONNECTING || c.status === ConnectionStatus.DISCONNECTING || resuming;
     s.title = on ? this.str($r('app.string.common_status_connected')) : 'Zephyr';
-    if (c.status === ConnectionStatus.CONNECTING) {
+    if (c.status === ConnectionStatus.CONNECTING || resuming) {
       s.detail = this.str($r('app.string.common_status_connecting_ellipsis'));
     } else if (c.status === ConnectionStatus.FAILED) {
       s.detail = this.str(ZTerm.statusFailed);
