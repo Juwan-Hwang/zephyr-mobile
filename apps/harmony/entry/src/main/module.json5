@@ -19,6 +19,8 @@
         "startWindowBackground": "$color:start_window_background",
         "exported": true,
         "launchType": "singleton",
+        // M3：连接期间申请 dataTransfer 长时任务（常驻通知 + 后台不冻结，官方 VPN 保活 FAQ），见 app/KeepAlive.ets。
+        "backgroundModes": ["dataTransfer"],
         "skills": [
           {
             "entities": ["entity.system.home"],
@@ -72,6 +74,8 @@
       { "name": "ohos.permission.GET_NETWORK_INFO" },
       // 触感反馈（S11），system_grant。
       { "name": "ohos.permission.VIBRATE" },
+      // M3 长时任务（system_grant，无需 ACL；上架时需说明 VPN 连接保活用途）。
+      { "name": "ohos.permission.KEEP_BACKGROUND_RUNNING" },
       {
         // 受信任 Wi‑Fi 读 SSID（契约 §16.a⑤）；拿不到一律按“不受信任”处理。
         "name": "ohos.permission.GET_WIFI_INFO"
