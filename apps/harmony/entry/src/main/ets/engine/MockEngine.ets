@@ -995,6 +995,10 @@ export class MockEngine implements ZephyrEngine {
     throw new ZephyrError(ErrorCode.OVERRIDE_INVALID, 'override_invalid: unsupported: no script engine');
   }
 
+  async testOverrideScript(subscriptionId: string, source: string): Promise<OverrideScriptRun> {
+    throw new ZephyrError(ErrorCode.OVERRIDE_INVALID, 'override_invalid: unsupported: no script engine');
+  }
+
   private logRuntimeNotes(id: string): void {
     const line = Diagnostics.runtimeNotesLine(id === 'nebula' ? MOCK_RETAINED_KEYS : []);
     if (line !== undefined) {
