@@ -85,7 +85,7 @@
 | kernel_use_mihomo | 改用 mihomo 连接 | Connect with mihomo | 新 |
 | kernel_node_unsupported | 当前内核不支持 | Not supported by current core | 新 |
 
-仓库所有者 2026-12-29 决定**许可证保持 MIT**，含 sing-box 的合并变体继续只用于 CI / 本地验证、不进发布渠道（§27.g），发布版不会出现内核选项；上表在那之前只用于开发构建。
+仓库许可证保持 MIT。sing-box 与已随 App 分发的 mihomo 同为 GPL-3.0，按同一口径随 App 发布（公开对应源码、附许可全文、App 名称与宣传不用 sing-box 名称）；选项名写 `sing-box` 属于事实性指称。发布时间取决于渲染器（等桌面 `crates/kernel` 进 Zephyr main）与 iOS 内存实测，不再受许可阻塞。
 
 ## §28 WebRTC 防泄漏
 
