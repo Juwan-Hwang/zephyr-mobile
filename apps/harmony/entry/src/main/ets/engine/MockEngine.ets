@@ -2,6 +2,7 @@ import {
   CommandSuggestion, ConnectionInfo, ConnectionState, ConnectionStatus, ConnectionTrace, defaultSettings, ErrorCode,
   ExitChange, ImportItem, ImportPayload, ImportSource, LATENCY_TIMEOUT, LatencyUpdate, LogLevel, LogLine, NetworkKind,
   NodeDetail, NodeFilterPreview, NodeFunnel, NodeId, NodeIndex, NodePage, NodeQueryResult, NodeSummary, OverrideScriptRun,
+  UnlockResult, UnlockSpec, UnlockTicket,
   PolicyGroup, ProxyMode, RuleStats,
   RuleTrace, ScanProgress, Scene, SceneException, SceneFailoverNotice, SceneKind, SceneSource, Settings, StorageInfo, Subscription,
   SubscriptionDiff, SubscriptionsSummary, TraceOverride, TraceTarget, TrafficSample, UsageSummary, copySettings
@@ -958,6 +959,23 @@ export class MockEngine implements ZephyrEngine {
 
   redactDiagnostic(text: string): string {
     return Diagnostics.fallbackRedact(text);
+  }
+
+  // §24：演示引擎不做解锁检测，节点详情不显示面板（同 Android ZephyrEngine 默认实现）。
+  async unlockAvailable(): Promise<boolean> {
+    return false;
+  }
+
+  async unlockCatalog(): Promise<UnlockSpec[]> {
+    return [];
+  }
+
+  async unlockResults(id: NodeId): Promise<UnlockResult[]> {
+    return [];
+  }
+
+  async runUnlock(id: NodeId, ids: string[], ticket: UnlockTicket): Promise<UnlockResult[]> {
+    throw new ZephyrError(ErrorCode.INTERNAL, 'runUnlock unsupported');
   }
 
   // §26：演示引擎没有脚本运行时，入口隐藏（同 Android ZephyrEngine 默认实现）。

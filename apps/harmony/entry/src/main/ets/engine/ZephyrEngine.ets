@@ -1,7 +1,8 @@
 import {
   CommandSuggestion, ConnectionInfo, ConnectionState, ConnectionTrace, ErrorCode, ExitChange, ImportItem,
   ImportPayload, ImportSource, LatencyUpdate, LogLevel, LogLine, NodeDetail, NodeFunnel, NodeId, NodeIndex, NodePage,
-  NodeFilterPreview, NodeQueryResult, NodeSummary, OverrideScriptRun, PolicyGroup, ProxyMode, RuleStats, RuleTrace, ScanProgress, Scene, SceneFailoverNotice, SceneSource,
+  NodeFilterPreview, NodeQueryResult, NodeSummary, OverrideScriptRun, PolicyGroup, ProxyMode, RuleStats, RuleTrace,
+  ScanProgress, Scene, SceneFailoverNotice, SceneSource, UnlockResult, UnlockSpec, UnlockTicket,
   Settings, StorageInfo, Subscription, SubscriptionDiff, SubscriptionsSummary, TraceTarget, TrafficSample,
   UsageSummary, ZephyrErrorInfo
 } from './Model';
@@ -95,6 +96,19 @@ export interface ZephyrEngine {
   node(id: NodeId): Promise<NodeDetail>;
   testLatency(ids: NodeId[]): Promise<void>;
   latencyUpdates(): EventStream<LatencyUpdate[]>;
+
+  // 5b. 解锁检测（§24）：只对库里的节点（id ≥ 0）。
+  /** 能不能跑（core 带 unlock、本进程 libzmihomo 带探测监听）；false → 节点详情不显示面板。 */
+  unlockAvailable(): Promise<boolean>;
+  /** 全部检测项，按展示顺序（§24.b unlockCatalog）。 */
+  unlockCatalog(): Promise<UnlockSpec[]>;
+  /** 最近一次结果（超过 Unlocks.MAX_AGE_MS 不显示）；没有 → []。 */
+  unlockResults(id: NodeId): Promise<UnlockResult[]>;
+  /**
+   * §24.c：unlockProbeDefinition → 本进程探测监听 → UnlockRunner.run（后台线程）→ recordUnlock（ids 非空先并入旧结果）→ finally 关监听。
+   * ticket.cancel() 取消进行中的检测（抛 cancelled，不保存）。
+   */
+  runUnlock(id: NodeId, ids: string[], ticket: UnlockTicket): Promise<UnlockResult[]>;
 
   // 6. 规则
   ruleStats(): Promise<RuleStats>;
