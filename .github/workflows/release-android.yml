@@ -59,7 +59,7 @@ jobs:
       - name: 确认是 release 签名，不是 debug
         working-directory: apps/android/app/build/outputs
         run: |
-          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          bt=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           for apk in apk/release/*.apk; do
             out=$("$bt/apksigner" verify --print-certs "$apk")
             grep -q "CN=Android Debug" <<<"$out" && { echo "::error::$apk 是 debug 签名"; exit 1; }
