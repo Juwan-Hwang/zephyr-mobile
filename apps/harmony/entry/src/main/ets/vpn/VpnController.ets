@@ -89,6 +89,11 @@ export class VpnRuntimeHooks implements RuntimeHooks {
     return this.vpn.state().value.phase === VpnPhase.STARTING;
   }
 
+  tunnelUp(): boolean {
+    const p = this.vpn.state().value.phase;
+    return p === VpnPhase.STARTING || p === VpnPhase.RUNNING;
+  }
+
   amend(settings: Settings, mode: ProxyMode): void {
     this.vpn.amend(settings, mode);
   }

@@ -1021,6 +1021,18 @@
       "value": "ရလဒ် သိမ်းထားချိန်"
     },
     {
+      "name": "settings_kernel",
+      "value": "Core"
+    },
+    {
+      "name": "settings_kernel_hint",
+      "value": "ပြောင်းလိုက်ပါက ပြန်ချိတ်ဆက်ပါမည်"
+    },
+    {
+      "name": "settings_kernel_unavailable",
+      "value": "ဤစက်တွင် %1$s ကို မပံ့ပိုးပါ။ %2$s ကို အသုံးပြုနေသည်"
+    },
+    {
       "name": "settings_licenses",
       "value": "Open-source လိုင်စင်များ"
     },
@@ -1103,6 +1115,14 @@
     {
       "name": "settings_trusted_wifi_location_off",
       "value": "Wi‑Fi အမည်များကို သိရှိရန် စနစ်တည်နေရာကို ဖွင့်ပါ"
+    },
+    {
+      "name": "settings_webrtc_proxy",
+      "value": "WebRTC ကို ပရောက်စီဖြင့်"
+    },
+    {
+      "name": "settings_webrtc_proxy_hint",
+      "value": "WebRTC မှ သင့် IP အစစ်ကို ဖုံးထားသည်။ ခေါ်ဆိုမှုအချို့ မချိတ်နိုင်ပါ။"
     },
     {
       "name": "subs_add",
@@ -1241,6 +1261,86 @@
       "value": "မြင်ကွင်း အစုများကို ပြန်စမ်းသပ်ပြီး"
     },
     {
+      "name": "subs_script_clear",
+      "value": "စခရစ် ဖယ်ရှားရန်"
+    },
+    {
+      "name": "subs_script_cleared",
+      "value": "စခရစ် ဖယ်ရှားပြီး"
+    },
+    {
+      "name": "subs_script_err_bad_return",
+      "value": "main က config object မပြန်ပေးပါ"
+    },
+    {
+      "name": "subs_script_err_invalid_output",
+      "value": "ရလဒ်တွင် သုံးနိုင်သော နုဒ် မရှိပါ"
+    },
+    {
+      "name": "subs_script_err_memory",
+      "value": "မှတ်ဉာဏ် 32 MB ထက် ပိုသုံးသည်"
+    },
+    {
+      "name": "subs_script_err_rejected",
+      "value": "ခွင့်မပြုသော function ကို သုံးထားသည်"
+    },
+    {
+      "name": "subs_script_err_runtime",
+      "value": "လုပ်ဆောင်စဉ် အမှား"
+    },
+    {
+      "name": "subs_script_err_syntax",
+      "value": "သဒ္ဒါ အမှား"
+    },
+    {
+      "name": "subs_script_err_timeout",
+      "value": "၃ စက္ကန့်ထက် ကြာသည်"
+    },
+    {
+      "name": "subs_script_err_too_large",
+      "value": "စခရစ် သို့မဟုတ် config က ကြီးလွန်းသည်"
+    },
+    {
+      "name": "subs_script_err_unsupported",
+      "value": "ဤဗားရှင်းတွင် စခရစ် မပံ့ပိုးပါ"
+    },
+    {
+      "name": "subs_script_hint",
+      "value": "စခရစ်က နုဒ်များနှင့် စည်းမျဉ်းများကို ပြောင်းနိုင်သည်။"
+    },
+    {
+      "name": "subs_script_last_error",
+      "value": "နောက်ဆုံး အမှားများ"
+    },
+    {
+      "name": "subs_script_save",
+      "value": "သိမ်းရန်"
+    },
+    {
+      "name": "subs_script_save_failed",
+      "value": "စခရစ် မသိမ်းနိုင်ပါ"
+    },
+    {
+      "name": "subs_script_save_failed_reason",
+      "value": "စခရစ် မသိမ်းနိုင်ပါ- %1$s"
+    },
+    {
+      "name": "subs_script_saved",
+      "value": "စခရစ် သိမ်းပြီး"
+    },
+    {
+      "name": "subs_script_skipped",
+      "value": "စခရစ်ကို ကျော်လိုက်သည်။ ကျန်တာများ ပုံမှန် အပ်ဒိတ်ဖြစ်သည်။"
+    },
+    {
+      "name": "subs_script_skipped_short",
+      "value": "စခရစ် ကျော်ထားသည်"
+    },
+    {
+      "name": "subs_script_title",
+      "value": "အစားထိုး စခရစ်"
+    },
+    {
       "name": "subs_section_data",
       "value": "ဒေတာ"
     },
@@ -1255,6 +1355,10 @@
     {
       "name": "subs_swipe_confirm_delete",
       "value": "ဖျက်ရန် အတည်ပြု"
+    },
+    {
+      "name": "subs_swipe_script",
+      "value": "စခရစ်"
     },
     {
       "name": "subs_swipe_updating",

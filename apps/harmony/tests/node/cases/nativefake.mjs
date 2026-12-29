@@ -80,7 +80,7 @@ function fakeClient() {
 
 function hooks() {
   return { startingNow: false, reloads: [], amends: [], stopped: 0, fail: undefined,
-    starting() { return this.startingNow; }, amend(s, mode) { this.amends.push(mode); },
+    starting() { return this.startingNow; }, tunnelUp() { return this.startingNow || this.tunnelUpNow === true; }, amend(s, mode) { this.amends.push(mode); },
     async reload(only) { this.reloads.push(only); if (this.fail) throw this.fail; return true; },
     setSessionOverrides() {}, async stop() { this.stopped++; } };
 }
@@ -190,6 +190,19 @@ try {
     await e.updateSubscription('s1');
     const l2 = transportCalls[transportCalls.length - 1];
     ok(l2.proxy && l2.proxy.username === undefined, 'no-auth port → no credential');
+  }
+  // ── HeyDeer #367：UI 重启后隧道已在跑（引擎仍是未连接）也不得直连；updateAll 把“断开后更新”抛给 UI ──
+  {
+    const { h, e } = make();
+    transportCalls.length = 0;
+    h.tunnelUpNow = true;
+    const r1 = await code(e.updateSubscription('s1'));
+    ok(r1 === 'subscription_fetch_failed' && transportCalls.length === 0, 'restored RUNNING tunnel → no direct fetch ' + r1);
+    const r2 = await code(e.updateAll());
+    ok(r2 === 'subscription_fetch_failed' && transportCalls.length === 0, 'updateAll with tunnel up and no port → rejects, no fetch ' + r2);
+    h.tunnelUpNow = false;
+    await e.updateSubscription('s1');
+    ok(transportCalls.length === 1 && transportCalls[0].proxy === undefined, 'tunnel down → direct again');
   }
   // ── §29.c：一批至多一次；isActive && contentChanged → 强制；否则 onlyIfChanged；未连接不重载 ──
   {

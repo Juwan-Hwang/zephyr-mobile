@@ -129,7 +129,7 @@ if (process.env.CORE_OHOS_NODE) {
       + '  - {name: 日本 02, server: 127.0.0.1, port: 2, type: trojan, password: p}\nrules:\n  - MATCH,日本 01\n';
     await e.importSubscription('clipboard', YAML);
     const hooks = { startingNow: false, reloads: [], amends: 0, fail: undefined,
-      starting() { return this.startingNow; }, amend() { this.amends++; },
+      starting() { return this.startingNow; }, tunnelUp() { return this.startingNow || this.tunnelUpNow === true; }, amend() { this.amends++; },
       async reload(only) { this.reloads.push(only); if (this.fail) throw this.fail; return true; },
       setSessionOverrides() {}, async stop() { this.stopped = (this.stopped ?? 0) + 1; } };
     e.setRuntimeHooks(hooks);

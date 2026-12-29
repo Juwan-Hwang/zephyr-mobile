@@ -1021,6 +1021,18 @@
       "value": "نگه‌داری نتایج"
     },
     {
+      "name": "settings_kernel",
+      "value": "هسته"
+    },
+    {
+      "name": "settings_kernel_hint",
+      "value": "با تغییر، دوباره وصل می‌شود"
+    },
+    {
+      "name": "settings_kernel_unavailable",
+      "value": "%1$s در این دستگاه پشتیبانی نمی‌شود. از %2$s استفاده می‌شود."
+    },
+    {
       "name": "settings_licenses",
       "value": "مجوزهای متن‌باز"
     },
@@ -1103,6 +1115,14 @@
     {
       "name": "settings_trusted_wifi_location_off",
       "value": "برای شناسایی نام Wi‑Fi، موقعیت مکانی سیستم را روشن کنید"
+    },
+    {
+      "name": "settings_webrtc_proxy",
+      "value": "WebRTC از طریق پروکسی"
+    },
+    {
+      "name": "settings_webrtc_proxy_hint",
+      "value": "IP واقعی را از WebRTC پنهان می‌کند. ممکن است برخی تماس‌ها وصل نشوند."
     },
     {
       "name": "subs_add",
@@ -1241,6 +1261,86 @@
       "value": "مخزن‌های صحنه دوباره آزمایش شدند"
     },
     {
+      "name": "subs_script_clear",
+      "value": "حذف اسکریپت"
+    },
+    {
+      "name": "subs_script_cleared",
+      "value": "اسکریپت حذف شد"
+    },
+    {
+      "name": "subs_script_err_bad_return",
+      "value": "main شیء پیکربندی برنگرداند"
+    },
+    {
+      "name": "subs_script_err_invalid_output",
+      "value": "نتیجه گره قابل استفاده‌ای ندارد"
+    },
+    {
+      "name": "subs_script_err_memory",
+      "value": "بیش از ۳۲ مگابایت حافظه مصرف کرد"
+    },
+    {
+      "name": "subs_script_err_rejected",
+      "value": "از تابعی استفاده می‌کند که مجاز نیست"
+    },
+    {
+      "name": "subs_script_err_runtime",
+      "value": "خطا هنگام اجرا"
+    },
+    {
+      "name": "subs_script_err_syntax",
+      "value": "خطای نحوی"
+    },
+    {
+      "name": "subs_script_err_timeout",
+      "value": "اجرا بیش از ۳ ثانیه طول کشید"
+    },
+    {
+      "name": "subs_script_err_too_large",
+      "value": "اسکریپت یا پیکربندی خیلی بزرگ است"
+    },
+    {
+      "name": "subs_script_err_unsupported",
+      "value": "این نسخه از اسکریپت پشتیبانی نمی‌کند"
+    },
+    {
+      "name": "subs_script_hint",
+      "value": "اسکریپت می‌تواند گره‌ها و قوانین را تغییر دهد."
+    },
+    {
+      "name": "subs_script_last_error",
+      "value": "خطاهای اخیر"
+    },
+    {
+      "name": "subs_script_save",
+      "value": "ذخیره"
+    },
+    {
+      "name": "subs_script_save_failed",
+      "value": "اسکریپت ذخیره نشد"
+    },
+    {
+      "name": "subs_script_save_failed_reason",
+      "value": "اسکریپت ذخیره نشد: %1$s"
+    },
+    {
+      "name": "subs_script_saved",
+      "value": "اسکریپت ذخیره شد"
+    },
+    {
+      "name": "subs_script_skipped",
+      "value": "اسکریپت رد شد. بقیه به‌روز شد."
+    },
+    {
+      "name": "subs_script_skipped_short",
+      "value": "اسکریپت رد شد"
+    },
+    {
+      "name": "subs_script_title",
+      "value": "اسکریپت بازنویسی"
+    },
+    {
       "name": "subs_section_data",
       "value": "ترافیک"
     },
@@ -1255,6 +1355,10 @@
     {
       "name": "subs_swipe_confirm_delete",
       "value": "تأیید حذف"
+    },
+    {
+      "name": "subs_swipe_script",
+      "value": "اسکریپت"
     },
     {
       "name": "subs_swipe_updating",

@@ -1021,6 +1021,18 @@
       "value": "Netijeleri sakla"
     },
     {
+      "name": "settings_kernel",
+      "value": "Ýadro"
+    },
+    {
+      "name": "settings_kernel_hint",
+      "value": "Üýtgedilende täzeden birigýär"
+    },
+    {
+      "name": "settings_kernel_unavailable",
+      "value": "Bu enjam %1$s goldamaýar. %2$s ulanylýar."
+    },
+    {
       "name": "settings_licenses",
       "value": "Açyk çeşme ygtyýarnamalary"
     },
@@ -1103,6 +1115,14 @@
     {
       "name": "settings_trusted_wifi_location_off",
       "value": "Wi‑Fi atlaryny tanamak üçin ulgamyň ýerleşişini açyň"
+    },
+    {
+      "name": "settings_webrtc_proxy",
+      "value": "WebRTC proksi arkaly"
+    },
+    {
+      "name": "settings_webrtc_proxy_hint",
+      "value": "Hakyky IP-ňizi WebRTC-den gizleýär. Käbir jaňlar birikmän biler."
     },
     {
       "name": "subs_add",
@@ -1241,6 +1261,86 @@
       "value": "Ssenariý toplumlary gaýtadan barlandy"
     },
     {
+      "name": "subs_script_clear",
+      "value": "Skripti aýyr"
+    },
+    {
+      "name": "subs_script_cleared",
+      "value": "Skript aýryldy"
+    },
+    {
+      "name": "subs_script_err_bad_return",
+      "value": "main sazlama obýektini gaýtarmady"
+    },
+    {
+      "name": "subs_script_err_invalid_output",
+      "value": "Netijede ulanyp boljak düwün ýok"
+    },
+    {
+      "name": "subs_script_err_memory",
+      "value": "32 MB-dan köp ýat ulandy"
+    },
+    {
+      "name": "subs_script_err_rejected",
+      "value": "Rugsat berilmedik funksiýany ulanýar"
+    },
+    {
+      "name": "subs_script_err_runtime",
+      "value": "Işledilende ýalňyşlyk"
+    },
+    {
+      "name": "subs_script_err_syntax",
+      "value": "Sintaksis ýalňyşlygy"
+    },
+    {
+      "name": "subs_script_err_timeout",
+      "value": "3 sekuntdan köp işledi"
+    },
+    {
+      "name": "subs_script_err_too_large",
+      "value": "Skript ýa-da sazlama gaty uly"
+    },
+    {
+      "name": "subs_script_err_unsupported",
+      "value": "Bu wersiýa skriptleri goldamaýar"
+    },
+    {
+      "name": "subs_script_hint",
+      "value": "Skript düwünleri we düzgünleri üýtgedip bilýär."
+    },
+    {
+      "name": "subs_script_last_error",
+      "value": "Soňky ýalňyşlar"
+    },
+    {
+      "name": "subs_script_save",
+      "value": "Ýatda sakla"
+    },
+    {
+      "name": "subs_script_save_failed",
+      "value": "Skripti ýatda saklap bolmady"
+    },
+    {
+      "name": "subs_script_save_failed_reason",
+      "value": "Skripti ýatda saklap bolmady: %1$s"
+    },
+    {
+      "name": "subs_script_saved",
+      "value": "Skript ýatda saklandy"
+    },
+    {
+      "name": "subs_script_skipped",
+      "value": "Skript geçildi. Galanlary täzelendi."
+    },
+    {
+      "name": "subs_script_skipped_short",
+      "value": "Skript geçildi"
+    },
+    {
+      "name": "subs_script_title",
+      "value": "Üýtgediji skript"
+    },
+    {
       "name": "subs_section_data",
       "value": "Trafik"
     },
@@ -1255,6 +1355,10 @@
     {
       "name": "subs_swipe_confirm_delete",
       "value": "Pozmagy tassykla"
+    },
+    {
+      "name": "subs_swipe_script",
+      "value": "Skript"
     },
     {
       "name": "subs_swipe_updating",

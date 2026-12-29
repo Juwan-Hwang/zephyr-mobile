@@ -1021,6 +1021,18 @@
       "value": "الاحتفاظ بالنتائج"
     },
     {
+      "name": "settings_kernel",
+      "value": "النواة"
+    },
+    {
+      "name": "settings_kernel_hint",
+      "value": "يُعاد الاتصال عند التغيير"
+    },
+    {
+      "name": "settings_kernel_unavailable",
+      "value": "%1$s غير مدعوم على هذا الجهاز. يُستخدم %2$s."
+    },
+    {
       "name": "settings_licenses",
       "value": "تراخيص المصادر المفتوحة"
     },
@@ -1103,6 +1115,14 @@
     {
       "name": "settings_trusted_wifi_location_off",
       "value": "شغّل خدمة الموقع في النظام للتعرّف على أسماء شبكات Wi‑Fi"
+    },
+    {
+      "name": "settings_webrtc_proxy",
+      "value": "WebRTC عبر الوكيل"
+    },
+    {
+      "name": "settings_webrtc_proxy_hint",
+      "value": "يخفي عنوان IP الحقيقي عن WebRTC. قد لا تتصل بعض المكالمات."
     },
     {
       "name": "subs_add",
@@ -1241,6 +1261,86 @@
       "value": "أُعيد اختبار مجموعات المشاهد"
     },
     {
+      "name": "subs_script_clear",
+      "value": "إزالة النص البرمجي"
+    },
+    {
+      "name": "subs_script_cleared",
+      "value": "تمت إزالة النص البرمجي"
+    },
+    {
+      "name": "subs_script_err_bad_return",
+      "value": "لم تُرجع main كائن إعدادات"
+    },
+    {
+      "name": "subs_script_err_invalid_output",
+      "value": "لا توجد عُقد صالحة في النتيجة"
+    },
+    {
+      "name": "subs_script_err_memory",
+      "value": "استخدم أكثر من 32 ميغابايت من الذاكرة"
+    },
+    {
+      "name": "subs_script_err_rejected",
+      "value": "يستخدم دالة غير مسموح بها"
+    },
+    {
+      "name": "subs_script_err_runtime",
+      "value": "خطأ أثناء التشغيل"
+    },
+    {
+      "name": "subs_script_err_syntax",
+      "value": "خطأ في الصياغة"
+    },
+    {
+      "name": "subs_script_err_timeout",
+      "value": "استغرق التشغيل أكثر من 3 ثوانٍ"
+    },
+    {
+      "name": "subs_script_err_too_large",
+      "value": "النص البرمجي أو الإعدادات كبيرة جدًا"
+    },
+    {
+      "name": "subs_script_err_unsupported",
+      "value": "هذا الإصدار لا يدعم النصوص البرمجية"
+    },
+    {
+      "name": "subs_script_hint",
+      "value": "يمكن للنص البرمجي تغيير العُقد والقواعد."
+    },
+    {
+      "name": "subs_script_last_error",
+      "value": "آخر الأخطاء"
+    },
+    {
+      "name": "subs_script_save",
+      "value": "حفظ"
+    },
+    {
+      "name": "subs_script_save_failed",
+      "value": "تعذّر حفظ النص البرمجي"
+    },
+    {
+      "name": "subs_script_save_failed_reason",
+      "value": "تعذّر حفظ النص البرمجي: %1$s"
+    },
+    {
+      "name": "subs_script_saved",
+      "value": "تم حفظ النص البرمجي"
+    },
+    {
+      "name": "subs_script_skipped",
+      "value": "تم تخطي النص البرمجي. حُدّث الباقي."
+    },
+    {
+      "name": "subs_script_skipped_short",
+      "value": "تم تخطي النص البرمجي"
+    },
+    {
+      "name": "subs_script_title",
+      "value": "نص الاستبدال"
+    },
+    {
       "name": "subs_section_data",
       "value": "البيانات"
     },
@@ -1255,6 +1355,10 @@
     {
       "name": "subs_swipe_confirm_delete",
       "value": "تأكيد الحذف"
+    },
+    {
+      "name": "subs_swipe_script",
+      "value": "نص برمجي"
     },
     {
       "name": "subs_swipe_updating",

@@ -1021,6 +1021,18 @@
       "value": "結果を保持"
     },
     {
+      "name": "settings_kernel",
+      "value": "コア"
+    },
+    {
+      "name": "settings_kernel_hint",
+      "value": "変更すると再接続します"
+    },
+    {
+      "name": "settings_kernel_unavailable",
+      "value": "このデバイスは %1$s に対応していません。%2$s を使用しています"
+    },
+    {
       "name": "settings_licenses",
       "value": "オープンソースライセンス"
     },
@@ -1103,6 +1115,14 @@
     {
       "name": "settings_trusted_wifi_location_off",
       "value": "Wi‑Fi 名を識別するにはシステムの位置情報をオンにしてください"
+    },
+    {
+      "name": "settings_webrtc_proxy",
+      "value": "WebRTC をプロキシ経由に"
+    },
+    {
+      "name": "settings_webrtc_proxy_hint",
+      "value": "WebRTC から実際の IP が見えなくなります。一部の通話がつながらない場合があります"
     },
     {
       "name": "subs_add",
@@ -1241,6 +1261,86 @@
       "value": "シーンプールを再テストしました"
     },
     {
+      "name": "subs_script_clear",
+      "value": "スクリプトを削除"
+    },
+    {
+      "name": "subs_script_cleared",
+      "value": "スクリプトを削除しました"
+    },
+    {
+      "name": "subs_script_err_bad_return",
+      "value": "main が設定オブジェクトを返していません"
+    },
+    {
+      "name": "subs_script_err_invalid_output",
+      "value": "結果に使えるノードがありません"
+    },
+    {
+      "name": "subs_script_err_memory",
+      "value": "メモリを 32 MB 以上使用しました"
+    },
+    {
+      "name": "subs_script_err_rejected",
+      "value": "許可されていない関数を使用しています"
+    },
+    {
+      "name": "subs_script_err_runtime",
+      "value": "実行中にエラー"
+    },
+    {
+      "name": "subs_script_err_syntax",
+      "value": "構文エラー"
+    },
+    {
+      "name": "subs_script_err_timeout",
+      "value": "3 秒を超えて実行されました"
+    },
+    {
+      "name": "subs_script_err_too_large",
+      "value": "スクリプトまたは設定が大きすぎます"
+    },
+    {
+      "name": "subs_script_err_unsupported",
+      "value": "このバージョンはスクリプトに対応していません"
+    },
+    {
+      "name": "subs_script_hint",
+      "value": "スクリプトはノードとルールを変更できます"
+    },
+    {
+      "name": "subs_script_last_error",
+      "value": "最近のエラー"
+    },
+    {
+      "name": "subs_script_save",
+      "value": "保存"
+    },
+    {
+      "name": "subs_script_save_failed",
+      "value": "スクリプトを保存できませんでした"
+    },
+    {
+      "name": "subs_script_save_failed_reason",
+      "value": "スクリプトを保存できませんでした：%1$s"
+    },
+    {
+      "name": "subs_script_saved",
+      "value": "スクリプトを保存しました"
+    },
+    {
+      "name": "subs_script_skipped",
+      "value": "スクリプトはスキップされました。ほかは通常どおり更新されています"
+    },
+    {
+      "name": "subs_script_skipped_short",
+      "value": "スクリプトをスキップ"
+    },
+    {
+      "name": "subs_script_title",
+      "value": "上書きスクリプト"
+    },
+    {
       "name": "subs_section_data",
       "value": "データ"
     },
@@ -1255,6 +1355,10 @@
     {
       "name": "subs_swipe_confirm_delete",
       "value": "削除を確認"
+    },
+    {
+      "name": "subs_swipe_script",
+      "value": "スクリプト"
     },
     {
       "name": "subs_swipe_updating",

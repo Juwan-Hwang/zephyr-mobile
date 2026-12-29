@@ -40,7 +40,8 @@
     "hm_home_global_change_note": "All apps will exit through %1$s.",
     "hm_home_global_change_to": "Change to %1$s",
     "hm_settings_webrtc_leak": "Route WebRTC via proxy",
-    "hm_settings_webrtc_leak_hint": "Hides your real IP from WebRTC. Some calls may not connect."
+    "hm_settings_webrtc_leak_hint": "Hides your real IP from WebRTC. Some calls may not connect.",
+    "hm_subs_update_disconnect": "Can't update while connected. Turn on the local proxy in Settings, or disconnect and update again."
   },
   "zh": {
     "module_desc": "Zephyr 应用模块",
@@ -83,6 +84,7 @@
     "hm_home_global_change_note": "所有 App 的出口都将变为%1$s。",
     "hm_home_global_change_to": "更改为%1$s",
     "hm_settings_webrtc_leak": "WebRTC 走代理",
-    "hm_settings_webrtc_leak_hint": "网页无法通过 WebRTC 看到真实 IP，部分通话可能连不上"
+    "hm_settings_webrtc_leak_hint": "网页无法通过 WebRTC 看到真实 IP，部分通话可能连不上",
+    "hm_subs_update_disconnect": "已连接时无法更新。可在设置里开启本地代理，或断开连接后再更新。"
   }
 }

@@ -1021,6 +1021,18 @@
       "value": "Hifadhi matokeo"
     },
     {
+      "name": "settings_kernel",
+      "value": "Kiini"
+    },
+    {
+      "name": "settings_kernel_hint",
+      "value": "Huunganisha upya ukibadilisha"
+    },
+    {
+      "name": "settings_kernel_unavailable",
+      "value": "%1$s haitumiki kwenye kifaa hiki. Inatumia %2$s."
+    },
+    {
       "name": "settings_licenses",
       "value": "Leseni za programu huria"
     },
@@ -1103,6 +1115,14 @@
     {
       "name": "settings_trusted_wifi_location_off",
       "value": "Washa mahali pa mfumo ili kutambua majina ya Wi‑Fi"
+    },
+    {
+      "name": "settings_webrtc_proxy",
+      "value": "WebRTC kupitia proksi"
+    },
+    {
+      "name": "settings_webrtc_proxy_hint",
+      "value": "Huficha IP yako halisi kwa WebRTC. Baadhi ya simu huenda zisiunganishwe."
     },
     {
       "name": "subs_add",
@@ -1241,6 +1261,86 @@
       "value": "Makundi ya mazingira yamepimwa upya"
     },
     {
+      "name": "subs_script_clear",
+      "value": "Ondoa hati"
+    },
+    {
+      "name": "subs_script_cleared",
+      "value": "Hati imeondolewa"
+    },
+    {
+      "name": "subs_script_err_bad_return",
+      "value": "main haikurudisha kitu cha usanidi"
+    },
+    {
+      "name": "subs_script_err_invalid_output",
+      "value": "Matokeo hayana nodi zinazotumika"
+    },
+    {
+      "name": "subs_script_err_memory",
+      "value": "Ilitumia kumbukumbu zaidi ya MB 32"
+    },
+    {
+      "name": "subs_script_err_rejected",
+      "value": "Inatumia kitendakazi kisichoruhusiwa"
+    },
+    {
+      "name": "subs_script_err_runtime",
+      "value": "Hitilafu wakati wa kuendesha"
+    },
+    {
+      "name": "subs_script_err_syntax",
+      "value": "Hitilafu ya sintaksia"
+    },
+    {
+      "name": "subs_script_err_timeout",
+      "value": "Iliendeshwa zaidi ya sekunde 3"
+    },
+    {
+      "name": "subs_script_err_too_large",
+      "value": "Hati au usanidi ni mkubwa mno"
+    },
+    {
+      "name": "subs_script_err_unsupported",
+      "value": "Toleo hili halitumii hati"
+    },
+    {
+      "name": "subs_script_hint",
+      "value": "Hati inaweza kubadilisha nodi na sheria."
+    },
+    {
+      "name": "subs_script_last_error",
+      "value": "Hitilafu za karibuni"
+    },
+    {
+      "name": "subs_script_save",
+      "value": "Hifadhi"
+    },
+    {
+      "name": "subs_script_save_failed",
+      "value": "Imeshindwa kuhifadhi hati"
+    },
+    {
+      "name": "subs_script_save_failed_reason",
+      "value": "Imeshindwa kuhifadhi hati: %1$s"
+    },
+    {
+      "name": "subs_script_saved",
+      "value": "Hati imehifadhiwa"
+    },
+    {
+      "name": "subs_script_skipped",
+      "value": "Hati imerukwa. Vingine vimesasishwa."
+    },
+    {
+      "name": "subs_script_skipped_short",
+      "value": "Hati imerukwa"
+    },
+    {
+      "name": "subs_script_title",
+      "value": "Hati ya kubadilisha"
+    },
+    {
       "name": "subs_section_data",
       "value": "Data"
     },
@@ -1255,6 +1355,10 @@
     {
       "name": "subs_swipe_confirm_delete",
       "value": "Thibitisha"
+    },
+    {
+      "name": "subs_swipe_script",
+      "value": "Hati"
     },
     {
       "name": "subs_swipe_updating",

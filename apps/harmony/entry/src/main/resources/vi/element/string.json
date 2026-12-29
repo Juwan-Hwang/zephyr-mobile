@@ -1021,6 +1021,18 @@
       "value": "Lưu giữ kết quả"
     },
     {
+      "name": "settings_kernel",
+      "value": "Lõi"
+    },
+    {
+      "name": "settings_kernel_hint",
+      "value": "Kết nối lại khi thay đổi"
+    },
+    {
+      "name": "settings_kernel_unavailable",
+      "value": "Thiết bị này không hỗ trợ %1$s. Đang dùng %2$s."
+    },
+    {
       "name": "settings_licenses",
       "value": "Giấy phép mã nguồn mở"
     },
@@ -1103,6 +1115,14 @@
     {
       "name": "settings_trusted_wifi_location_off",
       "value": "Bật vị trí hệ thống để nhận diện tên Wi‑Fi"
+    },
+    {
+      "name": "settings_webrtc_proxy",
+      "value": "WebRTC qua proxy"
+    },
+    {
+      "name": "settings_webrtc_proxy_hint",
+      "value": "Ẩn IP thật khỏi WebRTC. Một số cuộc gọi có thể không kết nối được."
     },
     {
       "name": "subs_add",
@@ -1241,6 +1261,86 @@
       "value": "Đã kiểm tra lại nhóm nút của ngữ cảnh"
     },
     {
+      "name": "subs_script_clear",
+      "value": "Xóa script"
+    },
+    {
+      "name": "subs_script_cleared",
+      "value": "Đã xóa script"
+    },
+    {
+      "name": "subs_script_err_bad_return",
+      "value": "main không trả về đối tượng cấu hình"
+    },
+    {
+      "name": "subs_script_err_invalid_output",
+      "value": "Kết quả không có nút dùng được"
+    },
+    {
+      "name": "subs_script_err_memory",
+      "value": "Dùng quá 32 MB bộ nhớ"
+    },
+    {
+      "name": "subs_script_err_rejected",
+      "value": "Dùng hàm không được phép"
+    },
+    {
+      "name": "subs_script_err_runtime",
+      "value": "Lỗi khi chạy"
+    },
+    {
+      "name": "subs_script_err_syntax",
+      "value": "Lỗi cú pháp"
+    },
+    {
+      "name": "subs_script_err_timeout",
+      "value": "Chạy quá 3 giây"
+    },
+    {
+      "name": "subs_script_err_too_large",
+      "value": "Script hoặc cấu hình quá lớn"
+    },
+    {
+      "name": "subs_script_err_unsupported",
+      "value": "Phiên bản này không hỗ trợ script"
+    },
+    {
+      "name": "subs_script_hint",
+      "value": "Script có thể thay đổi nút và quy tắc."
+    },
+    {
+      "name": "subs_script_last_error",
+      "value": "Lỗi gần đây"
+    },
+    {
+      "name": "subs_script_save",
+      "value": "Lưu"
+    },
+    {
+      "name": "subs_script_save_failed",
+      "value": "Không lưu được script"
+    },
+    {
+      "name": "subs_script_save_failed_reason",
+      "value": "Không lưu được script: %1$s"
+    },
+    {
+      "name": "subs_script_saved",
+      "value": "Đã lưu script"
+    },
+    {
+      "name": "subs_script_skipped",
+      "value": "Đã bỏ qua script. Phần còn lại vẫn được cập nhật."
+    },
+    {
+      "name": "subs_script_skipped_short",
+      "value": "Đã bỏ qua script"
+    },
+    {
+      "name": "subs_script_title",
+      "value": "Script ghi đè"
+    },
+    {
       "name": "subs_section_data",
       "value": "Dữ liệu"
     },
@@ -1255,6 +1355,10 @@
     {
       "name": "subs_swipe_confirm_delete",
       "value": "Xác nhận xóa"
+    },
+    {
+      "name": "subs_swipe_script",
+      "value": "Script"
     },
     {
       "name": "subs_swipe_updating",
