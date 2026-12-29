@@ -108,6 +108,9 @@ dependencies {
 tasks.withType<Test>().configureEach {
     systemProperty("zephyr.fixtures", rootProject.file("../../contract/fixtures").absolutePath)
     inputs.dir(rootProject.file("../../contract/fixtures")).withPropertyName("contractFixtures").withPathSensitivity(PathSensitivity.RELATIVE)
+    // §24 service logos: UnlockLogoTest checks the generated UnlockLogos.kt still matches services.json.
+    systemProperty("zephyr.unlockLogos", rootProject.file("../../contract/unlock-logos").absolutePath)
+    inputs.dir(rootProject.file("../../contract/unlock-logos")).withPropertyName("contractUnlockLogos").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // Local-only: run unit/screenshot tests on another JVM (e.g. x86_64 under qemu on aarch64 hosts, where

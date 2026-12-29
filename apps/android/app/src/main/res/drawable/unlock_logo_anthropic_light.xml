@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 由 apps/android/scripts/gen_unlock_logos.py 从 contract/unlock-logos/anthropic-light.svg 生成，勿手改。商标归各自所有者，来源与条款见 contract/unlock-logos/SOURCES.md。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="35dp"
+    android:height="24dp"
+    android:viewportWidth="35"
+    android:viewportHeight="24">
+    <path android:fillColor="#FF000000"
+        android:pathData="M-0.001,24 L9.567,0 L15.055,0 L24.623,24 L19.263,24 L17.311,18.96 L7.295,18.96 L5.343,24 Z M9.023,14.496 L15.583,14.496 L12.303,6.064 Z M29.039,24 L19.47,0 L24.718,0 L34.286,24 Z" />
+</vector>

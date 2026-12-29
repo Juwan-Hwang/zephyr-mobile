@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 由 apps/android/scripts/gen_unlock_logos.py 从 contract/unlock-logos/youtube.svg 生成，勿手改。商标归各自所有者，来源与条款见 contract/unlock-logos/SOURCES.md。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="192"
+    android:viewportHeight="192">
+    <path android:fillColor="#FFFF0000"
+        android:pathData="M177.44,55.09 C175.48,47.78 169.72,42.01 162.41,40.06 C149.17,36.5 96,36.5 96,36.5 C96,36.5 42.83,36.5 29.59,40.06 C22.28,42.02 16.51,47.78 14.56,55.09 C11,68.33 11,96 11,96 C11,96 11,123.67 14.56,136.91 C16.52,144.22 22.28,149.99 29.59,151.94 C42.83,155.5 96,155.5 96,155.5 C96,155.5 149.17,155.5 162.41,151.94 C169.72,149.98 175.49,144.22 177.44,136.91 C181,123.67 181,96 181,96 C181,96 181,68.33 177.44,55.09" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M79,121.5 L123.17,96 L79,70.5 Z" />
+</vector>
