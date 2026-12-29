@@ -4,7 +4,7 @@
 // - 「保存」= 先试运行，成功才 setOverrideScript（隧道运行中引擎随后重写配置并热重载，重载失败已由引擎撤销并抛 core_crashed）；
 //   试运行失败则留在编辑器里显示结果，不保存。「清除脚本」= setOverrideScript(nil)。
 // - 失败文案按 OverrideScriptErrorKind 本地化，引擎原文（message）只放在折叠的详情里。
-// 新增文案均为占位（待用户选定后进 glossary）。
+// 文案按定稿 contract/i18n/copy-3.0.md §26（键与 Android subs_script_* 的对应关系见 App/Localizable.xcstrings 的 comment）。
 
 import SwiftUI
 import ZephyrDesign
@@ -13,24 +13,28 @@ import ZephyrKit
 import ZephyrMock
 #endif
 
-/// 覆写脚本相关文案（占位，键为中文原文）。
+/// 覆写脚本相关文案（copy-3.0 §26，键为中文原文）。
 enum OverrideScriptText {
     static func error(_ k: OverrideScriptErrorKind) -> String {
         switch k {
-        case .syntax: ZL.tr("脚本有语法错误")
-        case .runtime: ZL.tr("脚本运行时出错")
-        case .timeout: ZL.tr("脚本运行超过 3 秒，已中止")
-        case .memory: ZL.tr("脚本占用内存超过 32 MB，已中止")
-        case .badReturn: ZL.tr("脚本需要定义 main(config) 并返回配置对象")
-        case .rejected: ZL.tr("脚本用到了不允许的功能（如 eval、fetch）")
-        case .tooLarge: ZL.tr("脚本或订阅内容过大")
-        case .invalidOutput: ZL.tr("脚本结果不是可用的订阅（如没有节点）")
-        case .unsupported: ZL.tr("此版本不支持覆写脚本")
+        case .syntax: ZL.tr("语法错误")
+        case .runtime: ZL.tr("运行时出错")
+        case .timeout: ZL.tr("运行时间超过 3 秒")
+        case .memory: ZL.tr("内存用量超过 32 MB")
+        case .badReturn: ZL.tr("main 未返回配置对象")
+        case .rejected: ZL.tr("使用了不允许的函数")
+        case .tooLarge: ZL.tr("脚本或配置过大")
+        case .invalidOutput: ZL.tr("结果中没有可用的节点")
+        case .unsupported: ZL.tr("此版本不支持脚本")
         }
     }
 
     /// 订阅行的标红状态（§26.b：最近一次更新时脚本失败、已跳过，订阅照常用原始正文）。
-    static var skipped: String { ZL.tr("脚本已跳过，其余照常") }
+    static var skipped: String { ZL.tr("上次应用失败") }
+    /// 读屏用的完整说明。
+    static var skippedDetail: String { ZL.tr("上次应用失败，已使用订阅原始内容。") }
+    /// 没有错误类别时的通用失败。
+    static var failed: String { ZL.tr("脚本执行失败") }
 }
 
 @MainActor
@@ -132,7 +136,7 @@ struct OverrideScriptSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: ZTokens.Space.n4) {
                     if model.isFirstEnable {
-                        Text(verbatim: ZL.tr("脚本可修改节点与规则；DNS、TUN、模式等由 Zephyr 管理，脚本改了也会被恢复。"))
+                        Text(verbatim: ZL.tr("脚本可以修改此订阅的节点和规则。"))
                             .zType(.footnote)
                             .foregroundStyle(ZTokens.Colors.textWarning)
                             .fixedSize(horizontal: false, vertical: true)
@@ -143,7 +147,7 @@ struct OverrideScriptSheet: View {
                             .buttonStyle(.bordered)
                             .disabled(!model.loaded || model.busy)
                         if model.original != nil {
-                            Button(role: .destructive) { Task { await model.clear() } } label: { Text(verbatim: ZL.tr("清除脚本")) }
+                            Button(role: .destructive) { Task { await model.clear() } } label: { Text(verbatim: ZL.tr("移除脚本")) }
                                 .buttonStyle(.bordered)
                                 .disabled(model.busy)
                         }
@@ -197,23 +201,24 @@ struct OverrideScriptSheet: View {
         ZCard {
             VStack(alignment: .leading, spacing: ZTokens.Space.n3) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(verbatim: run.ok ? ZL.tr("脚本运行成功") : (run.error.map(OverrideScriptText.error) ?? ZL.tr("覆写脚本无法运行")))
+                    Text(verbatim: run.ok ? ZL.tr("试运行成功") : ZL.s("试运行失败：%1$@", run.error.map(OverrideScriptText.error) ?? OverrideScriptText.failed))
                         .zType(.body)
                         .foregroundStyle(run.ok ? ZTokens.Colors.colorSuccess : ZTokens.Colors.textDanger)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(verbatim: "\(run.durationMs) ms").zMono(.small).foregroundStyle(ZColor.t3)
+                    Text(verbatim: ZL.s("耗时 %1$@ ms", String(run.durationMs))).zMono(.small).foregroundStyle(ZColor.t3)
                 }
                 if run.ok {
                     Text(verbatim: OverrideScriptSheet.summary(run)).zType(.footnote).foregroundStyle(ZTokens.Colors.screenT2)
                 }
                 if !run.ignoredKeys.isEmpty {
-                    Text(verbatim: ZL.s("已恢复由 Zephyr 管理的键：%@", run.ignoredKeys.joined(separator: ", ")))
+                    Text(verbatim: ZL.s("以下设置未应用：%1$@", run.ignoredKeys.joined(separator: ", ")))
                         .zType(.footnote)
                         .foregroundStyle(ZTokens.Colors.textWarning)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if !run.logs.isEmpty {
                     ZDivider()
+                    Text(verbatim: ZL.tr("脚本日志")).zType(.caption).foregroundStyle(ZColor.t3)
                     ForEach(Array(run.logs.enumerated()), id: \.offset) { _, l in
                         Text(verbatim: "[\(l.level)] \(l.message)")
                             .zMono(.micro)
@@ -233,12 +238,12 @@ struct OverrideScriptSheet: View {
         }
     }
 
-    /// "8,204 个节点 · 节点 +12 / −3 · 规则变更 2"
+    /// "8,204 个节点 · 节点 +12 −3 · 规则变更 2"
     static func summary(_ run: OverrideScriptRun) -> String {
         var parts = [ZL.s("%@ 个节点", ZFormat.count(run.nodeCount))]
         if let d = run.diff {
-            parts.append(ZL.s("节点 %@ / %@", SubscriptionsModel.signed(d.addedNodes, plus: true), SubscriptionsModel.signed(d.removedNodes, plus: false)))
-            parts.append(ZL.s("规则变更 %@", ZFormat.count(d.ruleChanges)))
+            parts.append(ZL.s("节点 +%1$@ −%2$@ · 规则变更 %3$@",
+                              ZFormat.count(d.addedNodes), ZFormat.count(d.removedNodes), ZFormat.count(d.ruleChanges)))
         }
         return parts.joined(separator: " · ")
     }

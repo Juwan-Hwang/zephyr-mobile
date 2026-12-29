@@ -27,7 +27,7 @@ public extension ZephyrError {
         case .ruleInputInvalid: return String(localized: "请输入域名或 IP")
         case .coreCrashed: return String(localized: "核心意外退出，已自动重启")
         case .storageFull: return String(localized: "存储空间不足")
-        case .overrideInvalid: return ZL.tr("覆写脚本无法运行")
+        case .overrideInvalid: return OverrideScriptText.failed
         case .cancelled: return String(localized: "已取消")
         case .internal: return String(localized: "出了点问题，请稍后再试")
         }

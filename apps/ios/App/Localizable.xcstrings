@@ -47376,73 +47376,505 @@
       }
     },
     "WebRTC 防泄漏" : {
-      "comment" : "契约 v0.15 §28 设置页开关与说明。占位文案，待用户选定后进 glossary。",
+      "comment" : "契约 §28 WebRTC 防泄漏。定稿 contract/i18n/copy-3.0.md，Android 键 settings_webrtc_proxy。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الحماية من تسرب WebRTC"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "WebRTC leak protection"
+            "value" : "WebRTC Leak Protection"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protección contra fugas de WebRTC"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جلوگیری از نشت WebRTC"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WebRTC 漏えい防止"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WebRTC 유출 방지"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WebRTC ပေါက်ကြားမှု ကာကွယ်ရေး"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Защита от утечки WebRTC"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinga ya uvujaji wa WebRTC"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WebRTC syzmagyndan goramak"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WebRTC sızıntı koruması"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WebRTC لیک سے بچاؤ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chống rò rỉ WebRTC"
           }
         }
       }
     },
-    "让 STUN 走代理，网页无法通过 WebRTC 看到真实 IP" : {
-      "comment" : "契约 v0.15 §28 设置页开关与说明。占位文案，待用户选定后进 glossary。",
+    "规则模式下让 STUN 请求走代理，网页无法借此获取你的真实 IP。部分语音或视频通话可能受影响。" : {
+      "comment" : "契约 §28 WebRTC 防泄漏。定稿 contract/i18n/copy-3.0.md，Android 键 settings_webrtc_proxy_hint。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "في وضع القاعدة، تُرسل طلبات STUN عبر الوكيل حتى لا تتمكن المواقع من رؤية عنوان IP الحقيقي. قد تتأثر بعض المكالمات الصوتية أو المرئية."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sends STUN through the proxy so websites can't see your real IP via WebRTC"
+            "value" : "In Rule mode, sends STUN requests through the proxy so websites can’t see your real IP. Some voice or video calls may be affected."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En modo regla, envía las solicitudes STUN por el proxy para que los sitios web no vean tu IP real. Algunas llamadas de voz o vídeo pueden verse afectadas."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "در حالت قانون، درخواست‌های STUN را از طریق پروکسی می‌فرستد تا وب‌سایت‌ها IP واقعی شما را نبینند. ممکن است برخی تماس‌های صوتی یا تصویری تحت تأثیر قرار بگیرند."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ルールモードで、STUN リクエストをプロキシ経由にし、ウェブサイトから実際の IP を見えなくします。一部の音声通話やビデオ通話に影響する場合があります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "규칙 모드에서 STUN 요청을 프록시로 보내 웹사이트가 실제 IP를 볼 수 없게 합니다. 일부 음성 또는 영상 통화에 영향이 있을 수 있습니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "စည်းမျဉ်း မုဒ်တွင် STUN တောင်းဆိုမှုများကို proxy မှတစ်ဆင့် ပို့ပြီး ဝဘ်ဆိုက်များက သင့်စစ်မှန်သော IP ကို မမြင်နိုင်စေရန် လုပ်ဆောင်သည်။ အသံ သို့မဟုတ် ဗီဒီယိုခေါ်ဆိုမှု အချို့ အကျိုးသက်ရောက်နိုင်သည်။"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В режиме правил отправляет STUN-запросы через прокси, чтобы сайты не видели ваш настоящий IP. Некоторые голосовые и видеозвонки могут работать хуже."
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Katika Hali ya Sheria, hutuma maombi ya STUN kupitia proksi ili tovuti zisione IP yako halisi. Baadhi ya simu za sauti au video zinaweza kuathirika."
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Düzgün režiminde STUN haýyşlaryny proksi arkaly iberýär, şonda web sahypalar hakyky IP-ňizi görmeýär. Käbir ses ýa-da wideo jaňlaryna täsir edip biler."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kural modunda STUN isteklerini proxy üzerinden göndererek web sitelerinin gerçek IP’nizi görmesini engeller. Bazı sesli veya görüntülü aramalar etkilenebilir."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قاعدہ موڈ میں STUN درخواستیں پراکسی کے ذریعے بھیجتا ہے تاکہ ویب سائٹس آپ کا اصل IP نہ دیکھ سکیں۔ کچھ صوتی یا ویڈیو کالز متاثر ہو سکتی ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ở chế độ quy tắc, gửi yêu cầu STUN qua proxy để trang web không thấy IP thật của bạn. Một số cuộc gọi thoại hoặc video có thể bị ảnh hưởng."
           }
         }
       }
     },
     "覆写脚本" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_title。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نص الاستبدال"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Override script"
+            "value" : "Override Script"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Script de reescritura"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسکریپت بازنویسی"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上書きスクリプト"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "덮어쓰기 스크립트"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "အစားထိုး စခရစ်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрипт переопределения"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hati ya kubadilisha"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Üýtgediji skript"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geçersiz kılma betiği"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اوور رائیڈ اسکرپٹ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Script ghi đè"
           }
         }
       }
     },
     "试运行" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_test。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تشغيل تجريبي"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Test run"
+            "value" : "Test Run"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probar"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اجرای آزمایشی"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テスト実行"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "테스트 실행"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "စမ်းသပ်ရန်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тестовый запуск"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jaribu"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synag işlet"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deneme çalıştır"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "آزمائشی رن"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chạy thử"
           }
         }
       }
     },
-    "清除脚本" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+    "移除脚本" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_clear。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إزالة النص البرمجي"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remove script"
+            "value" : "Remove Script"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar script"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "حذف اسکریپت"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリプトを削除"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스크립트 삭제"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "စခရစ် ဖယ်ရှားရန်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить скрипт"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ondoa hati"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skripti aýyr"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betiği kaldır"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسکرپٹ ہٹائیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xóa script"
           }
         }
       }
     },
     "保存#脚本" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_save。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "حفظ"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Save"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ذخیره"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "သိမ်းရန်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hifadhi"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ýatda sakla"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaydet"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "محفوظ کریں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lưu"
           }
         },
         "zh-Hans" : {
@@ -47453,230 +47885,1520 @@
         }
       }
     },
-    "脚本运行成功" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+    "试运行成功" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_test_ok。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نجح الاختبار"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Script ran successfully"
+            "value" : "Test passed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prueba superada"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "آزمایش موفق بود"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テスト成功"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "테스트 통과"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "စမ်းသပ်မှု အောင်မြင်သည်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тест пройден"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jaribio limefaulu"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synag üstünlikli"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deneme başarılı"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ٹیسٹ کامیاب"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chạy thử thành công"
           }
         }
       }
     },
-    "覆写脚本无法运行" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+    "脚本执行失败" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_save_failed。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فشل النص البرمجي"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The override script couldn't run"
+            "value" : "Script failed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falló el script"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسکریپت ناموفق بود"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリプトの実行に失敗"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스크립트 실행 실패"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "စခရစ်ပ် မအောင်မြင်ပါ"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрипт не выполнен"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hati imeshindwa"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skript şowsuz boldy"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betik başarısız"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسکرپٹ ناکام ہو گیا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tập lệnh thất bại"
           }
         }
       }
     },
-    "脚本已跳过，其余照常" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+    "上次应用失败" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_skipped_short。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فشل التشغيل الأخير"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Script skipped; everything else as usual"
+            "value" : "Last run failed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falló la última ejecución"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اجرای قبلی ناموفق بود"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前回の適用に失敗"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마지막 적용 실패"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "နောက်ဆုံးအသုံးပြုမှု မအောင်မြင်ပါ"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последний запуск не удался"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utekelezaji wa mwisho umeshindwa"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soňky ulanyş şowsuz boldy"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son çalıştırma başarısız"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "آخری بار لاگو کرنا ناکام رہا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lần chạy trước thất bại"
           }
         }
       }
     },
-    "脚本可修改节点与规则；DNS、TUN、模式等由 Zephyr 管理，脚本改了也会被恢复。" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+    "脚本可以修改此订阅的节点和规则。" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_hint。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يمكن للنصوص البرمجية تغيير عُقد هذا الاشتراك وقواعده."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scripts can change nodes and rules. DNS, TUN, mode and similar settings are managed by Zephyr and are restored if a script changes them."
+            "value" : "Scripts can change this subscription’s nodes and rules."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los scripts pueden cambiar los nodos y las reglas de esta suscripción."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسکریپت‌ها می‌توانند گره‌ها و قوانین این اشتراک را تغییر دهند."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリプトで、このサブスクリプションのノードとルールを変更できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스크립트로 이 구독의 노드와 규칙을 바꿀 수 있습니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "စခရစ်ပ်များက ဤစာရင်းသွင်းမှု၏ node များနှင့် စည်းမျဉ်းများကို ပြောင်းလဲနိုင်သည်။"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрипты могут менять узлы и правила этой подписки."
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hati zinaweza kubadilisha nodi na kanuni za usajili huu."
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriptler bu ýazylmanyň düwünlerini we düzgünlerini üýtgedip biler."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betikler bu aboneliğin düğümlerini ve kurallarını değiştirebilir."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسکرپٹس اس سبسکرپشن کے نوڈز اور قواعد بدل سکتے ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tập lệnh có thể thay đổi các nút và quy tắc của gói đăng ký này."
           }
         }
       }
     },
-    "已恢复由 Zephyr 管理的键：%@" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+    "以下设置未应用：%1$@" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_test_ignored。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يُطبَّق: %1$@"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Restored keys managed by Zephyr: %@"
+            "value" : "Not applied: %1$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No aplicado: %1$@"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اعمال نشد: %1$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "適用されない設定：%1$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "적용되지 않은 설정: %1$@"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "မသက်ရောက်ပါ- %1$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не применено: %1$@"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haijatumika: %1$@"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ulanylmady: %1$@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uygulanmadı: %1$@"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لاگو نہیں ہوا: %1$@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không áp dụng: %1$@"
           }
         }
       }
     },
-    "节点 %@ / %@" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+    "节点 +%1$@ −%2$@ · 规则变更 %3$@" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_test_diff。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "العقد +%1$@ −%2$@، تغييرات القواعد: %3$@"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nodes %@ / %@"
+            "value" : "Nodes +%1$@ −%2$@ · Rules changed %3$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nodos +%1$@ −%2$@, cambios de reglas: %3$@"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نودها +%1$@ −%2$@، تغییر قوانین: %3$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ノード +%1$@ −%2$@、ルール変更 %3$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "노드 +%1$@ −%2$@, 규칙 변경 %3$@"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "နုဒ် +%1$@ −%2$@၊ စည်းမျဉ်း ပြောင်းလဲမှု %3$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Узлы +%1$@ −%2$@, изменений правил: %3$@"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nodi +%1$@ −%2$@, mabadiliko ya kanuni: %3$@"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Düwünler +%1$@ −%2$@, düzgün üýtgeşmeleri: %3$@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Düğümler +%1$@ −%2$@, kural değişikliği: %3$@"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نوڈز +%1$@ −%2$@، رول تبدیلیاں: %3$@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nút +%1$@ −%2$@, thay đổi quy tắc: %3$@"
           }
         }
       }
     },
-    "规则变更 %@" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+    "已保存#脚本" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_saved。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم الحفظ"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rule changes %@"
+            "value" : "Saved"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardado"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ذخیره شد"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장됨"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "သိမ်းပြီး"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранено"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imehifadhiwa"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ýazdyryldy"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaydedildi"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "محفوظ ہو گیا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã lưu"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存"
           }
         }
       }
     },
-    "已保存 %@ 的覆写脚本" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+    "已移除脚本" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_cleared。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تمت إزالة النص البرمجي"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Saved the override script for %@"
+            "value" : "Script removed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Script quitado"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسکریپت حذف شد"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリプトを削除しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스크립트를 삭제함"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "စခရစ် ဖယ်ရှားပြီး"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрипт удалён"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hati imeondolewa"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skript aýryldy"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betik kaldırıldı"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسکرپٹ ہٹا دیا گیا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã xóa script"
           }
         }
       }
     },
-    "已清除 %@ 的覆写脚本" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+    "语法错误" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_err_syntax。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خطأ في الصياغة"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Removed the override script for %@"
+            "value" : "Syntax error"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Error de sintaxis"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خطای نحوی"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "構文エラー"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "구문 오류"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "သဒ္ဒါ အမှား"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синтаксическая ошибка"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hitilafu ya sintaksia"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sintaksis ýalňyşlygy"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Söz dizimi hatası"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نحوی خرابی"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lỗi cú pháp"
           }
         }
       }
     },
-    "脚本有语法错误" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+    "运行时出错" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_err_runtime。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خطأ أثناء التشغيل"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The script has a syntax error"
+            "value" : "Error while running"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Error al ejecutar"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خطا هنگام اجرا"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行中にエラー"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "실행 중 오류"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "လုပ်ဆောင်စဉ် အမှား"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ошибка при выполнении"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hitilafu wakati wa kuendesha"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Işledilende ýalňyşlyk"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çalışırken hata"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "چلاتے وقت خرابی"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lỗi khi chạy"
           }
         }
       }
     },
-    "脚本运行时出错" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+    "运行时间超过 3 秒" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_err_timeout。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استغرق التشغيل أكثر من 3 ثوانٍ"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The script threw an error"
+            "value" : "Took longer than 3 seconds"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tardó más de 3 segundos"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اجرا بیش از ۳ ثانیه طول کشید"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 秒を超えて実行されました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3초 넘게 실행됨"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "၃ စက္ကန့်ထက် ကြာသည်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выполнялся дольше 3 секунд"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iliendeshwa zaidi ya sekunde 3"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 sekuntdan köp işledi"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 saniyeden uzun sürdü"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 سیکنڈ سے زیادہ چلا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chạy quá 3 giây"
           }
         }
       }
     },
-    "脚本运行超过 3 秒，已中止" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+    "内存用量超过 32 MB" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_err_memory。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استخدم أكثر من 32 ميغابايت من الذاكرة"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The script ran longer than 3 seconds and was stopped"
+            "value" : "Used more than 32 MB of memory"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usó más de 32 MB de memoria"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بیش از ۳۲ مگابایت حافظه مصرف کرد"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メモリを 32 MB 以上使用しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메모리를 32MB 넘게 사용함"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "မှတ်ဉာဏ် 32 MB ထက် ပိုသုံးသည်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовал больше 32 МБ памяти"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ilitumia kumbukumbu zaidi ya MB 32"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "32 MB-dan köp ýat ulandy"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "32 MB’tan fazla bellek kullandı"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "32 MB سے زیادہ میموری استعمال کی"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dùng quá 32 MB bộ nhớ"
           }
         }
       }
     },
-    "脚本占用内存超过 32 MB，已中止" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+    "main 未返回配置对象" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_err_bad_return。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم تُرجع main كائن إعدادات"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The script used more than 32 MB of memory and was stopped"
+            "value" : "main didn’t return a config object"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "main no devolvió un objeto de configuración"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "main شیء پیکربندی برنگرداند"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "main が設定オブジェクトを返していません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "main이 설정 객체를 반환하지 않음"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "main က config object မပြန်ပေးပါ"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "main не вернул объект конфигурации"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "main haikurudisha kitu cha usanidi"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "main sazlama obýektini gaýtarmady"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "main bir yapılandırma nesnesi döndürmedi"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "main نے کنفیگ آبجیکٹ واپس نہیں کیا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "main không trả về đối tượng cấu hình"
           }
         }
       }
     },
-    "脚本需要定义 main(config) 并返回配置对象" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+    "使用了不允许的函数" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_err_rejected。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يستخدم دالة غير مسموح بها"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The script must define main(config) and return a config object"
+            "value" : "Uses a function that isn’t allowed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa una función no permitida"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "از تابعی استفاده می‌کند که مجاز نیست"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "許可されていない関数を使用しています"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "허용되지 않는 함수를 사용함"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ခွင့်မပြုသော function ကို သုံးထားသည်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использует запрещённую функцию"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inatumia kitendakazi kisichoruhusiwa"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rugsat berilmedik funksiýany ulanýar"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İzin verilmeyen bir işlev kullanıyor"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ایسا فنکشن استعمال کرتا ہے جس کی اجازت نہیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dùng hàm không được phép"
           }
         }
       }
     },
-    "脚本用到了不允许的功能（如 eval、fetch）" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+    "脚本或配置过大" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_err_too_large。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "النص البرمجي أو الإعدادات كبيرة جدًا"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The script uses a blocked feature (such as eval or fetch)"
+            "value" : "Script or config is too large"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El script o la configuración es demasiado grande"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسکریپت یا پیکربندی خیلی بزرگ است"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリプトまたは設定が大きすぎます"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스크립트 또는 설정이 너무 큼"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "စခရစ် သို့မဟုတ် config က ကြီးလွန်းသည်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрипт или конфигурация слишком большие"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hati au usanidi ni mkubwa mno"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skript ýa-da sazlama gaty uly"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betik veya yapılandırma çok büyük"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسکرپٹ یا کنفیگ بہت بڑا ہے"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Script hoặc cấu hình quá lớn"
           }
         }
       }
     },
-    "脚本或订阅内容过大" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+    "结果中没有可用的节点" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_err_invalid_output。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا توجد عُقد صالحة في النتيجة"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The script or subscription is too large"
+            "value" : "No usable nodes in the result"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El resultado no tiene nodos utilizables"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نتیجه گره قابل استفاده‌ای ندارد"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "結果に使えるノードがありません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "결과에 사용할 수 있는 노드가 없음"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ရလဒ်တွင် သုံးနိုင်သော နုဒ် မရှိပါ"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В результате нет рабочих узлов"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matokeo hayana nodi zinazotumika"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Netijede ulanyp boljak düwün ýok"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sonuçta kullanılabilir düğüm yok"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نتیجے میں کوئی قابلِ استعمال نوڈ نہیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kết quả không có nút dùng được"
           }
         }
       }
     },
-    "脚本结果不是可用的订阅（如没有节点）" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
+    "此版本不支持脚本" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_err_unsupported。",
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
+        "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The script's result isn't a usable subscription (for example, it has no nodes)"
+            "value" : "هذا الإصدار لا يدعم النصوص البرمجية"
           }
-        }
-      }
-    },
-    "此版本不支持覆写脚本" : {
-      "comment" : "契约 v0.13 §26 订阅覆写脚本（编辑器、错误类别、标红状态）。占位文案，待用户选定后进 glossary。",
-      "extractionState" : "manual",
-      "localizations" : {
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Override scripts aren't supported in this build"
+            "value" : "Scripts aren’t supported in this version"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta versión no admite scripts"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "این نسخه از اسکریپت پشتیبانی نمی‌کند"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このバージョンはスクリプトに対応していません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 버전은 스크립트를 지원하지 않음"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ဤဗားရှင်းတွင် စခရစ် မပံ့ပိုးပါ"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эта версия не поддерживает скрипты"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toleo hili halitumii hati"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu wersiýa skriptleri goldamaýar"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu sürüm betikleri desteklemiyor"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "یہ ورژن اسکرپٹس کو سپورٹ نہیں کرتا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phiên bản này không hỗ trợ script"
           }
         }
       }
     },
     "解锁检测" : {
-      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_title。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فحص إتاحة الخدمات"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unlock Check"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobación de desbloqueo"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بررسی دسترسی"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ロック解除チェック"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "잠금 해제 검사"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ဝန်ဆောင်မှု ရရှိနိုင်မှု စစ်ဆေးခြင်း"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка доступа"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ukaguzi wa upatikanaji"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elýeterlilik barlagy"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erişim denetimi"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "رسائی کی جانچ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kiểm tra mở khóa"
           }
         }
       }
@@ -47718,13 +49440,85 @@
       }
     },
     "检测#解锁" : {
-      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_run。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فحص"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Check"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobar"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بررسی"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チェック"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "검사"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "စစ်ဆေးရန်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверить"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kagua"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barla"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denetle"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جانچیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kiểm tra"
           }
         },
         "zh-Hans" : {
@@ -47736,13 +49530,85 @@
       }
     },
     "重新检测#解锁" : {
-      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_rerun。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إعادة الفحص"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check again"
+            "value" : "Check Again"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobar de nuevo"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بررسی دوباره"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再チェック"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다시 검사"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ထပ်မံ စစ်ဆေးရန်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверить снова"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kagua tena"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gaýtadan barla"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeniden denetle"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "دوبارہ جانچیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kiểm tra lại"
           }
         },
         "zh-Hans" : {
@@ -47753,44 +49619,260 @@
         }
       }
     },
-    "检测中…#解锁" : {
-      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+    "检测中#解锁" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_running。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ الفحص"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Checking…"
+            "value" : "Checking"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobando"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "در حال بررسی"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チェック中"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "검사 중"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "စစ်ဆေးနေသည်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inakagua"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barlanýar"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denetleniyor"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جانچ جاری ہے"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang kiểm tra"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "检测中…"
+            "value" : "检测中"
           }
         }
       }
     },
     "停止" : {
-      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_stop。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إيقاف"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stop"
           }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detener"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "توقف"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "중지"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ရပ်ရန်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стоп"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simamisha"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Togta"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durdur"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "روکیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dừng"
+          }
         }
       }
     },
     "可用#解锁" : {
-      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_available。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "متاحة"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Available"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disponible"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "در دسترس"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "利用可能"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용 가능"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "သုံးနိုင်သည်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступно"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inapatikana"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elýeterli"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kullanılabilir"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "دستیاب"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khả dụng"
           }
         },
         "zh-Hans" : {
@@ -47802,37 +49884,253 @@
       }
     },
     "官方拒绝" : {
-      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_restricted。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مرفوضة"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Refused"
           }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechazado"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "رد شده"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拒否"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "거부됨"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ငြင်းပယ်ထားသည်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отказано"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imekataliwa"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ret edildi"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reddedildi"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مسترد"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bị từ chối"
+          }
         }
       }
     },
     "仅自制剧" : {
-      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_reason_originals。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الأعمال الأصلية فقط"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Originals only"
           }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo originales"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فقط آثار اختصاصی"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オリジナルのみ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오리지널만"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ကိုယ်ပိုင်ထုတ်လုပ်မှုသာ"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только оригиналы"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asilia pekee"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diňe öz önümleri"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yalnızca orijinaller"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "صرف اوریجنلز"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chỉ phim gốc"
+          }
         }
       }
     },
     "待定#解锁" : {
-      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_undetermined。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "غير محسومة"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Undetermined"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin determinar"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نامشخص"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "判定不能"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "판단 불가"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "မသေချာပါ"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не определено"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haijabainika"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kesgitlenmedi"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Belirlenemedi"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "طے نہیں ہو سکا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không xác định được"
           }
         },
         "zh-Hans" : {
@@ -47844,13 +50142,85 @@
       }
     },
     "推断#解锁" : {
-      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_inferred。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استنتاج"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inferred"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inferido"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استنباطی"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "推定"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "추정"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ကောက်ချက်ချထားသည်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предположительно"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imekisiwa"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çaklama"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çıkarım"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اخذ شدہ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suy luận"
           }
         },
         "zh-Hans" : {
@@ -47861,26 +50231,170 @@
         }
       }
     },
-    "规则可能过期" : {
-      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+    "检测规则可能已过时" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_rule_stale。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قد تكون القاعدة قديمة"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rule may be outdated"
+            "value" : "Check rules may be out of date"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La regla puede estar desactualizada"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ممکن است قاعده قدیمی باشد"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ルールが古い可能性あり"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "규칙이 오래되었을 수 있음"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "စည်းမျဉ်း ခေတ်နောက်ကျနေနိုင်သည်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правило могло устареть"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kanuni huenda imepitwa na wakati"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Düzgün köne bolmagy mümkin"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kural güncel olmayabilir"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قاعدہ پرانا ہو سکتا ہے"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quy tắc có thể đã cũ"
           }
         }
       }
     },
-    "检测未能进行" : {
-      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+    "检测失败" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_failed。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فشل الفحص"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check could not run"
+            "value" : "Check failed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Error al comprobar"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بررسی ناموفق بود"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チェックできませんでした"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "검사 실패"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "စစ်ဆေးမှု မအောင်မြင်ပါ"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ошибка проверки"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ukaguzi umeshindwa"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barlag şowsuz"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denetim başarısız"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جانچ ناکام"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kiểm tra thất bại"
           }
         }
       }
@@ -47949,10 +50463,82 @@
       "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم فحص مسار واجهة OpenAI البرمجية (Codex بمفتاح API)؛ عند تسجيل الدخول بحساب ChatGPT يمر Codex عبر chatgpt.com، ويفحصه صف ChatGPT."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reads the OpenAI API route (Codex with an API key); signed in with ChatGPT, Codex goes through chatgpt.com, which the ChatGPT row checks."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se comprueba la ruta de la API de OpenAI (Codex con clave de API); con sesión de ChatGPT, Codex pasa por chatgpt.com, que revisa la fila de ChatGPT."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مسیر API اوپن‌ای‌آی بررسی شد (Codex با کلید API)؛ اگر با ChatGPT وارد شوید، Codex از chatgpt.com می‌گذرد که ردیف ChatGPT آن را بررسی می‌کند."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenAI API の経路（API キー利用時の Codex）を確認しています。ChatGPT でサインインした Codex は chatgpt.com を経由するため、ChatGPT の行を参照してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenAI API 경로(API 키를 쓰는 Codex)를 확인합니다. ChatGPT로 로그인한 Codex는 chatgpt.com을 거치므로 ChatGPT 행을 참고하세요."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenAI API လမ်းကြောင်း (API key သုံးသော Codex) ကို စစ်ဆေးထားသည်။ ChatGPT ဖြင့် ဝင်ထားပါက Codex သည် chatgpt.com မှတစ်ဆင့် သွားသဖြင့် ChatGPT အတန်းကို ကြည့်ပါ။"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверяется путь через OpenAI API (Codex с ключом API); при входе через ChatGPT Codex работает через chatgpt.com — см. строку ChatGPT."
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inakagua njia ya API ya OpenAI (Codex yenye ufunguo wa API); ukiingia kwa ChatGPT, Codex hupitia chatgpt.com, ambayo safu ya ChatGPT huikagua."
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenAI API ýoly barlanýar (API açarly Codex); ChatGPT bilen girilende Codex chatgpt.com arkaly işleýär, ony ChatGPT setiri barlaýar."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenAI API yolu denetlenir (API anahtarlı Codex); ChatGPT ile oturum açıldığında Codex chatgpt.com üzerinden gider, bunu ChatGPT satırı denetler."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenAI API کا راستہ جانچا گیا (API کلید والا Codex)؛ ChatGPT سے سائن اِن ہونے پر Codex ‏chatgpt.com سے گزرتا ہے، جسے ChatGPT کی قطار جانچتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kiểm tra đường OpenAI API (Codex dùng khóa API); khi đăng nhập bằng ChatGPT, Codex đi qua chatgpt.com, do dòng ChatGPT kiểm tra."
           }
         }
       }
@@ -47961,10 +50547,82 @@
       "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "صنّفت نقطة النهاية هذا الخروج على أنه عنوان مركز بيانات (type=dc)؛ لم يتأكد بعد ما إذا كان التطبيق يرفضه."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The endpoint classed this exit as a data-centre address (type=dc); whether the app refuses it is unverified."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El endpoint clasificó esta salida como dirección de centro de datos (type=dc); no está verificado si la app la rechaza."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "این نقطهٔ پایانی، این خروجی را نشانی مرکز داده (type=dc) دانست؛ اینکه اپ آن را رد می‌کند یا نه تأیید نشده است."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このエンドポイントはこの出口をデータセンターのアドレス（type=dc）と判定しました。アプリがそれを拒否するかは未確認です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 엔드포인트는 이 출구를 데이터센터 주소(type=dc)로 분류했습니다. 앱이 이를 거부하는지는 확인되지 않았습니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "endpoint က ဤထွက်ပေါက်ကို ဒေတာစင်တာ လိပ်စာ (type=dc) အဖြစ် သတ်မှတ်ခဲ့သည်၊ အက်ပ်က ငြင်းပယ်ခြင်း ရှိမရှိ မစိစစ်ရသေးပါ။"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Конечная точка отнесла этот выход к адресам дата-центров (type=dc); отказывает ли из-за этого приложение, не проверено."
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kituo hiki kiliainisha njia hii ya kutokea kama anwani ya kituo cha data (type=dc); haijathibitishwa kama programu inaikataa."
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahyrky nokat bu çykyşy maglumat merkeziniň salgysy (type=dc) hökmünde kesgitledi; programmanyň ony ret edýändigi tassyklanmadyk."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uç nokta bu çıkışı veri merkezi adresi (type=dc) olarak sınıflandırdı; uygulamanın bunu reddedip reddetmediği doğrulanmadı."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اینڈپوائنٹ نے اس ایگزٹ کو ڈیٹا سینٹر ایڈریس (type=dc) قرار دیا؛ ایپ اسے مسترد کرتی ہے یا نہیں، اس کی تصدیق نہیں ہوئی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Điểm cuối xếp lối ra này là địa chỉ trung tâm dữ liệu (type=dc); chưa xác minh ứng dụng có từ chối hay không."
           }
         }
       }
@@ -47973,10 +50631,82 @@
       "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "سمحت واجهة API بالطلب، لكن بلد خادم الحافة ليس في القائمة الرسمية؛ قد تُعلَّق الحسابات عند تطبيق القائمة."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The API let the request through, but the edge country is not on the official list; accounts can be suspended when the list is enforced."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La API dejó pasar la solicitud, pero el país del servidor perimetral no está en la lista oficial; las cuentas pueden suspenderse cuando se aplica la lista."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API درخواست را پذیرفت، اما کشور سرور لبه در فهرست رسمی نیست؛ با اجرای فهرست ممکن است حساب‌ها مسدود شوند."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API はリクエストを通しましたが、エッジが報告した国は公式リストにありません。リストが適用されるとアカウントが停止される可能性があります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API는 요청을 통과시켰지만, 엣지가 보고한 국가가 공식 목록에 없습니다. 목록이 적용되면 계정이 정지될 수 있습니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API က တောင်းဆိုမှုကို ခွင့်ပြုခဲ့သော်လည်း edge ဆာဗာ၏ နိုင်ငံသည် တရားဝင်စာရင်းတွင် မပါပါ၊ စာရင်းကို အကောင်အထည်ဖော်သည့်အခါ အကောင့်များ ဆိုင်းငံ့ခံရနိုင်သည်။"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API пропустил запрос, но страны пограничного узла нет в официальном списке; при применении списка аккаунты могут блокироваться."
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API iliruhusu ombi, lakini nchi ya seva ya ukingo haimo kwenye orodha rasmi; akaunti zinaweza kusimamishwa orodha inapotekelezwa."
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API soragy goýberdi, emma gyra serweriniň ýurdy resmi sanawda ýok; sanaw ýerine ýetirilende hasaplar togtadylyp bilner."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API isteği geçirdi, ancak uç sunucunun ülkesi resmî listede yok; liste uygulandığında hesaplar askıya alınabilir."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API نے درخواست گزرنے دی، لیکن ایج سرور کا ملک سرکاری فہرست میں نہیں؛ فہرست نافذ ہونے پر اکاؤنٹس معطل ہو سکتے ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API đã cho yêu cầu đi qua, nhưng quốc gia của máy chủ biên không có trong danh sách chính thức; tài khoản có thể bị đình chỉ khi danh sách được áp dụng."
           }
         }
       }
@@ -47985,10 +50715,82 @@
       "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "سمحت واجهة API بالطلب، لكن بلد خادم الحافة ليس في القائمة الرسمية."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The API let the request through, but the edge country is not on the official list."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La API dejó pasar la solicitud, pero el país del servidor perimetral no está en la lista oficial."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API درخواست را پذیرفت، اما کشور سرور لبه در فهرست رسمی نیست."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API はリクエストを通しましたが、エッジが報告した国は公式リストにありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API는 요청을 통과시켰지만, 엣지가 보고한 국가가 공식 목록에 없습니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API က တောင်းဆိုမှုကို ခွင့်ပြုခဲ့သော်လည်း edge ဆာဗာ၏ နိုင်ငံသည် တရားဝင်စာရင်းတွင် မပါပါ။"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API пропустил запрос, но страны пограничного узла нет в официальном списке."
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API iliruhusu ombi, lakini nchi ya seva ya ukingo haimo kwenye orodha rasmi."
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API soragy goýberdi, emma gyra serweriniň ýurdy resmi sanawda ýok."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API isteği geçirdi, ancak uç sunucunun ülkesi resmî listede yok."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API نے درخواست گزرنے دی، لیکن ایج سرور کا ملک سرکاری فہرست میں نہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API đã cho yêu cầu đi qua, nhưng quốc gia của máy chủ biên không có trong danh sách chính thức."
           }
         }
       }
@@ -47997,10 +50799,82 @@
       "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يعيد رابط التثبيت التوجيه إلى مضيف التنزيل الخاص بـ Claude؛ أما الاستخدام فيتبع نتيجة Claude API."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The install URL redirects to Claude's download host; using it goes through the Claude API's verdict."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La URL de instalación redirige al servidor de descargas de Claude; su uso depende del veredicto de la API de Claude."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نشانی نصب به میزبان دانلود Claude هدایت می‌شود؛ استفاده از آن تابع نتیجهٔ Claude API است."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インストール URL は Claude のダウンロードホストへリダイレクトされます。実際の利用は Claude API の判定に従います。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설치 URL은 Claude 다운로드 호스트로 리디렉션됩니다. 실제 사용은 Claude API의 판정을 따릅니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ထည့်သွင်းရေး URL သည် Claude ၏ ဒေါင်းလုဒ် host သို့ ပြန်ညွှန်းသည်၊ အသုံးပြုမှုမှာ Claude API ၏ ရလဒ်အတိုင်း ဖြစ်သည်။"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес установки перенаправляет на сервер загрузок Claude; использование зависит от вердикта Claude API."
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL ya usakinishaji inaelekeza kwenye seva ya upakuaji ya Claude; matumizi yake hufuata uamuzi wa Claude API."
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gurnama salgysy Claude-yň ýükleme hostuna ugrukdyrýar; ony ulanmak Claude API-niň netijesine bagly."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kurulum adresi Claude'un indirme sunucusuna yönlendiriyor; kullanım Claude API'nin sonucuna bağlıdır."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انسٹال یو آر ایل Claude کے ڈاؤن لوڈ ہوسٹ پر ری ڈائریکٹ ہوتا ہے؛ اس کا استعمال Claude API کے نتیجے پر منحصر ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL cài đặt chuyển hướng đến máy chủ tải xuống của Claude; việc sử dụng tuân theo kết luận của Claude API."
           }
         }
       }
@@ -48009,10 +50883,82 @@
       "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المنطقة هي البلد الذي حدّدته Google نفسها في صفحة Gemini؛ يُحدَّد بلد الحساب على حدة."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The region is the country Google itself assigned on the Gemini page; the account's country is decided separately."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La región es el país que el propio Google asignó en la página de Gemini; el país de la cuenta se decide aparte."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "منطقه همان کشوری است که خود Google در صفحهٔ Gemini تعیین کرده؛ کشور حساب جداگانه تعیین می‌شود."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "地域は Google 自身が Gemini ページで割り当てた国です。アカウントの国は別途判定されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지역은 Google이 Gemini 페이지에서 직접 지정한 국가입니다. 계정의 국가는 별도로 판정됩니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ဒေသသည် Google ကိုယ်တိုင် Gemini စာမျက်နှာတွင် သတ်မှတ်ထားသော နိုင်ငံဖြစ်သည်၊ အကောင့်၏ နိုင်ငံကို သီးခြား ဆုံးဖြတ်သည်။"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Регион — это страна, которую Google сам назначил на странице Gemini; страна аккаунта определяется отдельно."
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eneo ni nchi ambayo Google yenyewe iliipanga kwenye ukurasa wa Gemini; nchi ya akaunti huamuliwa kando."
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sebit — Google-yň özüniň Gemini sahypasynda belläp beren ýurdy; hasabyň ýurdy aýratyn kesgitlenýär."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bölge, Google'ın Gemini sayfasında kendisinin atadığı ülkedir; hesabın ülkesi ayrıca belirlenir."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "علاقہ وہ ملک ہے جو Google نے خود Gemini صفحے پر مقرر کیا؛ اکاؤنٹ کا ملک الگ سے طے ہوتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khu vực là quốc gia do chính Google gán trên trang Gemini; quốc gia của tài khoản được xác định riêng."
           }
         }
       }
@@ -48021,10 +50967,82 @@
       "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بدون مفتاح لا تذكر واجهة API منطقة؛ قورن بلد Google بقائمة الواجهة. استدعاء واحد لـ generateContent بمفتاحك يعطي الجواب النهائي."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Without a key the API reports no region; Google's country was compared with the API list. One generateContent call with your own key gives the final answer."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin clave, la API no indica región; se cotejó el país de Google con la lista de la API. Una llamada a generateContent con tu propia clave da la respuesta definitiva."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بدون کلید، API منطقه‌ای گزارش نمی‌کند؛ کشور Google با فهرست API مقایسه شد. یک فراخوانی generateContent با کلید خودتان پاسخ نهایی را می‌دهد."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーなしでは API は地域を返さないため、Google が割り当てた国を API のリストと照合しました。ご自身のキーで generateContent を 1 回呼び出すと最終的な答えが得られます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "키가 없으면 API가 지역을 알려 주지 않으므로, Google이 지정한 국가를 API 목록과 대조했습니다. 본인 키로 generateContent를 한 번 호출하면 최종 답을 얻을 수 있습니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ကီး မပါလျှင် API က ဒေသ မဖော်ပြသဖြင့် Google ၏ နိုင်ငံကို API စာရင်းနှင့် တိုက်စစ်ခဲ့သည်။ သင့်ကိုယ်ပိုင်ကီးဖြင့် generateContent ကို တစ်ကြိမ် ခေါ်လျှင် နောက်ဆုံးအဖြေ ရမည်။"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без ключа API не сообщает регион; страна, назначенная Google, сверена со списком API. Окончательный ответ даст один вызов generateContent с вашим ключом."
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bila ufunguo API haiyaripoti eneo; nchi ya Google ililinganishwa na orodha ya API. Mwito mmoja wa generateContent kwa ufunguo wako hutoa jibu la mwisho."
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Açarsyz API sebit habar bermeýär; Google-yň ýurdy API sanawy bilen deňeşdirildi. Öz açaryňyz bilen generateContent-e bir gezek ýüzlenmek soňky jogaby berýär."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anahtar olmadan API bölge bildirmez; Google'ın ülkesi API listesiyle karşılaştırıldı. Kendi anahtarınızla tek bir generateContent çağrısı kesin yanıtı verir."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "کلید کے بغیر API کوئی علاقہ نہیں بتاتی؛ Google کے ملک کو API کی فہرست سے ملایا گیا۔ اپنی کلید سے generateContent کی ایک کال حتمی جواب دیتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không có khóa thì API không báo khu vực; quốc gia do Google gán đã được đối chiếu với danh sách của API. Một lần gọi generateContent bằng khóa của bạn sẽ cho câu trả lời cuối cùng."
           }
         }
       }
@@ -48033,10 +51051,82 @@
       "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يتحقق Antigravity من بلد حساب Google ‏(policies.google.com/terms) ومن موقع الشبكة معًا؛ هنا يُفحص موقع الشبكة فقط."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Antigravity checks both the Google account's country (policies.google.com/terms) and the network location; only the network location is tested here."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity comprueba tanto el país de la cuenta de Google (policies.google.com/terms) como la ubicación de red; aquí solo se comprueba la ubicación de red."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity هم کشور حساب Google (policies.google.com/terms) و هم موقعیت شبکه را بررسی می‌کند؛ اینجا فقط موقعیت شبکه آزمایش می‌شود."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity は Google アカウントの国（policies.google.com/terms）とネットワークの位置の両方を確認します。ここではネットワークの位置のみをチェックしています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity는 Google 계정의 국가(policies.google.com/terms)와 네트워크 위치를 모두 확인합니다. 여기서는 네트워크 위치만 검사합니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity သည် Google အကောင့်၏ နိုင်ငံ (policies.google.com/terms) နှင့် ကွန်ရက်တည်နေရာ နှစ်ခုလုံးကို စစ်ဆေးသည်၊ ဤနေရာတွင် ကွန်ရက်တည်နေရာကိုသာ စစ်ဆေးသည်။"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity проверяет и страну аккаунта Google (policies.google.com/terms), и сетевое местоположение; здесь проверяется только сетевое местоположение."
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity hukagua nchi ya akaunti ya Google (policies.google.com/terms) na pia mahali pa mtandao; hapa ni mahali pa mtandao pekee panapojaribiwa."
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity Google hasabynyň ýurduny (policies.google.com/terms) hem, tor ýerleşişini hem barlaýar; bu ýerde diňe tor ýerleşişi barlanýar."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity hem Google hesabının ülkesini (policies.google.com/terms) hem de ağ konumunu denetler; burada yalnızca ağ konumu test edilir."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity گوگل اکاؤنٹ کے ملک (policies.google.com/terms) اور نیٹ ورک مقام دونوں کو جانچتا ہے؛ یہاں صرف نیٹ ورک مقام جانچا جاتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity kiểm tra cả quốc gia của tài khoản Google (policies.google.com/terms) lẫn vị trí mạng; ở đây chỉ kiểm tra vị trí mạng."
           }
         }
       }
@@ -48045,10 +51135,82 @@
       "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يقرر GitHub بحسب عنوان IP وسجلات الفوترة؛ دون تسجيل الدخول لا يمكن إلا المقارنة بقائمة القيود التجارية، ولا يمكن تمييز مناطق مثل القرم برمز البلد."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "GitHub decides by IP and billing records; anonymously only the trade-controls list can be compared, and regions such as Crimea cannot be told apart by country code."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub decide por la IP y los datos de facturación; de forma anónima solo se puede cotejar la lista de controles comerciales, y regiones como Crimea no se distinguen por el código de país."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub بر اساس IP و سوابق صورت‌حساب تصمیم می‌گیرد؛ به‌صورت ناشناس فقط فهرست محدودیت‌های تجاری قابل مقایسه است و مناطقی مانند کریمه با کد کشور قابل تشخیص نیستند."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub は IP と請求記録で判定します。匿名では貿易規制のリストとしか照合できず、クリミアなどの地域は国コードでは区別できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub는 IP와 결제 기록으로 판정합니다. 익명으로는 무역 통제 목록과만 대조할 수 있으며, 크림반도 같은 지역은 국가 코드로 구분할 수 없습니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub သည် IP နှင့် ငွေတောင်းခံမှတ်တမ်းများအရ ဆုံးဖြတ်သည်၊ အမည်မသိအနေဖြင့် ကုန်သွယ်ရေး ထိန်းချုပ်မှုစာရင်းနှင့်သာ တိုက်စစ်နိုင်ပြီး ခရိုင်မီးယားကဲ့သို့ ဒေသများကို နိုင်ငံကုဒ်ဖြင့် ခွဲခြား၍ မရပါ။"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub решает по IP и платёжным данным; анонимно можно сверить только список торговых ограничений, а такие регионы, как Крым, не различить по коду страны."
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub huamua kwa IP na rekodi za malipo; bila kuingia inawezekana tu kulinganisha orodha ya udhibiti wa biashara, na maeneo kama Crimea hayawezi kutofautishwa kwa msimbo wa nchi."
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub IP we töleg ýazgylary boýunça karar berýär; anonim ýagdaýda diňe söwda çäklendirmeleri sanawy bilen deňeşdirip bolýar, Krym ýaly sebitleri ýurt kody bilen tapawutlandyryp bolmaýar."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub IP'ye ve fatura kayıtlarına göre karar verir; anonim olarak yalnızca ticari kısıtlamalar listesiyle karşılaştırılabilir ve Kırım gibi bölgeler ülke koduyla ayırt edilemez."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub آئی پی اور بلنگ ریکارڈ سے فیصلہ کرتا ہے؛ گمنام طور پر صرف تجارتی پابندیوں کی فہرست سے موازنہ ممکن ہے، اور کریمیا جیسے علاقے ملکی کوڈ سے الگ نہیں پہچانے جا سکتے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub quyết định theo IP và hồ sơ thanh toán; khi ẩn danh chỉ có thể đối chiếu danh sách kiểm soát thương mại, và các vùng như Crimea không phân biệt được bằng mã quốc gia."
           }
         }
       }
@@ -48057,10 +51219,82 @@
       "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أعادت نقطة نهاية xAI نصّ الرفض الخاص بالمنطقة."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The xAI endpoint returned its region-refusal text."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El endpoint de xAI devolvió su texto de rechazo por región."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نقطهٔ پایانی xAI متن رد منطقه‌ای خود را برگرداند."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xAI のエンドポイントが地域拒否の文言を返しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xAI 엔드포인트가 지역 거부 문구를 반환했습니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xAI endpoint က ၎င်း၏ ဒေသအလိုက် ငြင်းပယ်စာသားကို ပြန်ပေးခဲ့သည်။"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Конечная точка xAI вернула свой текст регионального отказа."
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kituo cha xAI kilirudisha maandishi yake ya kukataa kwa sababu ya eneo."
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xAI ahyrky nokady sebit boýunça ret ediş tekstini gaýtardy."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xAI uç noktası bölge reddi metnini döndürdü."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xAI اینڈپوائنٹ نے اپنا علاقائی انکار کا متن واپس کیا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Điểm cuối xAI trả về văn bản từ chối theo khu vực."
           }
         }
       }
@@ -48069,10 +51303,82 @@
       "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يردّ grok.com، لذا تستند النتيجة إلى أن نقطة نهاية xAI لم ترفض؛ لم يُرصد بعد فرع الرفض لديها (نص 403) من منطقة مرفوضة، كما أعادت نقاط الخروج في هونغ كونغ وماكاو 401 أيضًا (غير مؤكد)."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "grok.com gave no answer, so the verdict rests on the xAI endpoint not refusing; that endpoint's refusal branch (403 text) has not been seen from a refused region yet, and Hong Kong and Macau exits also returned 401 (unverified)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "grok.com no respondió, así que el veredicto se basa en que el endpoint de xAI no rechazó; su rama de rechazo (texto 403) aún no se ha observado desde una región rechazada, y las salidas de Hong Kong y Macao también devolvieron 401 (sin verificar)."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "grok.com پاسخی نداد، بنابراین نتیجه بر این پایه است که نقطهٔ پایانی xAI رد نکرد؛ شاخهٔ رد این نقطه (متن 403) هنوز از یک منطقهٔ ردشده دیده نشده و خروجی‌های هنگ‌کنگ و ماکائو هم 401 برگرداندند (تأییدنشده)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "grok.com から応答がなかったため、判定は xAI のエンドポイントが拒否しなかったことに基づいています。このエンドポイントの拒否時の応答（403 の文言）は拒否地域からまだ確認されておらず、香港・マカオの出口でも 401 が返りました（未確認）。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "grok.com이 응답하지 않아, 판정은 xAI 엔드포인트가 거부하지 않았다는 점에 근거합니다. 이 엔드포인트의 거부 응답(403 문구)은 거부 지역에서 아직 확인되지 않았고, 홍콩·마카오 출구에서도 401이 반환되었습니다(미확인)."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "grok.com က မတုံ့ပြန်သဖြင့် ရလဒ်သည် xAI endpoint က မငြင်းပယ်ခဲ့ခြင်းအပေါ် အခြေခံသည်၊ ထို endpoint ၏ ငြင်းပယ်ချက် (403 စာသား) ကို ငြင်းပယ်ခံဒေသမှ မတွေ့ရသေးဘဲ ဟောင်ကောင်နှင့် မကာအို ထွက်ပေါက်များတွင်လည်း 401 ပြန်ရခဲ့သည် (မစိစစ်ရသေး)။"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "grok.com не ответил, поэтому вердикт основан на том, что конечная точка xAI не отказала; её ветка отказа (текст 403) ещё не наблюдалась из запрещённого региона, а выходы в Гонконге и Макао тоже вернули 401 (не проверено)."
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "grok.com haikujibu, kwa hiyo uamuzi unategemea kwamba kituo cha xAI hakikukataa; tawi lake la kukataa (maandishi ya 403) bado halijaonekana kutoka eneo lililokataliwa, na njia za kutokea za Hong Kong na Macau pia zilirudisha 401 (haijathibitishwa)."
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "grok.com jogap bermedi, şonuň üçin netije xAI ahyrky nokadynyň ret etmändigine esaslanýar; bu nokadyň ret ediş jogaby (403 teksti) ret edilen sebitden entek görülmedi, Gonkong we Makao çykyşlary hem 401 gaýtardy (tassyklanmadyk)."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "grok.com yanıt vermediği için sonuç, xAI uç noktasının reddetmemesine dayanıyor; bu uç noktanın ret yanıtı (403 metni) henüz reddedilen bir bölgeden görülmedi ve Hong Kong ile Makao çıkışları da 401 döndürdü (doğrulanmadı)."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "grok.com نے کوئی جواب نہیں دیا، اس لیے نتیجہ اس بات پر ہے کہ xAI اینڈپوائنٹ نے انکار نہیں کیا؛ اس اینڈپوائنٹ کی انکار والی شاخ (403 متن) ابھی کسی مسترد علاقے سے نہیں دیکھی گئی، اور ہانگ کانگ اور مکاؤ کے ایگزٹس نے بھی 401 لوٹایا (غیر تصدیق شدہ)۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "grok.com không phản hồi, nên kết luận dựa trên việc điểm cuối xAI không từ chối; nhánh từ chối của điểm cuối này (văn bản 403) chưa được ghi nhận từ khu vực bị từ chối, và lối ra Hồng Kông, Ma Cao cũng trả về 401 (chưa xác minh)."
           }
         }
       }
@@ -48081,10 +51387,82 @@
       "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يخفي Cursor النماذج بحسب قوائم مزوّدي النماذج؛ الجواب الدقيق يتطلب قائمة النماذج بعد تسجيل الدخول."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cursor hides models by the model vendors' lists; the exact answer needs the model list after signing in."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cursor oculta modelos según las listas de sus proveedores; la respuesta exacta requiere ver la lista de modelos tras iniciar sesión."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cursor مدل‌ها را بر اساس فهرست سازندگان مدل پنهان می‌کند؛ پاسخ دقیق به فهرست مدل‌ها پس از ورود نیاز دارد."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cursor はモデル提供元のリストに基づいてモデルを非表示にします。正確な答えにはサインイン後のモデル一覧が必要です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cursor는 모델 공급사의 목록에 따라 모델을 숨깁니다. 정확한 답을 얻으려면 로그인 후 모델 목록을 확인해야 합니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cursor သည် မော်ဒယ်ပံ့ပိုးသူများ၏ စာရင်းအလိုက် မော်ဒယ်များကို ဝှက်ထားသည်၊ တိကျသောအဖြေအတွက် ဝင်ရောက်ပြီးနောက် မော်ဒယ်စာရင်း လိုအပ်သည်။"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cursor скрывает модели по спискам их поставщиков; точный ответ даёт список моделей после входа."
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cursor huficha modeli kulingana na orodha za watoa modeli; jibu kamili linahitaji orodha ya modeli baada ya kuingia."
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cursor modelleri model öndürijileriniň sanawlaryna görä gizleýär; takyk jogap üçin girilenden soňky modeller sanawy gerek."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cursor, modelleri model sağlayıcılarının listelerine göre gizler; kesin yanıt için oturum açtıktan sonraki model listesi gerekir."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cursor ماڈل فراہم کنندگان کی فہرستوں کے مطابق ماڈلز چھپاتا ہے؛ درست جواب کے لیے سائن اِن کے بعد ماڈلز کی فہرست درکار ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cursor ẩn mô hình theo danh sách của các nhà cung cấp mô hình; câu trả lời chính xác cần danh sách mô hình sau khi đăng nhập."
           }
         }
       }
@@ -48093,10 +51471,1276 @@
       "comment" : "契约 §24 UnlockResult.noteKey 提示语（桌面 i18n unlockNote_<key> 原文），经 UnlockText.note 查表。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "store_region هي منطقة متجر TikTok؛ دون تسجيل الدخول قد تختلف عن مكان العنوان."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "store_region is TikTok's store region; signed out it can differ from where the address is."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "store_region es la región de la tienda de TikTok; sin iniciar sesión puede no coincidir con la ubicación de la dirección."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "store_region منطقهٔ فروشگاه TikTok است؛ بدون ورود ممکن است با محل نشانی متفاوت باشد."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "store_region は TikTok のストア地域です。サインインしていない場合、アドレスの所在地と異なることがあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "store_region은 TikTok의 스토어 지역입니다. 로그인하지 않으면 주소가 있는 곳과 다를 수 있습니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "store_region သည် TikTok ၏ စတိုးဒေသ ဖြစ်သည်၊ ဝင်ရောက်မထားလျှင် လိပ်စာတည်ရှိရာနှင့် ကွဲပြားနိုင်သည်။"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "store_region — регион магазина TikTok; без входа он может отличаться от местоположения адреса."
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "store_region ni eneo la duka la TikTok; bila kuingia linaweza kutofautiana na mahali anwani ilipo."
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "store_region — TikTok-yň dükan sebiti; girilmedik ýagdaýda salgynyň ýerleşýän ýerinden tapawutlanyp biler."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "store_region, TikTok'un mağaza bölgesidir; oturum açılmadan adresin bulunduğu yerden farklı olabilir."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "store_region ٹک ٹاک کا اسٹور علاقہ ہے؛ سائن اِن کے بغیر یہ ایڈریس کے مقام سے مختلف ہو سکتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "store_region là khu vực cửa hàng của TikTok; khi chưa đăng nhập, nó có thể khác nơi đặt địa chỉ."
+          }
+        }
+      }
+    },
+    "还没有检测" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_none。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يُفحص بعد"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not checked yet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún sin comprobar"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هنوز بررسی نشده"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未チェック"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아직 검사 안 함"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "မစစ်ဆေးရသေးပါ"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ещё не проверено"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bado haijakaguliwa"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entek barlanmady"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Henüz denetlenmedi"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ابھی جانچا نہیں گیا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa kiểm tra"
+          }
+        }
+      }
+    },
+    "AI 对话" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_group_ai。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "محادثة الذكاء الاصطناعي"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI Chat"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat con IA"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "گفتگوی هوش مصنوعی"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI チャット"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI 채팅"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI ချတ်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ИИ-чат"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gumzo la AI"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI söhbetdeşligi"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yapay zekâ sohbeti"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI چیٹ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trò chuyện AI"
+          }
+        }
+      }
+    },
+    "流媒体" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_group_streaming。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "البث"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streaming"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streaming"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "پخش آنلاین"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ストリーミング"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스트리밍"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "စထရီမင်း"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стриминг"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiririshaji"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Akym"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yayın"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسٹریمنگ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phát trực tuyến"
+          }
+        }
+      }
+    },
+    "有限制" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_partial。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "محدودة"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limited"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limitado"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "محدود"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "制限あり"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "제한됨"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ကန့်သတ်ချက်ရှိ"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ограничено"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imewekewa mipaka"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çäklendirilen"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sınırlı"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "محدود"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Có giới hạn"
+          }
+        }
+      }
+    },
+    "超时#解锁" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_reason_timeout。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انتهت المهلة"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timed out"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiempo agotado"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مهلت تمام شد"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タイムアウト"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "시간 초과"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "အချိန်ကျော်သွားသည်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тайм-аут"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muda umeisha"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wagt gutardy"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zaman aşımı"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ٹائم آؤٹ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hết thời gian"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "超时"
+          }
+        }
+      }
+    },
+    "人机验证拦截" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_reason_blocked。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تحقق من الروبوتات"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot challenge"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificación anti-bots"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تأیید ربات‌ها"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ボット確認"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "봇 확인"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ဘော့ စစ်ဆေးမှု"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка на бота"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uthibitisho wa roboti"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot barlagy"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot doğrulaması"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بوٹ کی تصدیق"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xác minh bot"
+          }
+        }
+      }
+    },
+    "连接失败#解锁" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_reason_network。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر الاتصال"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not connect"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo conectar"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اتصال برقرار نشد"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続できません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연결 실패"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ချိတ်ဆက်၍ မရပါ"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет соединения"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imeshindwa kuunganisha"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Birigip bolmady"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bağlanılamadı"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "کنکشن نہیں ہو سکا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không thể kết nối"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接失败"
+          }
+        }
+      }
+    },
+    "显示详情" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_show_details。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إظهار التفاصيل"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show details"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar detalles"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نمایش جزئیات"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "詳細を表示"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세부정보 보기"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "အသေးစိတ် ပြရန်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать подробности"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Onyesha maelezo"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jikme-jiklikleri görkez"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ayrıntıları göster"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تفصیلات دکھائیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện chi tiết"
+          }
+        }
+      }
+    },
+    "收起详情" : {
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md，Android 键 unlock_hide_details。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إخفاء التفاصيل"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide details"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar detalles"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بستن جزئیات"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "詳細を閉じる"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세부정보 닫기"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "အသေးစိတ် ပိတ်ရန်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыть подробности"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ficha maelezo"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jikme-jiklikleri ýap"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ayrıntıları gizle"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تفصیلات چھپائیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ẩn chi tiết"
+          }
+        }
+      }
+    },
+    "脚本#滑动" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_swipe_script。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نص برمجي"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Script"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Script"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسکریپت"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリプト"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스크립트"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "စခရစ်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрипт"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hati"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skript"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betik"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسکرپٹ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Script"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "脚本"
+          }
+        }
+      }
+    },
+    "上次应用失败，已使用订阅原始内容。" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_skipped。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فشل التشغيل الأخير. يُستخدم الاشتراك كما هو."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last run failed. Using the subscription as is."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falló la última ejecución. Se usa la suscripción tal cual."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اجرای قبلی ناموفق بود. اشتراک بدون تغییر استفاده می‌شود."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前回の適用に失敗しました。サブスクリプションをそのまま使用します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마지막 적용에 실패했습니다. 구독 원본을 그대로 사용합니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "နောက်ဆုံးအသုံးပြုမှု မအောင်မြင်ပါ။ စာရင်းသွင်းမှုကို မူလအတိုင်း သုံးထားသည်။"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последний запуск не удался. Используется исходная подписка."
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utekelezaji wa mwisho umeshindwa. Usajili unatumika kama ulivyo."
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soňky ulanyş şowsuz boldy. Ýazylma üýtgedilmän ulanylýar."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son çalıştırma başarısız. Abonelik olduğu gibi kullanılıyor."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "آخری بار لاگو کرنا ناکام رہا۔ سبسکرپشن جوں کی توں استعمال ہو رہی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lần chạy trước thất bại. Đang dùng nguyên bản gói đăng ký."
+          }
+        }
+      }
+    },
+    "试运行失败：%1$@" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_test_failed。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فشل الاختبار: %1$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test failed: %1$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La prueba falló: %1$@"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "آزمایش ناموفق بود: %1$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テスト失敗：%1$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "테스트 실패: %1$@"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "စမ်းသပ်မှု မအောင်မြင်ပါ- %1$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тест не пройден: %1$@"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jaribio limeshindwa: %1$@"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synag şowsuz: %1$@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deneme başarısız: %1$@"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ٹیسٹ ناکام: %1$@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chạy thử thất bại: %1$@"
+          }
+        }
+      }
+    },
+    "耗时 %1$@ ms" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_test_duration。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استغرق %1$@ مللي ثانية"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Took %1$@ ms"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tardó %1$@ ms"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ میلی‌ثانیه طول کشید"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所要時間 %1$@ ミリ秒"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ms 걸림"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ မီလီစက္ကန့် ကြာသည်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заняло %1$@ мс"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ilichukua ms %1$@"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ms dowam etdi"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ms sürdü"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ms لگے"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mất %1$@ ms"
+          }
+        }
+      }
+    },
+    "脚本日志" : {
+      "comment" : "契约 §26 覆写脚本。定稿 contract/i18n/copy-3.0.md，Android 键 subs_script_test_logs。",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "سجل البرنامج النصي"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Script log"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registro del script"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "گزارش اسکریپت"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリプトログ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스크립트 로그"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Script မှတ်တမ်း"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Журнал скрипта"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kumbukumbu ya hati"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skript žurnaly"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betik günlüğü"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسکرپٹ لاگ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nhật ký script"
           }
         }
       }

@@ -30,7 +30,7 @@ struct SubscriptionRowStyle: ViewModifier {
                 // 契约 §26：覆写脚本（本构建不带脚本引擎时不显示）。
                 if model.scriptSupported {
                     Button { model.editScript(sub) } label: {
-                        Label { Text(verbatim: ZL.tr("覆写脚本")) } icon: { Image(systemName: "curlybraces") }
+                        Label { Text(verbatim: ZL.tr("脚本", context: "滑动")) } icon: { Image(systemName: "curlybraces") }
                     }
                     .tint(ZTokens.Colors.screenT3)
                 }
@@ -52,6 +52,8 @@ struct ScriptSkippedLine: View {
             .padding(.horizontal, ZTokens.Space.n5 - ZTokens.Space.n1 / 2)
             .padding(.bottom, ZTokens.Space.n3)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: OverrideScriptText.skippedDetail))
     }
 }
 

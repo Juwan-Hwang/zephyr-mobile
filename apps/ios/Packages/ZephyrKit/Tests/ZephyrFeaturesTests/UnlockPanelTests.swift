@@ -18,11 +18,15 @@ final class UnlockPanelTests: XCTestCase {
     func testTextsAndSubtitle() {
         XCTAssertEqual(UnlockText.verdict(.available), "可用")
         XCTAssertEqual(UnlockText.verdict(.restricted), "官方拒绝")
-        XCTAssertEqual(UnlockText.verdict(.partial), "仅自制剧")
+        XCTAssertEqual(UnlockText.verdict(.partial), "有限制")
         XCTAssertEqual(UnlockText.verdict(.undetermined), "待定")
         let codex = MockEngine.unlockFixture[3]
-        XCTAssertEqual(UnlockText.subtitle(codex), "JP · 推断 · 规则可能过期")
-        XCTAssertNil(UnlockText.subtitle(MockEngine.unlockFixture[4]))
+        XCTAssertEqual(UnlockText.subtitle(codex), "JP · 推断 · 检测规则可能已过时")
+        // 常见原因给短标签（与 Android unlockReasonRes 同规则）；官方拒绝的原因是服务自己的代码，不给标签。
+        XCTAssertEqual(UnlockText.subtitle(MockEngine.unlockFixture[2]), "US · 仅自制剧")
+        XCTAssertEqual(UnlockText.subtitle(MockEngine.unlockFixture[4]), "人机验证拦截")
+        XCTAssertNil(UnlockText.reason(MockEngine.unlockFixture[1]))
+        XCTAssertEqual(UnlockText.group(.ai), "AI 对话")
         XCTAssertNotNil(UnlockText.note("codex_inherits_api"))
         XCTAssertNil(UnlockText.note("no_such_key"))
         XCTAssertNil(UnlockText.note(nil))

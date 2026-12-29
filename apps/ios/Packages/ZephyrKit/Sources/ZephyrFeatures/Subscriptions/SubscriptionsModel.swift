@@ -79,7 +79,7 @@ final class SubscriptionsModel {
 
     // MARK: §26 覆写脚本
 
-    /// 读每个订阅最近一次物化的脚本记录：`ok == false` 标红「脚本已跳过」。不支持脚本时什么都不做。
+    /// 读每个订阅最近一次物化的脚本记录：`ok == false` 标红「上次应用失败」。不支持脚本时什么都不做。
     func refreshScriptStatus(_ subs: [Subscription]) async {
         guard scriptSupported else { return }
         var skipped: Set<String> = []
@@ -98,7 +98,7 @@ final class SubscriptionsModel {
 
     /// 编辑器保存 / 清除后：吐司 + 重读标红状态。
     func didFinishScript(_ sub: Subscription, saved: Bool) async {
-        toast = ZToastItem(saved ? ZL.s("已保存 %@ 的覆写脚本", sub.name) : ZL.s("已清除 %@ 的覆写脚本", sub.name))
+        toast = ZToastItem(saved ? ZL.tr("已保存", context: "脚本") : ZL.tr("已移除脚本"))
         await refreshScriptStatus(subscriptions)
     }
 

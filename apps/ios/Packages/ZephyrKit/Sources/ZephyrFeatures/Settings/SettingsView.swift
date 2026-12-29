@@ -79,8 +79,8 @@ public struct SettingsView: View {
             }
             .buttonStyle(ZRowButtonStyle())
             ZDivider()
-            // 契约 v0.15 §28：WebRTC 防泄漏（默认关；隧道运行中引擎重写配置并热重载）。文案为占位，待用户选定后进 glossary。
-            ZSettingsRow("WebRTC 防泄漏", subtitle: ZL.tr("让 STUN 走代理，网页无法通过 WebRTC 看到真实 IP"),
+            // 契约 v0.15 §28：WebRTC 防泄漏（默认关；隧道运行中引擎重写配置并热重载）。文案按定稿 copy-3.0 §28。
+            ZSettingsRow("WebRTC 防泄漏", subtitle: ZL.tr("规则模式下让 STUN 请求走代理，网页无法借此获取你的真实 IP。部分语音或视频通话可能受影响。"),
                          isOn: store.binding(\.webrtcLeakProtection, fallback: false))
         }
     }
