@@ -1725,6 +1725,142 @@
       "value": "ネットワーク"
     },
     {
+      "name": "unlock_available",
+      "value": "利用可能"
+    },
+    {
+      "name": "unlock_failed",
+      "value": "チェックできませんでした"
+    },
+    {
+      "name": "unlock_group_ai",
+      "value": "AI"
+    },
+    {
+      "name": "unlock_group_streaming",
+      "value": "ストリーミング"
+    },
+    {
+      "name": "unlock_hide_details",
+      "value": "詳細を閉じる"
+    },
+    {
+      "name": "unlock_inferred",
+      "value": "推定"
+    },
+    {
+      "name": "unlock_none",
+      "value": "未チェック"
+    },
+    {
+      "name": "unlock_note_antigravity_account",
+      "value": "Antigravity は Google アカウントの国（policies.google.com/terms）とネットワークの位置の両方を確認します。ここではネットワークの位置のみをチェックしています。"
+    },
+    {
+      "name": "unlock_note_api_outside_list",
+      "value": "API はリクエストを通しましたが、エッジが報告した国は公式リストにありません。"
+    },
+    {
+      "name": "unlock_note_api_outside_list_ban",
+      "value": "API はリクエストを通しましたが、エッジが報告した国は公式リストにありません。リストが適用されるとアカウントが停止される可能性があります。"
+    },
+    {
+      "name": "unlock_note_claude_code_install",
+      "value": "インストール URL は Claude のダウンロードホストへリダイレクトされます。実際の利用は Claude API の判定に従います。"
+    },
+    {
+      "name": "unlock_note_codex_inherits_api",
+      "value": "OpenAI API の経路（API キー利用時の Codex）を確認しています。ChatGPT でサインインした Codex は chatgpt.com を経由するため、ChatGPT の行を参照してください。"
+    },
+    {
+      "name": "unlock_note_cursor_vendors",
+      "value": "Cursor はモデル提供元のリストに基づいてモデルを非表示にします。正確な答えにはサインイン後のモデル一覧が必要です。"
+    },
+    {
+      "name": "unlock_note_gemini_api_no_key",
+      "value": "キーなしでは API は地域を返さないため、Google が割り当てた国を API のリストと照合しました。ご自身のキーで generateContent を 1 回呼び出すと最終的な答えが得られます。"
+    },
+    {
+      "name": "unlock_note_gemini_google_country",
+      "value": "地域は Google 自身が Gemini ページで割り当てた国です。アカウントの国は別途判定されます。"
+    },
+    {
+      "name": "unlock_note_github_trade",
+      "value": "GitHub は IP と請求記録で判定します。匿名では貿易規制のリストとしか照合できず、クリミアなどの地域は国コードでは区別できません。"
+    },
+    {
+      "name": "unlock_note_grok_inferred",
+      "value": "grok.com から応答がなかったため、判定は xAI のエンドポイントが拒否しなかったことに基づいています。このエンドポイントの拒否時の応答（403 の文言）は拒否地域からまだ確認されておらず、香港・マカオの出口でも 401 が返りました（未確認）。"
+    },
+    {
+      "name": "unlock_note_ios_datacenter",
+      "value": "このエンドポイントはこの出口をデータセンターのアドレス（type=dc）と判定しました。アプリがそれを拒否するかは未確認です。"
+    },
+    {
+      "name": "unlock_note_tiktok_store",
+      "value": "store_region は TikTok のストア地域です。サインインしていない場合、アドレスの所在地と異なることがあります。"
+    },
+    {
+      "name": "unlock_note_xai_refusal",
+      "value": "xAI のエンドポイントが地域拒否の文言を返しました。"
+    },
+    {
+      "name": "unlock_partial",
+      "value": "一部利用可能"
+    },
+    {
+      "name": "unlock_reason_blocked",
+      "value": "ブロックされました"
+    },
+    {
+      "name": "unlock_reason_network",
+      "value": "接続できません"
+    },
+    {
+      "name": "unlock_reason_originals",
+      "value": "オリジナルのみ"
+    },
+    {
+      "name": "unlock_reason_timeout",
+      "value": "タイムアウト"
+    },
+    {
+      "name": "unlock_rerun",
+      "value": "再チェック"
+    },
+    {
+      "name": "unlock_restricted",
+      "value": "利用不可"
+    },
+    {
+      "name": "unlock_rule_stale",
+      "value": "ルールが古い可能性あり"
+    },
+    {
+      "name": "unlock_run",
+      "value": "チェック"
+    },
+    {
+      "name": "unlock_running",
+      "value": "チェック中…"
+    },
+    {
+      "name": "unlock_show_details",
+      "value": "詳細を表示"
+    },
+    {
+      "name": "unlock_stop",
+      "value": "停止"
+    },
+    {
+      "name": "unlock_title",
+      "value": "ロック解除チェック"
+    },
+    {
+      "name": "unlock_undetermined",
+      "value": "判定不能"
+    },
+    {
       "name": "widget_description",
       "value": "接続状態、速度、シーン"
     },

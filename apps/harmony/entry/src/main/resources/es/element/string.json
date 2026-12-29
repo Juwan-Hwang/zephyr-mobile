@@ -1725,6 +1725,142 @@
       "value": "Redes"
     },
     {
+      "name": "unlock_available",
+      "value": "Disponible"
+    },
+    {
+      "name": "unlock_failed",
+      "value": "Error al comprobar"
+    },
+    {
+      "name": "unlock_group_ai",
+      "value": "IA"
+    },
+    {
+      "name": "unlock_group_streaming",
+      "value": "Streaming"
+    },
+    {
+      "name": "unlock_hide_details",
+      "value": "Ocultar detalles"
+    },
+    {
+      "name": "unlock_inferred",
+      "value": "Inferido"
+    },
+    {
+      "name": "unlock_none",
+      "value": "Aún sin comprobar"
+    },
+    {
+      "name": "unlock_note_antigravity_account",
+      "value": "Antigravity comprueba tanto el país de la cuenta de Google (policies.google.com/terms) como la ubicación de red; aquí solo se comprueba la ubicación de red."
+    },
+    {
+      "name": "unlock_note_api_outside_list",
+      "value": "La API dejó pasar la solicitud, pero el país del servidor perimetral no está en la lista oficial."
+    },
+    {
+      "name": "unlock_note_api_outside_list_ban",
+      "value": "La API dejó pasar la solicitud, pero el país del servidor perimetral no está en la lista oficial; las cuentas pueden suspenderse cuando se aplica la lista."
+    },
+    {
+      "name": "unlock_note_claude_code_install",
+      "value": "La URL de instalación redirige al servidor de descargas de Claude; su uso depende del veredicto de la API de Claude."
+    },
+    {
+      "name": "unlock_note_codex_inherits_api",
+      "value": "Se comprueba la ruta de la API de OpenAI (Codex con clave de API); con sesión de ChatGPT, Codex pasa por chatgpt.com, que revisa la fila de ChatGPT."
+    },
+    {
+      "name": "unlock_note_cursor_vendors",
+      "value": "Cursor oculta modelos según las listas de sus proveedores; la respuesta exacta requiere ver la lista de modelos tras iniciar sesión."
+    },
+    {
+      "name": "unlock_note_gemini_api_no_key",
+      "value": "Sin clave, la API no indica región; se cotejó el país de Google con la lista de la API. Una llamada a generateContent con tu propia clave da la respuesta definitiva."
+    },
+    {
+      "name": "unlock_note_gemini_google_country",
+      "value": "La región es el país que el propio Google asignó en la página de Gemini; el país de la cuenta se decide aparte."
+    },
+    {
+      "name": "unlock_note_github_trade",
+      "value": "GitHub decide por la IP y los datos de facturación; de forma anónima solo se puede cotejar la lista de controles comerciales, y regiones como Crimea no se distinguen por el código de país."
+    },
+    {
+      "name": "unlock_note_grok_inferred",
+      "value": "grok.com no respondió, así que el veredicto se basa en que el endpoint de xAI no rechazó; su rama de rechazo (texto 403) aún no se ha observado desde una región rechazada, y las salidas de Hong Kong y Macao también devolvieron 401 (sin verificar)."
+    },
+    {
+      "name": "unlock_note_ios_datacenter",
+      "value": "El endpoint clasificó esta salida como dirección de centro de datos (type=dc); no está verificado si la app la rechaza."
+    },
+    {
+      "name": "unlock_note_tiktok_store",
+      "value": "store_region es la región de la tienda de TikTok; sin iniciar sesión puede no coincidir con la ubicación de la dirección."
+    },
+    {
+      "name": "unlock_note_xai_refusal",
+      "value": "El endpoint de xAI devolvió su texto de rechazo por región."
+    },
+    {
+      "name": "unlock_partial",
+      "value": "Disponible en parte"
+    },
+    {
+      "name": "unlock_reason_blocked",
+      "value": "Bloqueado"
+    },
+    {
+      "name": "unlock_reason_network",
+      "value": "No se pudo conectar"
+    },
+    {
+      "name": "unlock_reason_originals",
+      "value": "Solo originales"
+    },
+    {
+      "name": "unlock_reason_timeout",
+      "value": "Tiempo agotado"
+    },
+    {
+      "name": "unlock_rerun",
+      "value": "Comprobar de nuevo"
+    },
+    {
+      "name": "unlock_restricted",
+      "value": "No disponible"
+    },
+    {
+      "name": "unlock_rule_stale",
+      "value": "La regla puede estar desactualizada"
+    },
+    {
+      "name": "unlock_run",
+      "value": "Comprobar"
+    },
+    {
+      "name": "unlock_running",
+      "value": "Comprobando…"
+    },
+    {
+      "name": "unlock_show_details",
+      "value": "Mostrar detalles"
+    },
+    {
+      "name": "unlock_stop",
+      "value": "Detener"
+    },
+    {
+      "name": "unlock_title",
+      "value": "Comprobación de desbloqueo"
+    },
+    {
+      "name": "unlock_undetermined",
+      "value": "Sin determinar"
+    },
+    {
       "name": "widget_description",
       "value": "Estado de la conexión, velocidad y escenarios"
     },

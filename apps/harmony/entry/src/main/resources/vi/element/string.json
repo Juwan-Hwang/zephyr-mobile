@@ -1725,6 +1725,142 @@
       "value": "Mạng"
     },
     {
+      "name": "unlock_available",
+      "value": "Khả dụng"
+    },
+    {
+      "name": "unlock_failed",
+      "value": "Kiểm tra thất bại"
+    },
+    {
+      "name": "unlock_group_ai",
+      "value": "AI"
+    },
+    {
+      "name": "unlock_group_streaming",
+      "value": "Phát trực tuyến"
+    },
+    {
+      "name": "unlock_hide_details",
+      "value": "Ẩn chi tiết"
+    },
+    {
+      "name": "unlock_inferred",
+      "value": "Suy luận"
+    },
+    {
+      "name": "unlock_none",
+      "value": "Chưa kiểm tra"
+    },
+    {
+      "name": "unlock_note_antigravity_account",
+      "value": "Antigravity kiểm tra cả quốc gia của tài khoản Google (policies.google.com/terms) lẫn vị trí mạng; ở đây chỉ kiểm tra vị trí mạng."
+    },
+    {
+      "name": "unlock_note_api_outside_list",
+      "value": "API đã cho yêu cầu đi qua, nhưng quốc gia của máy chủ biên không có trong danh sách chính thức."
+    },
+    {
+      "name": "unlock_note_api_outside_list_ban",
+      "value": "API đã cho yêu cầu đi qua, nhưng quốc gia của máy chủ biên không có trong danh sách chính thức; tài khoản có thể bị đình chỉ khi danh sách được áp dụng."
+    },
+    {
+      "name": "unlock_note_claude_code_install",
+      "value": "URL cài đặt chuyển hướng đến máy chủ tải xuống của Claude; việc sử dụng tuân theo kết luận của Claude API."
+    },
+    {
+      "name": "unlock_note_codex_inherits_api",
+      "value": "Kiểm tra đường OpenAI API (Codex dùng khóa API); khi đăng nhập bằng ChatGPT, Codex đi qua chatgpt.com, do dòng ChatGPT kiểm tra."
+    },
+    {
+      "name": "unlock_note_cursor_vendors",
+      "value": "Cursor ẩn mô hình theo danh sách của các nhà cung cấp mô hình; câu trả lời chính xác cần danh sách mô hình sau khi đăng nhập."
+    },
+    {
+      "name": "unlock_note_gemini_api_no_key",
+      "value": "Không có khóa thì API không báo khu vực; quốc gia do Google gán đã được đối chiếu với danh sách của API. Một lần gọi generateContent bằng khóa của bạn sẽ cho câu trả lời cuối cùng."
+    },
+    {
+      "name": "unlock_note_gemini_google_country",
+      "value": "Khu vực là quốc gia do chính Google gán trên trang Gemini; quốc gia của tài khoản được xác định riêng."
+    },
+    {
+      "name": "unlock_note_github_trade",
+      "value": "GitHub quyết định theo IP và hồ sơ thanh toán; khi ẩn danh chỉ có thể đối chiếu danh sách kiểm soát thương mại, và các vùng như Crimea không phân biệt được bằng mã quốc gia."
+    },
+    {
+      "name": "unlock_note_grok_inferred",
+      "value": "grok.com không phản hồi, nên kết luận dựa trên việc điểm cuối xAI không từ chối; nhánh từ chối của điểm cuối này (văn bản 403) chưa được ghi nhận từ khu vực bị từ chối, và lối ra Hồng Kông, Ma Cao cũng trả về 401 (chưa xác minh)."
+    },
+    {
+      "name": "unlock_note_ios_datacenter",
+      "value": "Điểm cuối xếp lối ra này là địa chỉ trung tâm dữ liệu (type=dc); chưa xác minh ứng dụng có từ chối hay không."
+    },
+    {
+      "name": "unlock_note_tiktok_store",
+      "value": "store_region là khu vực cửa hàng của TikTok; khi chưa đăng nhập, nó có thể khác nơi đặt địa chỉ."
+    },
+    {
+      "name": "unlock_note_xai_refusal",
+      "value": "Điểm cuối xAI trả về văn bản từ chối theo khu vực."
+    },
+    {
+      "name": "unlock_partial",
+      "value": "Khả dụng một phần"
+    },
+    {
+      "name": "unlock_reason_blocked",
+      "value": "Bị chặn"
+    },
+    {
+      "name": "unlock_reason_network",
+      "value": "Không thể kết nối"
+    },
+    {
+      "name": "unlock_reason_originals",
+      "value": "Chỉ phim gốc"
+    },
+    {
+      "name": "unlock_reason_timeout",
+      "value": "Hết thời gian"
+    },
+    {
+      "name": "unlock_rerun",
+      "value": "Kiểm tra lại"
+    },
+    {
+      "name": "unlock_restricted",
+      "value": "Không khả dụng"
+    },
+    {
+      "name": "unlock_rule_stale",
+      "value": "Quy tắc có thể đã cũ"
+    },
+    {
+      "name": "unlock_run",
+      "value": "Kiểm tra"
+    },
+    {
+      "name": "unlock_running",
+      "value": "Đang kiểm tra…"
+    },
+    {
+      "name": "unlock_show_details",
+      "value": "Hiện chi tiết"
+    },
+    {
+      "name": "unlock_stop",
+      "value": "Dừng"
+    },
+    {
+      "name": "unlock_title",
+      "value": "Kiểm tra mở khóa"
+    },
+    {
+      "name": "unlock_undetermined",
+      "value": "Không xác định được"
+    },
+    {
       "name": "widget_description",
       "value": "Trạng thái kết nối, tốc độ và ngữ cảnh"
     },

@@ -1725,6 +1725,142 @@
       "value": "Сети"
     },
     {
+      "name": "unlock_available",
+      "value": "Доступно"
+    },
+    {
+      "name": "unlock_failed",
+      "value": "Ошибка проверки"
+    },
+    {
+      "name": "unlock_group_ai",
+      "value": "ИИ"
+    },
+    {
+      "name": "unlock_group_streaming",
+      "value": "Стриминг"
+    },
+    {
+      "name": "unlock_hide_details",
+      "value": "Скрыть подробности"
+    },
+    {
+      "name": "unlock_inferred",
+      "value": "Предположительно"
+    },
+    {
+      "name": "unlock_none",
+      "value": "Ещё не проверено"
+    },
+    {
+      "name": "unlock_note_antigravity_account",
+      "value": "Antigravity проверяет и страну аккаунта Google (policies.google.com/terms), и сетевое местоположение; здесь проверяется только сетевое местоположение."
+    },
+    {
+      "name": "unlock_note_api_outside_list",
+      "value": "API пропустил запрос, но страны пограничного узла нет в официальном списке."
+    },
+    {
+      "name": "unlock_note_api_outside_list_ban",
+      "value": "API пропустил запрос, но страны пограничного узла нет в официальном списке; при применении списка аккаунты могут блокироваться."
+    },
+    {
+      "name": "unlock_note_claude_code_install",
+      "value": "Адрес установки перенаправляет на сервер загрузок Claude; использование зависит от вердикта Claude API."
+    },
+    {
+      "name": "unlock_note_codex_inherits_api",
+      "value": "Проверяется путь через OpenAI API (Codex с ключом API); при входе через ChatGPT Codex работает через chatgpt.com — см. строку ChatGPT."
+    },
+    {
+      "name": "unlock_note_cursor_vendors",
+      "value": "Cursor скрывает модели по спискам их поставщиков; точный ответ даёт список моделей после входа."
+    },
+    {
+      "name": "unlock_note_gemini_api_no_key",
+      "value": "Без ключа API не сообщает регион; страна, назначенная Google, сверена со списком API. Окончательный ответ даст один вызов generateContent с вашим ключом."
+    },
+    {
+      "name": "unlock_note_gemini_google_country",
+      "value": "Регион — это страна, которую Google сам назначил на странице Gemini; страна аккаунта определяется отдельно."
+    },
+    {
+      "name": "unlock_note_github_trade",
+      "value": "GitHub решает по IP и платёжным данным; анонимно можно сверить только список торговых ограничений, а такие регионы, как Крым, не различить по коду страны."
+    },
+    {
+      "name": "unlock_note_grok_inferred",
+      "value": "grok.com не ответил, поэтому вердикт основан на том, что конечная точка xAI не отказала; её ветка отказа (текст 403) ещё не наблюдалась из запрещённого региона, а выходы в Гонконге и Макао тоже вернули 401 (не проверено)."
+    },
+    {
+      "name": "unlock_note_ios_datacenter",
+      "value": "Конечная точка отнесла этот выход к адресам дата-центров (type=dc); отказывает ли из-за этого приложение, не проверено."
+    },
+    {
+      "name": "unlock_note_tiktok_store",
+      "value": "store_region — регион магазина TikTok; без входа он может отличаться от местоположения адреса."
+    },
+    {
+      "name": "unlock_note_xai_refusal",
+      "value": "Конечная точка xAI вернула свой текст регионального отказа."
+    },
+    {
+      "name": "unlock_partial",
+      "value": "Частично доступно"
+    },
+    {
+      "name": "unlock_reason_blocked",
+      "value": "Заблокировано"
+    },
+    {
+      "name": "unlock_reason_network",
+      "value": "Нет соединения"
+    },
+    {
+      "name": "unlock_reason_originals",
+      "value": "Только оригиналы"
+    },
+    {
+      "name": "unlock_reason_timeout",
+      "value": "Тайм-аут"
+    },
+    {
+      "name": "unlock_rerun",
+      "value": "Проверить снова"
+    },
+    {
+      "name": "unlock_restricted",
+      "value": "Недоступно"
+    },
+    {
+      "name": "unlock_rule_stale",
+      "value": "Правило могло устареть"
+    },
+    {
+      "name": "unlock_run",
+      "value": "Проверить"
+    },
+    {
+      "name": "unlock_running",
+      "value": "Проверка…"
+    },
+    {
+      "name": "unlock_show_details",
+      "value": "Показать подробности"
+    },
+    {
+      "name": "unlock_stop",
+      "value": "Стоп"
+    },
+    {
+      "name": "unlock_title",
+      "value": "Проверка доступа"
+    },
+    {
+      "name": "unlock_undetermined",
+      "value": "Не определено"
+    },
+    {
       "name": "widget_description",
       "value": "Статус подключения, скорость и сценарии"
     },
