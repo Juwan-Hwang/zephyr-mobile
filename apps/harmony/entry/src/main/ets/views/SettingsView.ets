@@ -29,6 +29,7 @@ import {
 } from '../engine/Model';
 import { Subscription as StreamSub } from '../engine/Stream';
 import { ZTerm } from '../generated/ZTerms';
+import { defaultPerApp, PerAppConfig, PerAppMode } from '../app/PerAppProxy';
 
 const LEVELS: LogLevel[] = [LogLevel.DEBUG, LogLevel.INFO, LogLevel.WARNING, LogLevel.ERROR];
 const APPEARANCES: Appearance[] = [Appearance.SYSTEM, Appearance.DARK, Appearance.LIGHT];
@@ -44,6 +45,7 @@ export struct SettingsView {
   @Event onOpenLicenses: () => void = () => {};
   @Event onOpenTrustedWifi: () => void = () => {};
   @Event onOpenLocalProxy: () => void = () => {};
+  @Event onOpenPerApp: () => void = () => {};
 
   @Local mode: ProxyMode = ProxyMode.RULE;
   @Local onDemand: boolean = true;
@@ -64,11 +66,16 @@ export struct SettingsView {
   @Local webrtcLeakProtection: boolean = false;
   /** §27.a 存的内核（可能是从别的设备恢复的 sing-box）。 */
   @Local kernel: KernelKind = KernelKind.MIHOMO;
+  /** M3 分应用代理（平台设置）。 */
+  @Local perApp: PerAppConfig = defaultPerApp();
 
   private subs: StreamSub[] = [];
 
   aboutToAppear(): void {
     const svc = AppServices.get();
+    this.subs.push(svc.settings.perApp.subscribe((c: PerAppConfig) => {
+      this.perApp = c;
+    }));
     this.subs.push(svc.engine.settings().subscribe((s: Settings) => {
       this.onDemand = s.onDemand;
       this.testOnWifiOnly = s.testOnWifiOnly;
@@ -235,6 +242,17 @@ export struct SettingsView {
     .backgroundColor($r('app.color.screen_s4'))
   }
 
+  private perAppValue(): ResourceStr {
+    const n = this.perApp.apps.length;
+    if (this.perApp.mode === PerAppMode.ALLOW && n > 0) {
+      return $r('app.string.hm_per_app_value_allow', n);
+    }
+    if (this.perApp.mode === PerAppMode.DENY && n > 0) {
+      return $r('app.string.hm_per_app_value_deny', n);
+    }
+    return ZTerm.off;
+  }
+
   private engineLabel(): Resource {
     return AppServices.get().engine.kind === 'mock' ? $r('app.string.hm_settings_engine_mock')
       : $r('app.string.hm_settings_engine_native');
@@ -260,6 +278,11 @@ export struct SettingsView {
             subtitle: $r('app.string.settings_trusted_wifi_hint'),
             value: this.trustedWifi.length > 0 ? this.trustedWifi.join(', ') : ZTerm.none,
             onTap: () => this.onOpenTrustedWifi()
+          })
+          ZNavRow({
+            title: $r('app.string.hm_per_app_title'),
+            value: this.perAppValue(),
+            onTap: () => this.onOpenPerApp()
           })
           ZNavRow({
             title: ZTerm.localProxyPort,

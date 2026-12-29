@@ -481,6 +481,78 @@
       "value": "false"
     },
     {
+      "name": "hm_per_app_add_hint",
+      "value": "Bundle name, e.g. com.example.app"
+    },
+    {
+      "name": "hm_per_app_allow",
+      "value": "Only selected apps use the proxy"
+    },
+    {
+      "name": "hm_per_app_allow_empty",
+      "value": "No apps selected yet. All apps keep using the proxy until you add one."
+    },
+    {
+      "name": "hm_per_app_apps",
+      "value": "Apps"
+    },
+    {
+      "name": "hm_per_app_deny",
+      "value": "Selected apps bypass the proxy"
+    },
+    {
+      "name": "hm_per_app_duplicate",
+      "value": "Already in the list"
+    },
+    {
+      "name": "hm_per_app_footer",
+      "value": "Decides which apps enter the VPN tunnel (system VPN lists), separate from rules. Zephyr itself never goes through the tunnel."
+    },
+    {
+      "name": "hm_per_app_full",
+      "value": "Up to 200 apps"
+    },
+    {
+      "name": "hm_per_app_invalid",
+      "value": "Not a valid bundle name"
+    },
+    {
+      "name": "hm_per_app_mode",
+      "value": "Mode"
+    },
+    {
+      "name": "hm_per_app_off",
+      "value": "Off: all apps"
+    },
+    {
+      "name": "hm_per_app_pick",
+      "value": "Choose from installed apps"
+    },
+    {
+      "name": "hm_per_app_pick_unavailable",
+      "value": "The system app picker isn’t available in this build. Enter bundle names instead."
+    },
+    {
+      "name": "hm_per_app_reconnect",
+      "value": "Takes effect after you reconnect."
+    },
+    {
+      "name": "hm_per_app_self",
+      "value": "Zephyr itself always bypasses the tunnel"
+    },
+    {
+      "name": "hm_per_app_title",
+      "value": "Per-app proxy"
+    },
+    {
+      "name": "hm_per_app_value_allow",
+      "value": "Only %1$d apps"
+    },
+    {
+      "name": "hm_per_app_value_deny",
+      "value": "%1$d apps bypass"
+    },
+    {
       "name": "hm_rules_test",
       "value": "Test"
     },

@@ -18,6 +18,8 @@ import { ToastCenter, ToastEvent } from './ToastCenter';
 import { screenReaderOn } from '../common/A11y';
 import { AutoUpdateEnv, AutoUpdateTarget, SubscriptionAutoUpdate } from './SubscriptionAutoUpdate';
 import { Settings } from '../engine/Model';
+import { PerAppLists, PerAppProxy } from './PerAppProxy';
+import { bundleManager } from '@kit.AbilityKit';
 
 export const ENGINE_KEY: string = 'zephyr.engine';
 export const VPN_KEY: string = 'zephyr.vpn';
@@ -47,6 +49,9 @@ export class AppServices {
     this.settings = settings;
     this.vpn = vpn;
     this.connection = new ConnectionCoordinator(engine, vpn);
+    // M3 分应用代理：连接时按当前名单写进启动意图（需重连生效）。
+    const self = AppServices.selfBundle();
+    this.connection.perAppLists = (): PerAppLists => PerAppProxy.lists(settings.perApp.value, self);
     // 真实引擎：热重载 / 意图改写经 VpnController 的跨进程文件（§16.b③）。
     if (engine instanceof NativeEngine && vpn !== undefined) {
       (engine as NativeEngine).setRuntimeHooks(new VpnRuntimeHooks(vpn));
@@ -64,6 +69,15 @@ export class AppServices {
       this.autoUpdate.start(engine.connectionState());
     } else {
       this.autoUpdate = undefined;
+    }
+  }
+
+  /** 本 App 的 bundleName（分应用名单里剔除自身）；取不到时空串。 */
+  static selfBundle(): string {
+    try {
+      return bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).name;
+    } catch (e) {
+      return '';
     }
   }
 

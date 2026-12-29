@@ -20,6 +20,7 @@ import { ZephyrEngine, ZephyrError } from '../engine/ZephyrEngine';
 import { VpnPhase } from '../vpn/StartIntent';
 import { VpnController, VpnState } from '../vpn/VpnController';
 import { Liveness, ReconnectAction } from '../vpn/Reconnect';
+import { PerAppLists } from './PerAppProxy';
 
 function errorFromInfo(info: ZephyrErrorInfo | undefined): ZephyrError {
   if (info === undefined) {
@@ -39,6 +40,8 @@ export class ConnectionCoordinator {
   private settingsSub: StreamSub | undefined = undefined;
   private lastOnDemand: boolean | undefined = undefined;
   private reconnectTimer: number = -1;
+  /** M3 分应用代理：连接时取当前生效名单（AppServices 接上 SettingsStore.perApp）；未接 = 不分应用。 */
+  perAppLists: (() => PerAppLists) | undefined = undefined;
   /** 本会话里由 UI 发起过重拉、还没看到结果：重试无用时才把失败交给首页（冷启动读到的旧失败不弹）。 */
   private resuming: boolean = false;
 
@@ -106,7 +109,11 @@ export class ConnectionCoordinator {
       const mode = this.engine.connectionState().value.mode;
       const settings = this.engine.settings().value;
       await this.ensureCredential();
-      await vpn.start({ mode: mode, settings: settings, auto: false, allowSimulated: this.engine.kind === 'mock' });
+      const apps = this.perAppLists !== undefined ? this.perAppLists() : undefined;
+      await vpn.start({
+        mode: mode, settings: settings, auto: false, allowSimulated: this.engine.kind === 'mock',
+        excludedApps: apps === undefined ? [] : apps.excluded, allowedApps: apps === undefined ? [] : apps.allowed
+      });
       const gen = vpn.state().value.generation;
       if (vpn.state().value.phase === VpnPhase.RUNNING) {
         await this.engineConnect();

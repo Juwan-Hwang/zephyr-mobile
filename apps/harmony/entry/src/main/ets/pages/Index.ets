@@ -21,6 +21,7 @@ import {
   ROUTE_LICENSES,
   ROUTE_LOGS,
   ROUTE_LOCAL_PROXY,
+  ROUTE_PER_APP,
   ROUTE_TRUSTED_WIFI,
   ROUTE_NODES,
   ROUTE_RULES,
@@ -41,6 +42,7 @@ import { OnboardingView } from '../views/OnboardingView';
 import { Onboarding } from '../app/Onboarding';
 import { TrustedWifiPage } from './TrustedWifiPage';
 import { LocalProxyPage } from './LocalProxyPage';
+import { PerAppPage } from './PerAppPage';
 import { LicensesPage } from './LicensesPage';
 import { TodayPage } from './TodayPage';
 import { ZTerm } from '../generated/ZTerms';
@@ -320,7 +322,8 @@ struct Index {
             onOpenLogs: () => this.push(ROUTE_LOGS, BackTo.PARENT),
             onOpenLicenses: () => this.push(ROUTE_LICENSES, BackTo.PARENT),
             onOpenTrustedWifi: () => this.push(ROUTE_TRUSTED_WIFI, BackTo.PARENT),
-            onOpenLocalProxy: () => this.push(ROUTE_LOCAL_PROXY, BackTo.PARENT)
+            onOpenLocalProxy: () => this.push(ROUTE_LOCAL_PROXY, BackTo.PARENT),
+            onOpenPerApp: () => this.push(ROUTE_PER_APP, BackTo.PARENT)
           })
             .layoutWeight(1)
         }
@@ -335,6 +338,8 @@ struct Index {
       TrustedWifiPage()
     } else if (name === ROUTE_LOCAL_PROXY) {
       LocalProxyPage()
+    } else if (name === ROUTE_PER_APP) {
+      PerAppPage()
     } else if (name === ROUTE_TODAY) {
       TodayPage()
     }

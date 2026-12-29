@@ -8,7 +8,8 @@
  */
 import { copySettings, ConnectionState, ErrorCode, ProxyMode, Settings } from '../engine/Model';
 import { SettingsCodec } from '../engine/SettingsCodec';
-import { Subscription as StreamSub } from '../engine/Stream';
+import { StateStream, Subscription as StreamSub } from '../engine/Stream';
+import { defaultPerApp, PER_APP_KEY, PerAppConfig, PerAppProxy } from './PerAppProxy';
 import { ZephyrEngine, ZephyrError } from '../engine/ZephyrEngine';
 
 export interface KeyValueBackend {
@@ -41,6 +42,8 @@ export class SettingsStore {
   private persisted: string;
   private persistedMode: ProxyMode;
   private modeSub: StreamSub | undefined = undefined;
+  /** M3 分应用代理（平台设置，不进核心 Settings）。 */
+  readonly perApp: StateStream<PerAppConfig> = new StateStream<PerAppConfig>(defaultPerApp());
 
   constructor(engine: ZephyrEngine, backend: KeyValueBackend) {
     this.engine = engine;
@@ -70,7 +73,22 @@ export class SettingsStore {
       // 同上。
     }
     this.persistedMode = this.engine.connectionState().value.mode;
+    try {
+      this.perApp.value = PerAppProxy.decode(await this.backend.get(PER_APP_KEY));
+    } catch (e) {
+      // 读失败：默认（关闭）。
+    }
     this.watchMode();
+  }
+
+  /** 分应用代理改动：先写盘，成功再发布（失败抛 internal，页面提示，值不变）。 */
+  async updatePerApp(next: PerAppConfig): Promise<void> {
+    try {
+      await this.backend.put(PER_APP_KEY, PerAppProxy.encode(next));
+    } catch (e) {
+      throw new ZephyrError(ErrorCode.INTERNAL, 'per-app write failed');
+    }
+    this.perApp.value = next;
   }
 
   /** 页面改设置的唯一入口：全量写回 next。写盘失败回滚并抛 ZephyrError(internal)。 */

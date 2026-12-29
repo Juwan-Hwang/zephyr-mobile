@@ -477,6 +477,78 @@
       "value": "true"
     },
     {
+      "name": "hm_per_app_add_hint",
+      "value": "包名，如 com.example.app"
+    },
+    {
+      "name": "hm_per_app_allow",
+      "value": "仅所选应用走代理"
+    },
+    {
+      "name": "hm_per_app_allow_empty",
+      "value": "还没有选择应用：添加之前，所有应用照常走代理。"
+    },
+    {
+      "name": "hm_per_app_apps",
+      "value": "应用"
+    },
+    {
+      "name": "hm_per_app_deny",
+      "value": "所选应用不走代理"
+    },
+    {
+      "name": "hm_per_app_duplicate",
+      "value": "已在列表中"
+    },
+    {
+      "name": "hm_per_app_footer",
+      "value": "决定哪些应用进入 VPN 隧道（系统 VPN 名单），与规则无关。Zephyr 自身始终不走隧道。"
+    },
+    {
+      "name": "hm_per_app_full",
+      "value": "最多 200 个应用"
+    },
+    {
+      "name": "hm_per_app_invalid",
+      "value": "包名格式不正确"
+    },
+    {
+      "name": "hm_per_app_mode",
+      "value": "模式"
+    },
+    {
+      "name": "hm_per_app_off",
+      "value": "关闭（所有应用）"
+    },
+    {
+      "name": "hm_per_app_pick",
+      "value": "从已安装应用中选择"
+    },
+    {
+      "name": "hm_per_app_pick_unavailable",
+      "value": "此版本无法使用系统应用选择器，请手动输入包名。"
+    },
+    {
+      "name": "hm_per_app_reconnect",
+      "value": "重新连接后生效"
+    },
+    {
+      "name": "hm_per_app_self",
+      "value": "Zephyr 自身始终不走隧道"
+    },
+    {
+      "name": "hm_per_app_title",
+      "value": "分应用代理"
+    },
+    {
+      "name": "hm_per_app_value_allow",
+      "value": "仅 %1$d 个应用"
+    },
+    {
+      "name": "hm_per_app_value_deny",
+      "value": "%1$d 个应用不走代理"
+    },
+    {
       "name": "hm_rules_test",
       "value": "测试"
     },

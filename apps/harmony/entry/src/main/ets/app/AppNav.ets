@@ -17,6 +17,8 @@ export const ROUTE_LICENSES: string = 'licenses';
 /** 设置里的受信任 Wi‑Fi / 本地代理端口（M1-14）。 */
 export const ROUTE_TRUSTED_WIFI: string = 'trustedWifi';
 export const ROUTE_LOCAL_PROXY: string = 'localProxy';
+/** 设置里的分应用代理（M3，鸿蒙平台扩展）。 */
+export const ROUTE_PER_APP: string = 'perApp';
 /** 今日卡（M1-9），首页流量卡“今日 X”进入。 */
 export const ROUTE_TODAY: string = 'today';
 

@@ -59,6 +59,8 @@ export interface VpnStartOptions {
   /** Mock 引擎 / 调试允许无内核的模拟连接；真实引擎传 false。 */
   allowSimulated: boolean;
   excludedApps?: string[];
+  /** M3 分应用“仅所选应用走代理”（非空时 excludedApps 不生效）。 */
+  allowedApps?: string[];
 }
 
 function errorCodeOf(s: string | undefined): ErrorCode {
@@ -173,6 +175,7 @@ export class VpnController {
       mtu: opts.settings.tun.mtu,
       ipv6: opts.settings.tun.ipv6,
       excludedApps: opts.excludedApps === undefined ? [] : opts.excludedApps,
+      allowedApps: opts.allowedApps === undefined ? [] : opts.allowedApps,
       allowSimulated: opts.allowSimulated,
       dns: VpnController.intentDns(opts.settings),
       tunStack: opts.settings.tun.stack,

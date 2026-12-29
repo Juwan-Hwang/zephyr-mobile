@@ -91,6 +91,8 @@ export interface StartIntent {
   ipv6: boolean;
   /** 额外不走隧道的应用（bundleName）；自身 bundle 由扩展另加，不在这里。 */
   excludedApps: string[];
+  /** M3 分应用代理“仅所选应用走代理”：非空时 VpnConfig.trustedApplications = 它（excludedApps 不再生效）；缺省 = 空。 */
+  allowedApps?: string[];
   /** 没有原生内核时允许“模拟连接”（Mock 引擎 / 调试）。Release + 真实引擎一律 false：没有隧道就不能说已连接。 */
   allowSimulated: boolean;
   dns?: IntentDns;
@@ -112,6 +114,7 @@ export interface StartIntentInput {
   mtu: number;
   ipv6: boolean;
   excludedApps: string[];
+  allowedApps?: string[];
   allowSimulated: boolean;
   dns?: IntentDns;
   tunStack?: string;
@@ -209,6 +212,7 @@ export class StartIntentStore {
       mtu: o.mtu,
       ipv6: o.ipv6,
       excludedApps: o.excludedApps.slice(),
+      allowedApps: isStringArray(o.allowedApps) ? (o.allowedApps as string[]).slice() : [],
       allowSimulated: o.allowSimulated,
       dns: decodeDns(o.dns),
       tunStack: decodeStack(o.tunStack),
@@ -241,6 +245,7 @@ export class StartIntentStore {
       mtu: input.mtu,
       ipv6: input.ipv6,
       excludedApps: input.excludedApps.slice(),
+      allowedApps: input.allowedApps === undefined ? [] : input.allowedApps.slice(),
       allowSimulated: input.allowSimulated,
       dns: decodeDns(input.dns),
       tunStack: decodeStack(input.tunStack),
@@ -271,6 +276,7 @@ export class StartIntentStore {
       mtu: cur.mtu,
       ipv6: cur.ipv6,
       excludedApps: cur.excludedApps.slice(),
+      allowedApps: cur.allowedApps === undefined ? [] : cur.allowedApps.slice(),
       allowSimulated: cur.allowSimulated,
       dns: decodeDns(patch.dns),
       tunStack: cur.tunStack,
@@ -304,6 +310,7 @@ export class StartIntentStore {
       mtu: cur === undefined ? 1500 : cur.mtu,
       ipv6: cur === undefined ? false : cur.ipv6,
       excludedApps: cur === undefined ? [] : cur.excludedApps,
+      allowedApps: cur === undefined ? [] : cur.allowedApps,
       allowSimulated: cur === undefined ? false : cur.allowSimulated,
       dns: cur === undefined ? undefined : cur.dns,
       tunStack: cur === undefined ? undefined : cur.tunStack,
