@@ -1,0 +1,343 @@
+{
+ "source": "Zephyr apps/desktop/src/ui/unlock/model.js @ 44e89020",
+ "services": [
+  {
+   "id": "chatgpt",
+   "name": "ChatGPT",
+   "group": "chat",
+   "surface": "web",
+   "mark": "G",
+   "hue": 160,
+   "logo": {
+    "light": "chatgpt-light.svg",
+    "dark": "chatgpt-dark.svg",
+    "fit": "glyph"
+   }
+  },
+  {
+   "id": "chatgpt_ios",
+   "name": "ChatGPT iOS",
+   "group": "chat",
+   "surface": "app",
+   "mark": "G",
+   "hue": 160,
+   "logo": {
+    "light": "chatgpt-light.svg",
+    "dark": "chatgpt-dark.svg",
+    "fit": "glyph"
+   }
+  },
+  {
+   "id": "openai_api",
+   "name": "OpenAI API",
+   "group": "chat",
+   "surface": "api",
+   "mark": "O",
+   "hue": 160,
+   "logo": {
+    "light": "openai-light.svg",
+    "dark": "openai-dark.svg",
+    "fit": "padded"
+   }
+  },
+  {
+   "id": "claude",
+   "name": "Claude",
+   "group": "chat",
+   "surface": "web",
+   "mark": "C",
+   "hue": 22,
+   "logo": {
+    "light": "claude.svg",
+    "dark": "claude.svg",
+    "fit": "glyph"
+   }
+  },
+  {
+   "id": "anthropic_api",
+   "name": "Claude API",
+   "group": "chat",
+   "surface": "api",
+   "mark": "A",
+   "hue": 22,
+   "logo": {
+    "light": "anthropic-light.svg",
+    "dark": "anthropic-dark.svg",
+    "fit": "wide"
+   }
+  },
+  {
+   "id": "gemini",
+   "name": "Gemini",
+   "group": "chat",
+   "surface": "web",
+   "mark": "G",
+   "hue": 220,
+   "logo": {
+    "light": "gemini.svg",
+    "dark": "gemini.svg",
+    "fit": "glyph"
+   }
+  },
+  {
+   "id": "gemini_api",
+   "name": "Gemini API / AI Studio",
+   "group": "chat",
+   "surface": "api",
+   "mark": "G",
+   "hue": 220,
+   "logo": {
+    "light": "ai-studio.png",
+    "dark": "ai-studio.png",
+    "fit": "glyph"
+   }
+  },
+  {
+   "id": "copilot",
+   "name": "Microsoft Copilot",
+   "group": "chat",
+   "surface": "web",
+   "mark": "M",
+   "hue": 200,
+   "logo": {
+    "light": "copilot.png",
+    "dark": "copilot.png",
+    "fit": "padded"
+   }
+  },
+  {
+   "id": "grok",
+   "name": "Grok",
+   "group": "chat",
+   "surface": "web",
+   "mark": "X",
+   "hue": 250,
+   "logo": {
+    "light": "grok-light.svg",
+    "dark": "grok-dark.svg",
+    "fit": "glyph"
+   }
+  },
+  {
+   "id": "codex",
+   "name": "Codex CLI",
+   "group": "dev",
+   "surface": "cli",
+   "mark": "Cx",
+   "hue": 160,
+   "logo": {
+    "light": "openai-light.svg",
+    "dark": "openai-dark.svg",
+    "fit": "padded"
+   }
+  },
+  {
+   "id": "claude_code",
+   "name": "Claude Code",
+   "group": "dev",
+   "surface": "cli",
+   "mark": "CC",
+   "hue": 22,
+   "logo": {
+    "light": "claude-code.png",
+    "dark": "claude-code.png",
+    "fit": "tile"
+   }
+  },
+  {
+   "id": "antigravity",
+   "name": "Google Antigravity",
+   "group": "dev",
+   "surface": "ide",
+   "mark": "Ag",
+   "hue": 220,
+   "logo": {
+    "light": "antigravity-light.svg",
+    "dark": "antigravity-dark.svg",
+    "fit": "padded"
+   }
+  },
+  {
+   "id": "github_copilot",
+   "name": "GitHub Copilot",
+   "group": "dev",
+   "surface": "ide",
+   "mark": "GH",
+   "hue": 270,
+   "logo": {
+    "light": "github-light.svg",
+    "dark": "github-dark.svg",
+    "fit": "glyph"
+   }
+  },
+  {
+   "id": "windsurf",
+   "name": "Windsurf",
+   "group": "dev",
+   "surface": "ide",
+   "mark": "W",
+   "hue": 185,
+   "logo": {
+    "light": "windsurf-light.svg",
+    "dark": "windsurf-dark.svg",
+    "fit": "glyph"
+   }
+  },
+  {
+   "id": "cursor",
+   "name": "Cursor",
+   "group": "dev",
+   "surface": "ide",
+   "mark": "Cu",
+   "hue": 0,
+   "logo": {
+    "light": "cursor-light.svg",
+    "dark": "cursor-dark.svg",
+    "fit": "glyph"
+   }
+  },
+  {
+   "id": "netflix",
+   "name": "Netflix",
+   "group": "stream",
+   "surface": "stream",
+   "mark": "N",
+   "hue": 355,
+   "logo": {
+    "light": "netflix.svg",
+    "dark": "netflix.svg",
+    "fit": "bare"
+   }
+  },
+  {
+   "id": "disney",
+   "name": "Disney+",
+   "group": "stream",
+   "surface": "stream",
+   "mark": "D+",
+   "hue": 230,
+   "logo": {
+    "light": "disney-plus.png",
+    "dark": "disney-plus.png",
+    "fit": "tile"
+   }
+  },
+  {
+   "id": "youtube_premium",
+   "name": "YouTube Premium",
+   "group": "stream",
+   "surface": "stream",
+   "mark": "YT",
+   "hue": 0,
+   "logo": {
+    "light": "youtube.svg",
+    "dark": "youtube.svg",
+    "fit": "glyph"
+   }
+  },
+  {
+   "id": "prime_video",
+   "name": "Prime Video",
+   "group": "stream",
+   "surface": "stream",
+   "mark": "PV",
+   "hue": 200,
+   "logo": {
+    "light": "prime-video.png",
+    "dark": "prime-video.png",
+    "fit": "tile"
+   }
+  },
+  {
+   "id": "tiktok",
+   "name": "TikTok",
+   "group": "stream",
+   "surface": "stream",
+   "mark": "Tk",
+   "hue": 330,
+   "logo": {
+    "light": "tiktok-light.svg",
+    "dark": "tiktok-dark.svg",
+    "fit": "glyph"
+   }
+  },
+  {
+   "id": "bbc_iplayer",
+   "name": "BBC iPlayer",
+   "group": "stream",
+   "surface": "stream",
+   "mark": "BBC",
+   "hue": 320,
+   "logo": {
+    "light": "bbc-iplayer.svg",
+    "dark": "bbc-iplayer.svg",
+    "fit": "glyph"
+   }
+  },
+  {
+   "id": "abema",
+   "name": "Abema",
+   "group": "stream",
+   "surface": "stream",
+   "mark": "Ab",
+   "hue": 140,
+   "logo": {
+    "light": "abema-light.svg",
+    "dark": "abema-dark.svg",
+    "fit": "wide"
+   }
+  },
+  {
+   "id": "bilibili_hmt",
+   "name": "Bilibili HK/MO/TW",
+   "group": "stream",
+   "surface": "stream",
+   "mark": "B",
+   "hue": 195,
+   "logo": {
+    "light": "bilibili.svg",
+    "dark": "bilibili.svg",
+    "fit": "glyph"
+   }
+  },
+  {
+   "id": "bilibili_tw",
+   "name": "Bilibili Taiwan",
+   "group": "stream",
+   "surface": "stream",
+   "mark": "B",
+   "hue": 195,
+   "logo": {
+    "light": "bilibili.svg",
+    "dark": "bilibili.svg",
+    "fit": "glyph"
+   }
+  },
+  {
+   "id": "bahamut",
+   "name": "巴哈姆特動畫瘋",
+   "group": "stream",
+   "surface": "stream",
+   "mark": "巴",
+   "hue": 205,
+   "logo": {
+    "light": "bahamut.png",
+    "dark": "bahamut.png",
+    "fit": "tile"
+   }
+  },
+  {
+   "id": "viu",
+   "name": "Viu",
+   "group": "stream",
+   "surface": "stream",
+   "mark": "V",
+   "hue": 45,
+   "logo": {
+    "light": "viu.png",
+    "dark": "viu.png",
+    "fit": "glyph"
+   }
+  }
+ ]
+}

@@ -36,4 +36,4 @@ iOS provider message: probeOpen(defFile) -> {port,user,pass,id}; probeClose(id)
 - A：§24、core-mobile `unlock` 模块（含共享样本，对拍 tests/fixtures/contract/check-results.json）、Go 两个导出、ohos/iOS/Android 交叉编译 CI、THIRD_PARTY（webpki-root-certs 为 CDLA-Permissive-2.0，aws-lc 为 Apache-2.0/ISC）。
 - B iOS / C Android / D 鸿蒙：provider message 或进程内调用、节点详情的「解锁检测」面板、Mock（同种子同结果）。
 - 规则漂移：继续由桌面 unlock-drift.yml 每天检测，移动端跟着子模块升级同步，不另建工作流。
-- Logo：SOURCES.md 写明这些是各品牌商标，**不受 Zephyr MIT 许可覆盖**，多家要求使用前先获许可（Netflix 还禁止把 N 放进容器）。移动端复制时要连同 SOURCES.md 一起带上，在 THIRD_PARTY_NOTICES 里注明「名义性使用、无关联」，遵守 `bare` 等展示规则。商店上架前由用户确认是否接受这个风险；否则改用中性字母图标。
+- Logo：SOURCES.md 写明这些是各品牌商标，**不受 Zephyr MIT 许可覆盖**，多家要求使用前先获许可（Netflix 还禁止把 N 放进容器）。移动端复制时要连同 SOURCES.md 一起带上，在 THIRD_PARTY_NOTICES 里注明「名义性使用、无关联」，遵守 `bare` 等展示规则。所有者 2026-12-29 决定与桌面一致直接使用，文件在 `contract/unlock-logos/`。

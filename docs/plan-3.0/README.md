@@ -17,7 +17,7 @@
 - sing-box 渲染器（`runtimeConfigFor(kernel = singbox)` / `singboxRendererAvailable()`，§27.e）：**阻塞于桌面 `crates/kernel` 进入 Zephyr 公开仓库 main**，之后升子模块再接；在此之前各端都不显示 sing-box 选项。
 - iOS 上 sing-box：**阻塞于 B 的 PacketTunnel 内存实测**（合并 .a +52 MiB）。
 - sing-box 合并变体能否随 App 分发（GPL-3.0-or-later + 名称条款，§27.g）：**等用户做许可决定**。
-- 文案（§24 / §26 / §27 / §28 各端提议在 #1）：等用户选定后进 glossary。
+- 文案（§24 / §26 / §27 / §28）：已定稿，见 `contract/i18n/copy-3.0.md`（2026-12-29，所有者授权 A 定）；各端对齐。
 - 鸿蒙 sing-box（3.x）：A 侧 series 加 `ohos`、`tunName()` 兜底、CI `ohos-singbox`；D 侧 C 回调与网卡推送；需真机。
 
 ## 0. 现状（截至 2026-12-28）
@@ -25,7 +25,7 @@
 - iOS（B）：最后提交 11-26。欠 §23.a 默认 fallback 改空、§23.c 日志行、`floating-bar-dark` 备用参考图、`requiresObjCLinking: false`；真机清单 R P0-4 / P1-7 未测。
 - Android（C）：最后提交 11-27。代码基本齐，缺 keystore、R8 正式包验证、真机回归、D7 评估。
 - 鸿蒙（D）：#246 draft、CI 绿，M0–M4 未勾；napi 核心（M2）、VPN 通路（M1）未接；AGC 云调试连不上真机。
-- 等用户：签名材料（D2 / D5 / D6、iOS 证书与 ASC Key）、D4、设置页文案选定。
+- 等用户：签名材料（D2 / D5 / D6、iOS 证书与 ASC Key）、D4。
 
 ## 1. 优先级与里程碑
 | 批次 | 内容 | 设计 |
