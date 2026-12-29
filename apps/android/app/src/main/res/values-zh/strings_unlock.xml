@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="unlock_title">解锁检测</string>
     <string name="unlock_run">检测</string>
     <string name="unlock_rerun">重新检测</string>
     <string name="unlock_stop">停止</string>
     <string name="unlock_running">检测中</string>
-    <string name="unlock_none">还没有检测</string>
     <string name="unlock_failed">检测失败</string>
     <string name="unlock_group_ai">AI 对话</string>
     <string name="unlock_group_streaming">流媒体</string>
@@ -34,4 +33,11 @@
     <string name="unlock_note_grok_inferred">grok.com 没有给出回应，结论依据是 xAI 接口没有拒绝；该接口的拒绝分支（403 文案）尚未在被拒地区见到，香港、澳门出口同样返回 401（未核实）。</string>
     <string name="unlock_note_cursor_vendors">Cursor 会按各模型厂商的名单隐藏模型；准确结论需要登录后查看模型列表。</string>
     <string name="unlock_note_tiktok_store">store_region 是 TikTok 的商店地区；未登录时可能与地址所在地不同。</string>
+    <string name="unlock_entry_title">检测 AI 与流媒体解锁</string>
+    <plurals name="unlock_entry_count">
+        <item quantity="other">%1$d 项服务</item>
+    </plurals>
+    <!-- copy-3.0 §24 定稿；Android 不连接也能检测，暂未使用，保留与 iOS/鸿蒙对齐。 -->
+    <string name="unlock_needs_connection" tools:ignore="UnusedResources">连接后可检测</string>
+    <string name="unlock_pending_note">人机验证、WAF 拦截、限流和网络错误都不说明地区。稍后再试，或换个节点检测。</string>
 </resources>

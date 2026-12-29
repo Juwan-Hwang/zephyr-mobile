@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="unlock_title">Проверка доступа</string>
     <string name="unlock_run">Проверить</string>
     <string name="unlock_rerun">Проверить снова</string>
     <string name="unlock_stop">Стоп</string>
     <string name="unlock_running">Проверка</string>
-    <string name="unlock_none">Ещё не проверено</string>
     <string name="unlock_failed">Ошибка проверки</string>
     <string name="unlock_group_ai">ИИ-чат</string>
     <string name="unlock_group_streaming">Стриминг</string>
@@ -34,4 +33,14 @@
     <string name="unlock_note_grok_inferred">grok.com не ответил, поэтому вердикт основан на том, что конечная точка xAI не отказала; её ветка отказа (текст 403) ещё не наблюдалась из запрещённого региона, а выходы в Гонконге и Макао тоже вернули 401 (не проверено).</string>
     <string name="unlock_note_cursor_vendors">Cursor скрывает модели по спискам их поставщиков; точный ответ даёт список моделей после входа.</string>
     <string name="unlock_note_tiktok_store">store_region — регион магазина TikTok; без входа он может отличаться от местоположения адреса.</string>
+    <string name="unlock_entry_title">Проверить ИИ и стриминг</string>
+    <plurals name="unlock_entry_count">
+        <item quantity="one">Сервисов: %1$d</item>
+        <item quantity="few">Сервисов: %1$d</item>
+        <item quantity="many">Сервисов: %1$d</item>
+        <item quantity="other">Сервисов: %1$d</item>
+    </plurals>
+    <!-- copy-3.0 §24 定稿；Android 不连接也能检测，暂未使用，保留与 iOS/鸿蒙对齐。 -->
+    <string name="unlock_needs_connection" tools:ignore="UnusedResources">Подключитесь, чтобы проверить</string>
+    <string name="unlock_pending_note">Проверки на бота, блокировки WAF, ограничения частоты и сетевые ошибки ничего не говорят о регионе. Проверьте позже или через другой узел.</string>
 </resources>

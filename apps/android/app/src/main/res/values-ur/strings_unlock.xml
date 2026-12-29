@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="unlock_title">رسائی کی جانچ</string>
     <string name="unlock_run">جانچیں</string>
     <string name="unlock_rerun">دوبارہ جانچیں</string>
     <string name="unlock_stop">روکیں</string>
     <string name="unlock_running">جانچ جاری ہے</string>
-    <string name="unlock_none">ابھی جانچا نہیں گیا</string>
     <string name="unlock_failed">جانچ ناکام</string>
     <string name="unlock_group_ai">AI چیٹ</string>
     <string name="unlock_group_streaming">اسٹریمنگ</string>
@@ -34,4 +33,12 @@
     <string name="unlock_note_grok_inferred">grok.com نے کوئی جواب نہیں دیا، اس لیے نتیجہ اس بات پر ہے کہ xAI اینڈپوائنٹ نے انکار نہیں کیا؛ اس اینڈپوائنٹ کی انکار والی شاخ (403 متن) ابھی کسی مسترد علاقے سے نہیں دیکھی گئی، اور ہانگ کانگ اور مکاؤ کے ایگزٹس نے بھی 401 لوٹایا (غیر تصدیق شدہ)۔</string>
     <string name="unlock_note_cursor_vendors">Cursor ماڈل فراہم کنندگان کی فہرستوں کے مطابق ماڈلز چھپاتا ہے؛ درست جواب کے لیے سائن اِن کے بعد ماڈلز کی فہرست درکار ہے۔</string>
     <string name="unlock_note_tiktok_store">store_region ٹک ٹاک کا اسٹور علاقہ ہے؛ سائن اِن کے بغیر یہ ایڈریس کے مقام سے مختلف ہو سکتا ہے۔</string>
+    <string name="unlock_entry_title">AI اور اسٹریمنگ جانچیں</string>
+    <plurals name="unlock_entry_count">
+        <item quantity="one">\u2068%1$d\u2069 سروس</item>
+        <item quantity="other">\u2068%1$d\u2069 سروسز</item>
+    </plurals>
+    <!-- copy-3.0 §24 定稿；Android 不连接也能检测，暂未使用，保留与 iOS/鸿蒙对齐。 -->
+    <string name="unlock_needs_connection" tools:ignore="UnusedResources">جانچنے کے لیے کنیکٹ کریں</string>
+    <string name="unlock_pending_note">بوٹ تصدیق، WAF رکاوٹ، شرح کی حد اور نیٹ ورک کی خرابیاں علاقے کے بارے میں کچھ نہیں بتاتیں۔ بعد میں یا کسی دوسرے نوڈ سے دوبارہ جانچیں۔</string>
 </resources>

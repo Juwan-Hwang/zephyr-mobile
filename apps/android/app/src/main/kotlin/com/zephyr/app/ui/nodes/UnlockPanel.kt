@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.zephyr.app.R
 import com.zephyr.design.components.ZDivider
 import com.zephyr.design.components.ZListGroup
+import com.zephyr.design.components.ZSettingsRow
 import com.zephyr.design.components.ZText
 import com.zephyr.design.components.zPressable
 import com.zephyr.design.theme.ZTheme
@@ -108,33 +110,41 @@ fun UnlockPanel(
     val c = ZTheme.colors
     val running = phase == UnlockPhase.RUNNING
     Column(modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ZText(stringResource(R.string.unlock_title), Modifier.weight(1f).semantics { heading() }, style = ZTheme.type.sectionLabel, color = c.text2)
-            val action = stringResource(
-                when {
-                    running -> R.string.unlock_stop
-                    results.isEmpty() -> R.string.unlock_run
-                    else -> R.string.unlock_rerun
-                },
-            )
-            ZText(
-                action,
-                Modifier.defaultMinSize(minHeight = 48.dp).zPressable(onClick = if (running) onStop else onRun).padding(horizontal = 12.dp, vertical = 14.dp),
-                style = ZTheme.type.footnote, color = c.accentText,
-            )
-        }
-        val status = when {
-            running -> R.string.unlock_running to c.text3
-            phase == UnlockPhase.FAILED -> R.string.unlock_failed to c.dangerText
-            results.isEmpty() -> R.string.unlock_none to c.text3
+        ZText(
+            stringResource(R.string.unlock_title),
+            Modifier.padding(start = 22.dp, end = 22.dp, bottom = 6.dp).semantics { heading() },
+            style = ZTheme.type.sectionLabel, color = c.text2,
+        )
+        // copy-3.0 §24 入口：标题跟桌面 unlockEntryIdle，副标题是状态或服务数（unlockEntryIdleHint）。
+        // Android 不连接也能检测（ProbeListenerHost），所以没有「连接后可检测」状态。
+        val subtitle = when {
+            running -> stringResource(R.string.unlock_running)
+            phase == UnlockPhase.FAILED -> stringResource(R.string.unlock_failed)
+            catalog.isNotEmpty() -> pluralStringResource(R.plurals.unlock_entry_count, catalog.size, catalog.size)
             else -> null
         }
-        if (status != null) {
-            ZText(stringResource(status.first), Modifier.padding(start = 22.dp, end = 22.dp, bottom = 8.dp), style = ZTheme.type.footnote, color = status.second)
+        ZListGroup {
+            ZSettingsRow(
+                stringResource(R.string.unlock_entry_title),
+                subtitle = subtitle,
+                trailing = {
+                    val action = stringResource(
+                        when {
+                            running -> R.string.unlock_stop
+                            results.isEmpty() -> R.string.unlock_run
+                            else -> R.string.unlock_rerun
+                        },
+                    )
+                    ZText(
+                        action,
+                        Modifier.defaultMinSize(minHeight = 48.dp).zPressable(onClick = if (running) onStop else onRun)
+                            .padding(horizontal = 8.dp, vertical = 14.dp),
+                        style = ZTheme.type.body, color = c.accentText,
+                    )
+                },
+            )
         }
+        Spacer(Modifier.height(8.dp))
         val rows = unlockRows(catalog, results)
         UnlockCategory.entries.forEach { cat ->
             val group = rows.filter { it.category == cat }
@@ -151,6 +161,14 @@ fun UnlockPanel(
                 }
             }
             Spacer(Modifier.height(8.dp))
+        }
+        if (phase != UnlockPhase.FAILED && results.any { it.verdict == UnlockVerdict.UNDETERMINED }) {
+            // 桌面 unlockPendingExplain：待定不代表地区受限。
+            ZText(
+                stringResource(R.string.unlock_pending_note),
+                Modifier.padding(start = 22.dp, end = 22.dp, bottom = 8.dp),
+                style = ZTheme.type.footnote, color = c.text3,
+            )
         }
     }
 }

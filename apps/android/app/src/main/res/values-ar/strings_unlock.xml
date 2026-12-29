@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="unlock_title">فحص إتاحة الخدمات</string>
     <string name="unlock_run">فحص</string>
     <string name="unlock_rerun">إعادة الفحص</string>
     <string name="unlock_stop">إيقاف</string>
     <string name="unlock_running">جارٍ الفحص</string>
-    <string name="unlock_none">لم يُفحص بعد</string>
     <string name="unlock_failed">فشل الفحص</string>
     <string name="unlock_group_ai">محادثة الذكاء الاصطناعي</string>
     <string name="unlock_group_streaming">البث</string>
@@ -34,4 +33,16 @@
     <string name="unlock_note_grok_inferred">لم يردّ grok.com، لذا تستند النتيجة إلى أن نقطة نهاية xAI لم ترفض؛ لم يُرصد بعد فرع الرفض لديها (نص 403) من منطقة مرفوضة، كما أعادت نقاط الخروج في هونغ كونغ وماكاو 401 أيضًا (غير مؤكد).</string>
     <string name="unlock_note_cursor_vendors">يخفي Cursor النماذج بحسب قوائم مزوّدي النماذج؛ الجواب الدقيق يتطلب قائمة النماذج بعد تسجيل الدخول.</string>
     <string name="unlock_note_tiktok_store">store_region هي منطقة متجر TikTok؛ دون تسجيل الدخول قد تختلف عن مكان العنوان.</string>
+    <string name="unlock_entry_title">فحص الذكاء الاصطناعي والبث</string>
+    <plurals name="unlock_entry_count">
+        <item quantity="zero">\u2068%1$d\u2069 خدمة</item>
+        <item quantity="one">خدمة واحدة</item>
+        <item quantity="two">خدمتان</item>
+        <item quantity="few">\u2068%1$d\u2069 خدمات</item>
+        <item quantity="many">\u2068%1$d\u2069 خدمة</item>
+        <item quantity="other">\u2068%1$d\u2069 خدمة</item>
+    </plurals>
+    <!-- copy-3.0 §24 定稿；Android 不连接也能检测，暂未使用，保留与 iOS/鸿蒙对齐。 -->
+    <string name="unlock_needs_connection" tools:ignore="UnusedResources">اتصل لإجراء الفحص</string>
+    <string name="unlock_pending_note">لا تدل اختبارات التحقق من البوتات ولا حظر WAF ولا حدود المعدّل ولا أخطاء الشبكة على شيء بخصوص المنطقة. أعد الفحص لاحقًا أو من عقدة أخرى.</string>
 </resources>

@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="unlock_title">ロック解除チェック</string>
     <string name="unlock_run">チェック</string>
     <string name="unlock_rerun">再チェック</string>
     <string name="unlock_stop">停止</string>
     <string name="unlock_running">チェック中</string>
-    <string name="unlock_none">未チェック</string>
     <string name="unlock_failed">チェックできませんでした</string>
     <string name="unlock_group_ai">AI チャット</string>
     <string name="unlock_group_streaming">ストリーミング</string>
@@ -34,4 +33,11 @@
     <string name="unlock_note_grok_inferred">grok.com から応答がなかったため、判定は xAI のエンドポイントが拒否しなかったことに基づいています。このエンドポイントの拒否時の応答（403 の文言）は拒否地域からまだ確認されておらず、香港・マカオの出口でも 401 が返りました（未確認）。</string>
     <string name="unlock_note_cursor_vendors">Cursor はモデル提供元のリストに基づいてモデルを非表示にします。正確な答えにはサインイン後のモデル一覧が必要です。</string>
     <string name="unlock_note_tiktok_store">store_region は TikTok のストア地域です。サインインしていない場合、アドレスの所在地と異なることがあります。</string>
+    <string name="unlock_entry_title">AI・ストリーミングをチェック</string>
+    <plurals name="unlock_entry_count">
+        <item quantity="other">%1$d サービス</item>
+    </plurals>
+    <!-- copy-3.0 §24 定稿；Android 不连接也能检测，暂未使用，保留与 iOS/鸿蒙对齐。 -->
+    <string name="unlock_needs_connection" tools:ignore="UnusedResources">接続するとチェックできます</string>
+    <string name="unlock_pending_note">ボット認証、WAF による遮断、レート制限、ネットワークエラーは地域について何も示しません。後でもう一度、または別のノードでチェックしてください。</string>
 </resources>

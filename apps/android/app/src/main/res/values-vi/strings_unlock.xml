@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="unlock_title">Kiểm tra mở khóa</string>
     <string name="unlock_run">Kiểm tra</string>
     <string name="unlock_rerun">Kiểm tra lại</string>
     <string name="unlock_stop">Dừng</string>
     <string name="unlock_running">Đang kiểm tra</string>
-    <string name="unlock_none">Chưa kiểm tra</string>
     <string name="unlock_failed">Kiểm tra thất bại</string>
     <string name="unlock_group_ai">Trò chuyện AI</string>
     <string name="unlock_group_streaming">Phát trực tuyến</string>
@@ -34,4 +33,11 @@
     <string name="unlock_note_grok_inferred">grok.com không phản hồi, nên kết luận dựa trên việc điểm cuối xAI không từ chối; nhánh từ chối của điểm cuối này (văn bản 403) chưa được ghi nhận từ khu vực bị từ chối, và lối ra Hồng Kông, Ma Cao cũng trả về 401 (chưa xác minh).</string>
     <string name="unlock_note_cursor_vendors">Cursor ẩn mô hình theo danh sách của các nhà cung cấp mô hình; câu trả lời chính xác cần danh sách mô hình sau khi đăng nhập.</string>
     <string name="unlock_note_tiktok_store">store_region là khu vực cửa hàng của TikTok; khi chưa đăng nhập, nó có thể khác nơi đặt địa chỉ.</string>
+    <string name="unlock_entry_title">Kiểm tra AI và phát trực tuyến</string>
+    <plurals name="unlock_entry_count">
+        <item quantity="other">%1$d dịch vụ</item>
+    </plurals>
+    <!-- copy-3.0 §24 定稿；Android 不连接也能检测，暂未使用，保留与 iOS/鸿蒙对齐。 -->
+    <string name="unlock_needs_connection" tools:ignore="UnusedResources">Kết nối để kiểm tra</string>
+    <string name="unlock_pending_note">Xác minh chống bot, chặn WAF, giới hạn tần suất và lỗi mạng không cho biết gì về khu vực. Hãy kiểm tra lại sau hoặc từ một nút khác.</string>
 </resources>

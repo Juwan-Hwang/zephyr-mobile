@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="unlock_title">Comprobación de desbloqueo</string>
     <string name="unlock_run">Comprobar</string>
     <string name="unlock_rerun">Comprobar de nuevo</string>
     <string name="unlock_stop">Detener</string>
     <string name="unlock_running">Comprobando</string>
-    <string name="unlock_none">Aún sin comprobar</string>
     <string name="unlock_failed">Error al comprobar</string>
     <string name="unlock_group_ai">Chat con IA</string>
     <string name="unlock_group_streaming">Streaming</string>
@@ -34,4 +33,13 @@
     <string name="unlock_note_grok_inferred">grok.com no respondió, así que el veredicto se basa en que el endpoint de xAI no rechazó; su rama de rechazo (texto 403) aún no se ha observado desde una región rechazada, y las salidas de Hong Kong y Macao también devolvieron 401 (sin verificar).</string>
     <string name="unlock_note_cursor_vendors">Cursor oculta modelos según las listas de sus proveedores; la respuesta exacta requiere ver la lista de modelos tras iniciar sesión.</string>
     <string name="unlock_note_tiktok_store">store_region es la región de la tienda de TikTok; sin iniciar sesión puede no coincidir con la ubicación de la dirección.</string>
+    <string name="unlock_entry_title">Comprobar IA y streaming</string>
+    <plurals name="unlock_entry_count">
+        <item quantity="one">%1$d servicio</item>
+        <item quantity="many">%1$d servicios</item>
+        <item quantity="other">%1$d servicios</item>
+    </plurals>
+    <!-- copy-3.0 §24 定稿；Android 不连接也能检测，暂未使用，保留与 iOS/鸿蒙对齐。 -->
+    <string name="unlock_needs_connection" tools:ignore="UnusedResources">Conéctate para comprobar</string>
+    <string name="unlock_pending_note">Las verificaciones antibots, los bloqueos de WAF, los límites de frecuencia y los errores de red no dicen nada sobre la región. Vuelve a comprobarlo más tarde o desde otro nodo.</string>
 </resources>

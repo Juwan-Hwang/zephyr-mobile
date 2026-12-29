@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="unlock_title">Erişim denetimi</string>
     <string name="unlock_run">Denetle</string>
     <string name="unlock_rerun">Yeniden denetle</string>
     <string name="unlock_stop">Durdur</string>
     <string name="unlock_running">Denetleniyor</string>
-    <string name="unlock_none">Henüz denetlenmedi</string>
     <string name="unlock_failed">Denetim başarısız</string>
     <string name="unlock_group_ai">Yapay zekâ sohbeti</string>
     <string name="unlock_group_streaming">Yayın</string>
@@ -34,4 +33,12 @@
     <string name="unlock_note_grok_inferred">grok.com yanıt vermediği için sonuç, xAI uç noktasının reddetmemesine dayanıyor; bu uç noktanın ret yanıtı (403 metni) henüz reddedilen bir bölgeden görülmedi ve Hong Kong ile Makao çıkışları da 401 döndürdü (doğrulanmadı).</string>
     <string name="unlock_note_cursor_vendors">Cursor, modelleri model sağlayıcılarının listelerine göre gizler; kesin yanıt için oturum açtıktan sonraki model listesi gerekir.</string>
     <string name="unlock_note_tiktok_store">store_region, TikTok\'un mağaza bölgesidir; oturum açılmadan adresin bulunduğu yerden farklı olabilir.</string>
+    <string name="unlock_entry_title">Yapay zekâ ve yayın hizmetlerini denetle</string>
+    <plurals name="unlock_entry_count">
+        <item quantity="one">%1$d hizmet</item>
+        <item quantity="other">%1$d hizmet</item>
+    </plurals>
+    <!-- copy-3.0 §24 定稿；Android 不连接也能检测，暂未使用，保留与 iOS/鸿蒙对齐。 -->
+    <string name="unlock_needs_connection" tools:ignore="UnusedResources">Denetlemek için bağlanın</string>
+    <string name="unlock_pending_note">Bot doğrulamaları, WAF engelleri, hız sınırları ve ağ hataları bölge hakkında hiçbir şey söylemez. Daha sonra ya da başka bir düğümden yeniden denetleyin.</string>
 </resources>

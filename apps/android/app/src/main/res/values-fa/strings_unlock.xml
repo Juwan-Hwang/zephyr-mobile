@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="unlock_title">بررسی دسترسی</string>
     <string name="unlock_run">بررسی</string>
     <string name="unlock_rerun">بررسی دوباره</string>
     <string name="unlock_stop">توقف</string>
     <string name="unlock_running">در حال بررسی</string>
-    <string name="unlock_none">هنوز بررسی نشده</string>
     <string name="unlock_failed">بررسی ناموفق بود</string>
     <string name="unlock_group_ai">گفتگوی هوش مصنوعی</string>
     <string name="unlock_group_streaming">پخش آنلاین</string>
@@ -34,4 +33,12 @@
     <string name="unlock_note_grok_inferred">grok.com پاسخی نداد، بنابراین نتیجه بر این پایه است که نقطهٔ پایانی xAI رد نکرد؛ شاخهٔ رد این نقطه (متن 403) هنوز از یک منطقهٔ ردشده دیده نشده و خروجی‌های هنگ‌کنگ و ماکائو هم 401 برگرداندند (تأییدنشده).</string>
     <string name="unlock_note_cursor_vendors">Cursor مدل‌ها را بر اساس فهرست سازندگان مدل پنهان می‌کند؛ پاسخ دقیق به فهرست مدل‌ها پس از ورود نیاز دارد.</string>
     <string name="unlock_note_tiktok_store">store_region منطقهٔ فروشگاه TikTok است؛ بدون ورود ممکن است با محل نشانی متفاوت باشد.</string>
+    <string name="unlock_entry_title">بررسی هوش مصنوعی و پخش آنلاین</string>
+    <plurals name="unlock_entry_count">
+        <item quantity="one">\u2068%1$d\u2069 سرویس</item>
+        <item quantity="other">\u2068%1$d\u2069 سرویس</item>
+    </plurals>
+    <!-- copy-3.0 §24 定稿；Android 不连接也能检测，暂未使用，保留与 iOS/鸿蒙对齐。 -->
+    <string name="unlock_needs_connection" tools:ignore="UnusedResources">برای بررسی متصل شوید</string>
+    <string name="unlock_pending_note">چالش‌های ضدربات، مسدودسازی WAF، محدودیت نرخ و خطاهای شبکه چیزی دربارهٔ منطقه نمی‌گویند. بعداً یا با نود دیگری دوباره بررسی کنید.</string>
 </resources>
