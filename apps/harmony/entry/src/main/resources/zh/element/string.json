@@ -481,6 +481,14 @@
       "value": "测试"
     },
     {
+      "name": "hm_script_log_heading",
+      "value": "最近的警告与错误"
+    },
+    {
+      "name": "hm_script_save_error",
+      "value": "脚本保存失败"
+    },
+    {
       "name": "hm_settings_engine",
       "value": "引擎"
     },

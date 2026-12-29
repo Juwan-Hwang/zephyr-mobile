@@ -22,7 +22,8 @@ const CATEGORIES: UnlockCategory[] = [UnlockCategory.AI, UnlockCategory.STREAMIN
 /** 回退图标的底色：hue（0–360）→ #RRGGBB，饱和 / 明度固定（浅深色都读得清）。 */
 function hueColor(h: number, dark: boolean): string {
   const sat = 0.55;
-  const light = dark ? 0.62 : 0.42;
+  // 底上是白字（对比度 ≥ 4.5）：浅深色同一明度，黄绿区间更暗；深色模式不抬明度。
+  const light = (h >= 40 && h < 200) ? 0.28 : 0.38;
   const c = (1 - Math.abs(2 * light - 1)) * sat;
   const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
   const m = light - c / 2;
@@ -370,7 +371,8 @@ export struct UnlockPanel {
           }
           this.rowView(row)
         }, (row: UnlockRow) => row.id + ':' + String(row.result !== undefined ? row.result.verdict : '') + ':' +
-          String(this.running()) + ':' + String(this.open.indexOf(row.id) >= 0))
+          String(this.running()) + ':' + String(this.open.indexOf(row.id) >= 0) + ':' +
+          String(this.failedLogos.indexOf(row.id) >= 0) + ':' + String(this.theme.isDark))
       }
       .borderRadius(12)
       .backgroundColor($r('app.color.screen_s2'))
