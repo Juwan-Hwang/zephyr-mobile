@@ -56,7 +56,18 @@ object AppGraph {
             live = run {
                 // Same socket TunBridge.Embedded hands to zm_start; only dialled while mihomo runs in-process.
                 val rest by lazy { RustLive(com.zephyr.app.vpn.TunBridge.controllerSocket(app).path) }
-                return@run { if (Mihomo.running) rest else null }
+                // §27.d: sing-box's clash_api only listens on loopback TCP (Bearer secret); one client per endpoint.
+                var tcp: Pair<com.zephyr.engine.core.ControllerEndpoint, com.zephyr.engine.core.LivePort>? = null
+                return@run {
+                    when {
+                        Mihomo.running -> rest
+                        Mihomo.singboxRunning -> com.zephyr.engine.core.ActiveController.singbox?.let { e ->
+                            tcp?.takeIf { it.first == e }?.second
+                                ?: runCatching { com.zephyr.engine.core.LivePorts.open(e) }.getOrNull()?.also { tcp = e to it }
+                        }
+                        else -> null
+                    }
+                }
             },
         )
         // §16.i ⑤: no network at all → network_unavailable instead of a DNS failure. The app is outside its own VPN,
