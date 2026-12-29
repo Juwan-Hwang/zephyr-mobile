@@ -528,6 +528,25 @@ impl MobileCore {
         sc.save()
     }
 
+    /// 清空场景选择，回到"未选"（回滚用：首次选择失败时没有原节点可恢复，`applySceneChange` 不接受空）。
+    /// 选中节点、热备与出口回填一并清空；来源不动（平台另用 `setSceneSourceQuiet` 恢复）。返回原选中节点。
+    /// 原来有选择时重新生成覆写层（该场景不再接管应用域名）；平台已连接时按需重写配置并 reloadConfig。
+    pub fn clear_scene_selection(&self, scene_id: String) -> Result<Option<u64>, MobileError> {
+        let mut sc = self.scenes.lock();
+        let s = sc.get_mut(&scene_id)?;
+        let previous = s.selected.take();
+        s.standby.clear();
+        s.exit_ip = None;
+        s.exit_region = None;
+        s.tested_at = None;
+        sc.save()?;
+        drop(sc);
+        if previous.is_some() {
+            self.sync_override_layer()?;
+        }
+        Ok(previous)
+    }
+
     /// §15.h 预览节点过滤："22 个中 14 个支持 4K"；当前节点不满足时给出最快的满足候选与出口变化。
     pub fn preview_scene_node_filter(&self, scene_id: String, filter: SceneNodeFilter, now_millis: i64) -> Result<NodeFilterPreview, MobileError> {
         let sel = self.scenes.lock().get(&scene_id)?.selected;
@@ -788,6 +807,16 @@ pub(crate) mod tests {
         let after = core.scenes(1000).unwrap().into_iter().find(|s| s.id == "video").unwrap();
         assert_eq!(after.source, SceneSource::Auto);
         assert_eq!(after.selected.map(|x| x.id), before.selected.map(|x| x.id));
+
+        // 清空场景选择：首次选择失败的回滚回到"未选"，来源不动
+        core.apply_scene_change("ai".into(), rows[1].id, 1000).unwrap();
+        let src = core.scenes(1000).unwrap().into_iter().find(|s| s.id == "ai").unwrap().source;
+        assert_eq!(core.clear_scene_selection("ai".into()).unwrap(), Some(rows[1].id));
+        let cleared = core.scenes(1000).unwrap().into_iter().find(|s| s.id == "ai").unwrap();
+        assert!(cleared.selected.is_none());
+        assert_eq!(cleared.source, src);
+        assert_eq!(core.clear_scene_selection("ai".into()).unwrap(), None);
+        assert!(core.clear_scene_selection("nope".into()).is_err());
     }
 
     #[test]
