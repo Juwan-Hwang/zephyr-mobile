@@ -441,6 +441,19 @@
           "value": "گھنٹے آن لائن"
         }
       ]
+    },
+    {
+      "name": "unlock_entry_count",
+      "value": [
+        {
+          "quantity": "one",
+          "value": "\\u2068%1$d\\u2069 سروس"
+        },
+        {
+          "quantity": "other",
+          "value": "\\u2068%1$d\\u2069 سروسز"
+        }
+      ]
     }
   ]
 }

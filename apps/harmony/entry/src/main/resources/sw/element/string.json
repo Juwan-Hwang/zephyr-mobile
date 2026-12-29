@@ -1777,6 +1777,10 @@
       "value": "Inapatikana"
     },
     {
+      "name": "unlock_entry_title",
+      "value": "Kagua AI na utiririshaji"
+    },
+    {
       "name": "unlock_failed",
       "value": "Ukaguzi umeshindwa"
     },
@@ -1797,8 +1801,8 @@
       "value": "Imekisiwa"
     },
     {
-      "name": "unlock_none",
-      "value": "Bado haijakaguliwa"
+      "name": "unlock_needs_connection",
+      "value": "Unganisha ili ukague"
     },
     {
       "name": "unlock_note_antigravity_account",
@@ -1855,6 +1859,10 @@
     {
       "name": "unlock_partial",
       "value": "Imewekewa mipaka"
+    },
+    {
+      "name": "unlock_pending_note",
+      "value": "Uthibitisho wa roboti, vizuizi vya WAF, vikomo vya kasi na hitilafu za mtandao havisemi lolote kuhusu eneo. Kagua tena baadaye au kupitia nodi nyingine."
     },
     {
       "name": "unlock_reason_blocked",

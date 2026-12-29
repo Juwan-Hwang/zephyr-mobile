@@ -4,7 +4,7 @@
 //      名称 term_*），原样并入；ZTerms.ets 拷到 entry/src/main/ets/generated/ZTerms.ets。代码里术语一律用 ZTerm.xxx。
 //   2. 其余界面文案：Android app 与 design 模块 res/values*/strings.xml（app 模块同目录的 strings_*.xml 一并并入；术语表 keys.android 指向的键已被 term_* 取代，不再转换；
 //      app_name 归 AppScope 所有，不进 entry，避免重名告警）。官方工具只出术语，界面文案仍由本脚本转换。
-//   3. 本端专有文案 scripts/harmony-strings.json。
+//   3. 本端专有文案 scripts/harmony-strings.json（en / zh；fallback.<语言> 是 Android 尚未落地的定稿键，见下）。
 // base = 英文兜底，zh = 中文（与官方产物目录一致），其余 12 种语言按语言码目录。
 // 用法：node apps/harmony/scripts/gen-strings.mjs [--check]
 import fs from 'node:fs';
@@ -105,6 +105,25 @@ for (const [suffix, dir] of Object.entries(LOCALES)) {
     for (const k of Object.keys(extra.en)) if (strings.some((s) => s.name === k)) throw new Error(`harmony-strings.json 键与 Android 重名：${k}`);
   }
   for (const [name, value] of Object.entries(own)) strings.push({ name, value });
+  // 4. 兜底（harmony-strings.json 的 fallback.<语言>）：copy-3.0 定稿里 Android 还没有的键（§24 解锁入口 4 条，A #402），
+  //    Android 有了同名 string / plural 就让位给 Android（不报重名，copy-3.0 覆写照常生效）。值为对象 = 复数；
+  //    只给 other 时按本语言 Android 复数用的数量类别展开（同一句）。en / zh 必须与定稿表一致。
+  const fb = (extra.fallback ?? {})[suffix || 'en'] ?? {};
+  const taken = new Set([...strings.map((s) => s.name), ...p.plurals.map((x) => x.name)]);
+  const quantities = p.plurals.length ? p.plurals[0].value.map((q) => q.quantity) : ['other'];
+  for (const [name, value] of Object.entries(fb)) {
+    if (!(name in (extra.fallback.en ?? {}))) throw new Error(`fallback.${suffix} 有 en 没有的键：${name}`);
+    if (taken.has(name)) continue;
+    if (typeof value === 'string') {
+      if (copy3[suffix] && copy3[suffix][name] !== undefined && copy3[suffix][name] !== value) throw new Error(`fallback.${suffix || 'en'}.${name} 与 copy-3.0 不一致`);
+      strings.push({ name, value });
+    } else {
+      if (copy3[suffix] && copy3[suffix][name] !== undefined && copy3[suffix][name] !== value.other) throw new Error(`fallback.${suffix || 'en'}.${name}.other 与 copy-3.0 不一致`);
+      const qs = Object.keys(value).length > 1 ? Object.keys(value) : quantities;
+      if (!qs.includes('other')) throw new Error(`fallback.${suffix || 'en'}.${name} 缺 other`);
+      p.plurals.push({ name, value: qs.map((q) => ({ quantity: q, value: value[q] ?? value.other })) });
+    }
+  }
   strings.sort((a, b) => a.name.localeCompare(b.name));
   outs[path.join(resDir, dir, 'element/string.json')] = json({ string: strings });
   if (p.plurals.length) outs[path.join(resDir, dir, 'element/plural.json')] = json({ plural: p.plurals });

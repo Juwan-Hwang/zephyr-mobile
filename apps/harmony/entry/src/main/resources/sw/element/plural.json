@@ -441,6 +441,19 @@
           "value": "saa mtandaoni"
         }
       ]
+    },
+    {
+      "name": "unlock_entry_count",
+      "value": [
+        {
+          "quantity": "one",
+          "value": "Huduma %1$d"
+        },
+        {
+          "quantity": "other",
+          "value": "Huduma %1$d"
+        }
+      ]
     }
   ]
 }

@@ -441,6 +441,19 @@
           "value": "ساعت آنلاین"
         }
       ]
+    },
+    {
+      "name": "unlock_entry_count",
+      "value": [
+        {
+          "quantity": "one",
+          "value": "\\u2068%1$d\\u2069 سرویس"
+        },
+        {
+          "quantity": "other",
+          "value": "\\u2068%1$d\\u2069 سرویس"
+        }
+      ]
     }
   ]
 }

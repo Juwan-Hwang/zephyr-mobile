@@ -3,15 +3,18 @@
  * - 检测属于弹层：关闭弹层 / 换节点（本组件销毁）即停止，停止的检测不保存（UnlockRunner 最坏约 96 MB，§24.b）。
  * - 结论用状态文字 + 颜色（不只靠颜色，§18）；basis 为 officialList / inferred 标「推断」；ruleStale 弱化并提示「规则可能已过期」；
  *   提示语（noteKey）与证据放在可展开的详情里。
+ * - 入口（copy-3.0 §24，A #402，对照 iOS UnlockPanel.actionRow）：标题 unlock_entry_title，副标题未检测 / 已检测写
+ *   unlock_entry_count（目录服务数）；未连接时「检测」置灰、副标题 unlock_needs_connection；有待定结果时卡片下脚注 unlock_pending_note。
  */
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { LengthMetrics } from '@kit.ArkUI';
 import { AppServices } from '../app/AppServices';
 import { ZTheme } from '../common/Theme';
 import {
-  NodeId, UnlockCategory, UnlockEvidence, UnlockReason, UnlockResult, UnlockRow, Unlocks, UnlockSpec, UnlockTicket,
-  UnlockVerdict
+  ConnectionState, ConnectionStatus, NodeId, UnlockCategory, UnlockEvidence, UnlockReason, UnlockResult, UnlockRow, Unlocks,
+  UnlockSpec, UnlockTicket, UnlockVerdict
 } from '../engine/Model';
+import { Subscription as StreamSub } from '../engine/Stream';
 import { ZephyrError } from '../engine/ZephyrEngine';
 import { UNLOCK_LOGOS, UnlockLogo } from '../generated/UnlockLogos';
 
@@ -127,12 +130,17 @@ export struct UnlockPanel {
   @Local open: string[] = [];
   @Local theme: ZTheme = ZTheme.shared();
   @Local failedLogos: string[] = [];
+  @Local connected: boolean = false;
 
   private ticket: UnlockTicket | undefined = undefined;
+  private connSub: StreamSub | undefined = undefined;
 
   aboutToAppear(): void {
     const engine = AppServices.get().engine;
     const id = this.nodeId;
+    this.connSub = engine.connectionState().subscribe((c: ConnectionState) => {
+      this.connected = c.status === ConnectionStatus.CONNECTED;
+    });
     engine.unlockCatalog().then((c: UnlockSpec[]) => {
       this.catalog = c;
     }).catch(() => {});
@@ -144,11 +152,15 @@ export struct UnlockPanel {
   }
 
   aboutToDisappear(): void {
+    if (this.connSub !== undefined) {
+      this.connSub.cancel();
+      this.connSub = undefined;
+    }
     this.stop();
   }
 
   private run(): void {
-    if (this.phase === UnlockPhase.RUNNING) {
+    if (!Unlocks.canRun(this.connected, this.running())) {
       return;
     }
     const t = new UnlockTicket();
@@ -190,6 +202,28 @@ export struct UnlockPanel {
       return $r('app.string.unlock_stop');
     }
     return this.results.length === 0 ? $r('app.string.unlock_run') : $r('app.string.unlock_rerun');
+  }
+
+  /** 入口副标题：检测中 / 未连接 / 失败 / 服务数（同 iOS actionRow 的 subtitle；未检测也写服务数，同桌面 unlockEntryIdleHint）。 */
+  private subtitle(): Resource {
+    if (this.running()) {
+      return $r('app.string.unlock_running');
+    }
+    if (!this.connected) {
+      return $r('app.string.unlock_needs_connection');
+    }
+    if (this.phase === UnlockPhase.FAILED) {
+      return $r('app.string.unlock_failed');
+    }
+    if (this.catalog.length === 0) {
+      return $r('app.string.unlock_none');
+    }
+    return $r('app.plural.unlock_entry_count', this.catalog.length, this.catalog.length);
+  }
+
+  private subtitleColor(): Resource {
+    return !this.running() && this.connected && this.phase === UnlockPhase.FAILED
+      ? $r('app.color.screen_red_text') : $r('app.color.screen_t3');
   }
 
   private rowsOf(cat: UnlockCategory): UnlockRow[] {
@@ -382,18 +416,30 @@ export struct UnlockPanel {
 
   build() {
     Column() {
-      Row() {
-        Text($r('app.string.unlock_title'))
-          .fontSize(13)
-          .fontColor($r('app.color.screen_t2'))
-          .layoutWeight(1)
+      Text($r('app.string.unlock_title'))
+        .fontSize(12)
+        .fontColor($r('app.color.screen_t3'))
+        .padding({ left: 22, right: 22, top: 6, bottom: 6 })
+      Row({ space: 8 }) {
+        Column({ space: 2 }) {
+          Text($r('app.string.unlock_entry_title'))
+            .fontSize(16)
+            .fontColor($r('app.color.screen_t1'))
+            .maxLines(2)
+          Text(this.subtitle())
+            .fontSize(13)
+            .fontColor(this.subtitleColor())
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
         Text(this.actionText())
           .id(UNLOCK_ACTION_ID)
-          .fontSize(13)
-          .fontColor(this.theme.accentColor())
+          .fontSize(16)
+          .fontColor(this.running() || this.connected ? this.theme.accentColor() : $r('app.color.screen_t3'))
           .constraintSize({ minHeight: 48 })
           .padding({ left: 12, right: 12, top: 14, bottom: 14 })
           .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .enabled(this.running() || this.connected)
           .onClick(() => {
             if (this.running()) {
               this.stop();
@@ -403,20 +449,21 @@ export struct UnlockPanel {
           })
       }
       .width('100%')
-      .padding({ start: LengthMetrics.vp(22), end: LengthMetrics.vp(10) })
-      if (this.running()) {
-        Text($r('app.string.unlock_running')).fontSize(13).fontColor($r('app.color.screen_t3'))
-          .padding({ left: 22, right: 22, bottom: 8 })
-      } else if (this.phase === UnlockPhase.FAILED) {
-        Text($r('app.string.unlock_failed')).fontSize(13).fontColor($r('app.color.screen_red_text'))
-          .padding({ left: 22, right: 22, bottom: 8 })
-      } else if (this.results.length === 0) {
-        Text($r('app.string.unlock_none')).fontSize(13).fontColor($r('app.color.screen_t3'))
-          .padding({ left: 22, right: 22, bottom: 8 })
-      }
+      .constraintSize({ minHeight: 64 })
+      .padding({ start: LengthMetrics.vp(20), end: LengthMetrics.vp(8), top: 8, bottom: 8 })
+      .borderRadius(12)
+      .backgroundColor($r('app.color.screen_s2'))
+      .margin({ left: 16, right: 16, bottom: 8 })
       ForEach(CATEGORIES, (cat: UnlockCategory) => {
         this.group(cat)
       }, (cat: UnlockCategory) => cat)
+      // 脚注（同 iOS：卡片下方）：待定不说明地区。
+      if (!this.running() && Unlocks.hasPending(this.results)) {
+        Text($r('app.string.unlock_pending_note'))
+          .fontSize(13)
+          .fontColor($r('app.color.screen_t3'))
+          .padding({ left: 22, right: 22, top: 4, bottom: 8 })
+      }
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
