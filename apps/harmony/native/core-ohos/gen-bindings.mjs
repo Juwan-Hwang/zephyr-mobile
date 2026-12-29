@@ -33,14 +33,18 @@ const ASYNC = new Set([
   'MobileCore.rebuild_from_subscriptions', 'MobileCore.compile_rule_layer', 'MobileCore.load_rules',
   'MobileCore.seed_kernel_geodata', 'MobileCore.compile_geo', 'MobileCore.compile_rule_provider',
   'MobileCore.set_override_script', 'MobileCore.undo_override_script', 'MobileCore.test_override_script',
-  'MihomoClient.*',
+  'MihomoClient.*', 'UnlockRunner.run',
 ]);
 const ID_NAMES = new Set(['id', 'ids', 'node_id', 'previous']);
 const ID_RETURNS = new Set(['MobileCore.scan_targets', 'MobileCore.global_node', 'MobileCore.clear_global_node']);
 // 契约里不是 snake_case 的枚举序列化名
 const ENUM_NAME_OVERRIDE = { 'ImportPayloadKind.ClashInstall': 'clashInstall' };
 // 手写在 src/lib.rs 的 napi 类（UniFFI Object）
-const CLASSES = { MobileCore: 'JsMobileCore', MihomoClient: 'JsMihomoClient' };
+const CLASSES = { MobileCore: 'JsMobileCore', MihomoClient: 'JsMihomoClient', UnlockRunner: 'JsUnlockRunner' };
+// 只在 core-ohos 的 cargo feature 下编译的源文件（契约 §24.e：unlock 默认不编进 libcore_ohos，build.sh 打开）：
+// 生成的 Rust 条目加 #[cfg(feature = …)]；index.d.ts 照常声明（ArkTS 侧按 typeof 判断 .so 是否带这些导出）。
+const FEATURE_FILES = { 'unlock.rs': 'unlock' };
+const cfgOf = (file) => (FEATURE_FILES[file] ? `#[cfg(feature = "${FEATURE_FILES[file]}")]\n` : '');
 
 // ── 解析 core-mobile ────────────────────────────────────────────────────
 const snake = (s) => s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
@@ -68,8 +72,7 @@ function docBefore(src, idx) {
 const records = new Map(); // name -> {mod, fields:[{name,type,doc}], doc}
 const enums = new Map(); // name -> {mod, variants:[name], doc}
 const fns = []; // {owner|null, name, params:[{name,type}], ret, doc, file}
-// unlock.rs 只在 feature unlock 下编译；core-ohos 默认不开 unlock（契约 §24.e），不转发其导出。
-const files = readdirSync(srcDir).filter((f) => f.endsWith('.rs') && f !== 'unlock.rs').sort();
+const files = readdirSync(srcDir).filter((f) => f.endsWith('.rs')).sort();
 for (const f of files) {
   const src = readFileSync(join(srcDir, f), 'utf8');
   const mod = f.replace(/\.rs$/, '');
@@ -85,10 +88,10 @@ for (const f of files) {
         const dm = fm[2].match(/uniffi\(default\s*=\s*(true|false|-?\d+(?:\.\d+)?)\s*\)/);
         fields.push({ name: fm[3], type: fm[4].trim(), doc: fm[1].split('\n').map((l) => l.trim().replace(/^\/\/\/\s?/, '')).filter(Boolean), dflt: dm ? dm[1] : undefined });
       }
-      records.set(name, { mod, fields, doc });
+      records.set(name, { mod, fields, doc, file: f });
     } else {
       const variants = [...body.replace(/\/\/[^\n]*/g, '').matchAll(/^\s*(\w+)\s*,?\s*$/gm)].map((v) => v[1]);
-      enums.set(name, { mod, variants, doc });
+      enums.set(name, { mod, variants, doc, file: f });
     }
   }
   const implRe = new RegExp(`${EXP}\\)?\\]\\s*impl\\s+(\\w+)\\s*\\{`, 'g');
@@ -229,20 +232,22 @@ use zephyr_mobile_core as zc;
 
 use crate::support::*;
 use crate::{JsMihomoClient, JsMobileCore};
+#[cfg(feature = "unlock")]
+use crate::JsUnlockRunner;
 `);
 const docLines = (doc, ind = '') => doc.map((l) => `${ind}/// ${l}`.trimEnd()).join('\n') + (doc.length ? '\n' : '');
 const sorted = (m) => [...m.keys()].filter((k) => used.has(k)).sort();
 for (const name of sorted(enums)) {
-  const { variants, doc } = enums.get(name);
-  const c = core(name), s = fnSuffix(name);
-  rs.push(`${docLines(doc)}pub fn ${s}_to_js(v: ${c}) -> String {
+  const { variants, doc, file } = enums.get(name);
+  const c = core(name), s = fnSuffix(name), cfg = cfgOf(file);
+  rs.push(`${docLines(doc)}${cfg}pub fn ${s}_to_js(v: ${c}) -> String {
     match v {
 ${variants.map((v) => `        ${c}::${v} => "${enumJs(name, v)}",`).join('\n')}
     }
     .to_string()
 }
 
-pub fn ${s}_from_js(v: &str) -> Result<${c}> {
+${cfg}pub fn ${s}_from_js(v: &str) -> Result<${c}> {
     Ok(match v {
 ${variants.map((v) => `        "${enumJs(name, v)}" => ${c}::${v},`).join('\n')}
         _ => return Err(invalid(format!("${name}: unknown value {v:?}"))),
@@ -251,21 +256,21 @@ ${variants.map((v) => `        "${enumJs(name, v)}" => ${c}::${v},`).join('\n')}
 `);
 }
 for (const name of sorted(records)) {
-  const { fields, doc } = records.get(name);
-  const c = core(name), s = fnSuffix(name);
+  const { fields, doc, file } = records.get(name);
+  const c = core(name), s = fnSuffix(name), cfg = cfgOf(file);
   const ft = fields.map((f) => ({ ...f, t: parseType(f.type), id: ID_NAMES.has(f.name) }));
-  rs.push(`${docLines(doc)}#[napi(object)]
+  rs.push(`${docLines(doc)}${cfg}#[napi(object)]
 pub struct ${name} {
 ${ft.map((f) => `${docLines(f.doc, '    ')}    pub ${f.name}: ${f.dflt !== undefined ? `Option<${jsRust(f.t, f.id)}>` : jsRust(f.t, f.id)},`).join('\n')}
 }
 
-pub fn ${s}_to_js(v: ${c}) -> ${name} {
+${cfg}pub fn ${s}_to_js(v: ${c}) -> ${name} {
     ${name} {
 ${ft.map((f) => `        ${f.name}: ${f.dflt !== undefined ? `Some(${toJs(`v.${f.name}`, f.t, f.id)})` : toJs(`v.${f.name}`, f.t, f.id)},`).join('\n')}
     }
 }
 
-pub fn ${s}_from_js(v: ${name}) -> Result<${c}> {
+${cfg}pub fn ${s}_from_js(v: ${name}) -> Result<${c}> {
     Ok(${c} {
 ${ft.map((f) => `        ${f.name}: ${f.dflt !== undefined ? `v.${f.name}.unwrap_or(${f.dflt})` : fromJs(`v.${f.name}`, f.t, f.id, `${name}.${camel(f.name)}`)},`).join('\n')}
     })
@@ -286,6 +291,7 @@ function emitFn(f, ind) {
   const rt = jsRust(f.ret, retId);
   const out = toJs('r', f.ret, retId);
   const lines = [docLines(f.doc, ind).trimEnd()].filter(Boolean);
+  if (!f.owner && FEATURE_FILES[f.file]) lines.push(`${ind}#[cfg(feature = "${FEATURE_FILES[f.file]}")]`);
   lines.push(`${ind}#[napi]`);
   if (!f.owner) {
     lines.push(`${ind}pub fn ${f.name}(${args.join(', ')}) -> Result<${rt}> {`);
@@ -308,8 +314,14 @@ function emitFn(f, ind) {
 rs.push('// ── 顶层函数 ──\n');
 for (const f of forwarded.filter((f) => !f.owner)) rs.push(emitFn(f, '') + '\n');
 for (const [owner, cls] of Object.entries(CLASSES)) {
+  // 同一个类按源文件分块：feature 源文件里的方法单独一个 #[cfg] #[napi] impl 块
   const ms = forwarded.filter((f) => f.owner === owner);
-  rs.push(`// ── ${owner}（${ms.length} 个方法）──\n#[napi]\nimpl ${cls} {\n${ms.map((f) => emitFn(f, '    ')).join('\n\n')}\n}\n`);
+  const groups = new Map();
+  for (const f of ms) { const k = FEATURE_FILES[f.file] ?? ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(f); }
+  for (const [feat, g] of [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const cfg = feat ? `#[cfg(feature = "${feat}")]\n` : '';
+    rs.push(`// ── ${owner}（${g.length} 个方法${feat ? `，feature ${feat}` : ''}）──\n${cfg}#[napi]\nimpl ${cls} {\n${g.map((f) => emitFn(f, '    ')).join('\n\n')}\n}\n`);
+  }
 }
 const unknownOwners = [...new Set(forwarded.filter((f) => f.owner && !CLASSES[f.owner]).map((f) => f.owner))];
 if (unknownOwners.length) throw new Error(`新的 UniFFI Object 需要在 lib.rs 手写 napi 类并加进 CLASSES：${unknownOwners}`);
@@ -356,6 +368,7 @@ for (const f of forwarded.filter((f) => !f.owner)) d.push(dtsFn(f, '') + '\n');
 const ctorDoc = {
   MobileCore: ['dataDir：应用沙箱 filesDir 下的目录；失败抛 Error。'],
   MihomoClient: ['socketPath：mihomo external-controller 的 unix socket 路径（只连本机控制口）。'],
+  UnlockRunner: ['一次解锁检测（契约 §24.b）；取消是粘性的，下次检测新建。只在 .so 带 unlock feature 时存在。'],
 };
 for (const [owner] of Object.entries(CLASSES)) {
   const ctor = fns.find((f) => f.owner === owner && f.name === 'new');

@@ -11,6 +11,8 @@ use zephyr_mobile_core as zc;
 
 use crate::support::*;
 use crate::{JsMihomoClient, JsMobileCore};
+#[cfg(feature = "unlock")]
+use crate::JsUnlockRunner;
 
 /// 流式建库：push 时立即压成 24 B 记录 + 名称字节，不保留 NodeInput。
 /// 1310 万节点峰值内存 ≈ 记录 315 MB + 名称 ~330 MB + 去重临时 210 MB（原实现 2.7 GB 会被 OOM 杀掉）。
@@ -244,6 +246,94 @@ pub fn tun_stack_kind_from_js(v: &str) -> Result<zc::runtime_config::TunStackKin
         "gvisor" => zc::runtime_config::TunStackKind::Gvisor,
         "mixed" => zc::runtime_config::TunStackKind::Mixed,
         _ => return Err(invalid(format!("TunStackKind: unknown value {v:?}"))),
+    })
+}
+
+#[cfg(feature = "unlock")]
+pub fn unlock_basis_to_js(v: zc::unlock::UnlockBasis) -> String {
+    match v {
+        zc::unlock::UnlockBasis::ServiceResponse => "service_response",
+        zc::unlock::UnlockBasis::OfficialList => "official_list",
+        zc::unlock::UnlockBasis::Inferred => "inferred",
+        zc::unlock::UnlockBasis::None => "none",
+    }
+    .to_string()
+}
+
+#[cfg(feature = "unlock")]
+pub fn unlock_basis_from_js(v: &str) -> Result<zc::unlock::UnlockBasis> {
+    Ok(match v {
+        "service_response" => zc::unlock::UnlockBasis::ServiceResponse,
+        "official_list" => zc::unlock::UnlockBasis::OfficialList,
+        "inferred" => zc::unlock::UnlockBasis::Inferred,
+        "none" => zc::unlock::UnlockBasis::None,
+        _ => return Err(invalid(format!("UnlockBasis: unknown value {v:?}"))),
+    })
+}
+
+#[cfg(feature = "unlock")]
+pub fn unlock_category_to_js(v: zc::unlock::UnlockCategory) -> String {
+    match v {
+        zc::unlock::UnlockCategory::Ai => "ai",
+        zc::unlock::UnlockCategory::Streaming => "streaming",
+    }
+    .to_string()
+}
+
+#[cfg(feature = "unlock")]
+pub fn unlock_category_from_js(v: &str) -> Result<zc::unlock::UnlockCategory> {
+    Ok(match v {
+        "ai" => zc::unlock::UnlockCategory::Ai,
+        "streaming" => zc::unlock::UnlockCategory::Streaming,
+        _ => return Err(invalid(format!("UnlockCategory: unknown value {v:?}"))),
+    })
+}
+
+#[cfg(feature = "unlock")]
+pub fn unlock_surface_to_js(v: zc::unlock::UnlockSurface) -> String {
+    match v {
+        zc::unlock::UnlockSurface::Web => "web",
+        zc::unlock::UnlockSurface::App => "app",
+        zc::unlock::UnlockSurface::Api => "api",
+        zc::unlock::UnlockSurface::Cli => "cli",
+        zc::unlock::UnlockSurface::Ide => "ide",
+        zc::unlock::UnlockSurface::Stream => "stream",
+    }
+    .to_string()
+}
+
+#[cfg(feature = "unlock")]
+pub fn unlock_surface_from_js(v: &str) -> Result<zc::unlock::UnlockSurface> {
+    Ok(match v {
+        "web" => zc::unlock::UnlockSurface::Web,
+        "app" => zc::unlock::UnlockSurface::App,
+        "api" => zc::unlock::UnlockSurface::Api,
+        "cli" => zc::unlock::UnlockSurface::Cli,
+        "ide" => zc::unlock::UnlockSurface::Ide,
+        "stream" => zc::unlock::UnlockSurface::Stream,
+        _ => return Err(invalid(format!("UnlockSurface: unknown value {v:?}"))),
+    })
+}
+
+#[cfg(feature = "unlock")]
+pub fn unlock_verdict_to_js(v: zc::unlock::UnlockVerdict) -> String {
+    match v {
+        zc::unlock::UnlockVerdict::Available => "available",
+        zc::unlock::UnlockVerdict::Restricted => "restricted",
+        zc::unlock::UnlockVerdict::Partial => "partial",
+        zc::unlock::UnlockVerdict::Undetermined => "undetermined",
+    }
+    .to_string()
+}
+
+#[cfg(feature = "unlock")]
+pub fn unlock_verdict_from_js(v: &str) -> Result<zc::unlock::UnlockVerdict> {
+    Ok(match v {
+        "available" => zc::unlock::UnlockVerdict::Available,
+        "restricted" => zc::unlock::UnlockVerdict::Restricted,
+        "partial" => zc::unlock::UnlockVerdict::Partial,
+        "undetermined" => zc::unlock::UnlockVerdict::Undetermined,
+        _ => return Err(invalid(format!("UnlockVerdict: unknown value {v:?}"))),
     })
 }
 
@@ -1709,6 +1799,118 @@ pub fn tun_config_from_js(v: TunConfig) -> Result<zc::runtime_config::TunConfig>
     })
 }
 
+#[cfg(feature = "unlock")]
+#[napi(object)]
+pub struct UnlockEvidence {
+    pub request: String,
+    pub observed: String,
+}
+
+#[cfg(feature = "unlock")]
+pub fn unlock_evidence_to_js(v: zc::unlock::UnlockEvidence) -> UnlockEvidence {
+    UnlockEvidence {
+        request: v.request,
+        observed: v.observed,
+    }
+}
+
+#[cfg(feature = "unlock")]
+pub fn unlock_evidence_from_js(v: UnlockEvidence) -> Result<zc::unlock::UnlockEvidence> {
+    Ok(zc::unlock::UnlockEvidence {
+        request: v.request,
+        observed: v.observed,
+    })
+}
+
+/// 一项检测的结果。字段与桌面 `CheckResult` 的 JSON 一一对应（snake_case → camelCase），
+/// 不带英文 `note`（平台按 `noteKey` 翻译，键与桌面 i18n 相同）与 `verification`。
+#[cfg(feature = "unlock")]
+#[napi(object)]
+pub struct UnlockResult {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub surface: String,
+    pub verdict: String,
+    pub basis: String,
+    /// ISO 3166-1 alpha-2
+    pub region: Option<String>,
+    pub reason: Option<String>,
+    pub note_key: Option<String>,
+    pub evidence: Vec<UnlockEvidence>,
+    pub elapsed_ms: i64,
+    /// `YYYY-MM-DD`
+    pub verified_at: String,
+    pub rule_stale: bool,
+}
+
+#[cfg(feature = "unlock")]
+pub fn unlock_result_to_js(v: zc::unlock::UnlockResult) -> UnlockResult {
+    UnlockResult {
+        id: v.id,
+        name: v.name,
+        category: unlock_category_to_js(v.category),
+        surface: unlock_surface_to_js(v.surface),
+        verdict: unlock_verdict_to_js(v.verdict),
+        basis: unlock_basis_to_js(v.basis),
+        region: v.region,
+        reason: v.reason,
+        note_key: v.note_key,
+        evidence: v.evidence.into_iter().map(|v| unlock_evidence_to_js(v)).collect(),
+        elapsed_ms: v.elapsed_ms as i64,
+        verified_at: v.verified_at,
+        rule_stale: v.rule_stale,
+    }
+}
+
+#[cfg(feature = "unlock")]
+pub fn unlock_result_from_js(v: UnlockResult) -> Result<zc::unlock::UnlockResult> {
+    Ok(zc::unlock::UnlockResult {
+        id: v.id,
+        name: v.name,
+        category: unlock_category_from_js(&v.category)?,
+        surface: unlock_surface_from_js(&v.surface)?,
+        verdict: unlock_verdict_from_js(&v.verdict)?,
+        basis: unlock_basis_from_js(&v.basis)?,
+        region: v.region,
+        reason: v.reason,
+        note_key: v.note_key,
+        evidence: v.evidence.into_iter().map(|v| -> Result<_> { Ok(unlock_evidence_from_js(v)?) }).collect::<Result<Vec<_>>>()?,
+        elapsed_ms: u64_from(v.elapsed_ms, "UnlockResult.elapsedMs")?,
+        verified_at: v.verified_at,
+        rule_stale: v.rule_stale,
+    })
+}
+
+#[cfg(feature = "unlock")]
+#[napi(object)]
+pub struct UnlockSpec {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub surface: String,
+}
+
+#[cfg(feature = "unlock")]
+pub fn unlock_spec_to_js(v: zc::unlock::UnlockSpec) -> UnlockSpec {
+    UnlockSpec {
+        id: v.id,
+        name: v.name,
+        category: unlock_category_to_js(v.category),
+        surface: unlock_surface_to_js(v.surface),
+    }
+}
+
+#[cfg(feature = "unlock")]
+pub fn unlock_spec_from_js(v: UnlockSpec) -> Result<zc::unlock::UnlockSpec> {
+    Ok(zc::unlock::UnlockSpec {
+        id: v.id,
+        name: v.name,
+        category: unlock_category_from_js(&v.category)?,
+        surface: unlock_surface_from_js(&v.surface)?,
+    })
+}
+
 // ── 顶层函数 ──
 
 /// 折叠空白；`http://` / `https://` 开头的 URL 换成 `redactUrl` 的脱敏形式（去掉 token、路径与凭据）；
@@ -1752,6 +1954,14 @@ pub fn parse_import_payload(payload: String) -> Result<ImportPayload> {
 pub fn override_script_supported() -> Result<bool> {
     let r = zc::script_api::override_script_supported();
     Ok(r)
+}
+
+/// 全部检测项，按展示顺序。
+#[cfg(feature = "unlock")]
+#[napi]
+pub fn unlock_catalog() -> Result<Vec<UnlockSpec>> {
+    let r = zc::unlock::unlock_catalog();
+    Ok(r.into_iter().map(|v| unlock_spec_to_js(v)).collect())
 }
 
 // ── MobileCore（73 个方法）──
@@ -2332,6 +2542,38 @@ impl JsMobileCore {
     }
 }
 
+// ── MobileCore（3 个方法，feature unlock）──
+#[cfg(feature = "unlock")]
+#[napi]
+impl JsMobileCore {
+    /// 单节点代理定义（JSON 数组，一项，name = id 十六进制；与 latencyTestBatch 同格式），交给 zm_probe_listener_open。
+    /// 节点不存在或订阅里找不到定义 → not_found。
+    #[napi]
+    pub fn unlock_probe_definition(&self, node_id: BigInt) -> Result<String> {
+        let node_id = big_u64(node_id, "nodeId")?;
+        let r = self.inner.unlock_probe_definition(node_id).map_err(to_napi)?;
+        Ok(r)
+    }
+
+    /// 记下某节点的一次检测结果（覆盖旧的；与旧结果合并由平台决定，只跑了部分 id 时平台先合并再记）。
+    /// 落盘到数据目录，最多保留 256 个节点。
+    #[napi]
+    pub fn record_unlock(&self, node_id: BigInt, results: Vec<UnlockResult>, now_millis: i64) -> Result<()> {
+        let node_id = big_u64(node_id, "nodeId")?;
+        let results = results.into_iter().map(|v| -> Result<_> { Ok(unlock_result_from_js(v)?) }).collect::<Result<Vec<_>>>()?;
+        let r = self.inner.record_unlock(node_id, results, now_millis);
+        Ok(r)
+    }
+
+    /// 某节点最近一次检测结果；从未检测或超过 max_age_millis（≤0 = 不限）→ 空数组。
+    #[napi]
+    pub fn unlock_results(&self, node_id: BigInt, max_age_millis: i64) -> Result<Vec<UnlockResult>> {
+        let node_id = big_u64(node_id, "nodeId")?;
+        let r = self.inner.unlock_results(node_id, max_age_millis);
+        Ok(r.into_iter().map(|v| unlock_result_to_js(v)).collect())
+    }
+}
+
 // ── MihomoClient（12 个方法）──
 #[napi]
 impl JsMihomoClient {
@@ -2425,6 +2667,27 @@ impl JsMihomoClient {
     pub async fn set_log_level(&self, level: String) -> Result<()> {
         let inner = self.inner.clone();
         let r = blocking(move || inner.set_log_level(level)).await?;
+        Ok(r)
+    }
+}
+
+// ── UnlockRunner（2 个方法，feature unlock）──
+#[cfg(feature = "unlock")]
+#[napi]
+impl JsUnlockRunner {
+    /// proxy_url：`socks5h://user:pass@127.0.0.1:port`（zm_probe_listener_open 的返回拼成；socks5h 让域名在节点出口解析）。
+    /// ids：要跑的检测 id（`unlockCatalog` 的 id），空 = 全部；未知 id 忽略。per_check_ms：每项时限，0 = 45000，限制在 1000–120000。
+    /// 结果按目录顺序。同一个 runner 同时只能跑一次（否则 invalid）。
+    #[napi]
+    pub async fn run(&self, proxy_url: String, ids: Vec<String>, per_check_ms: u32) -> Result<Vec<UnlockResult>> {
+        let inner = self.inner.clone();
+        let r = blocking(move || inner.run(proxy_url, ids, per_check_ms)).await?;
+        Ok(r.into_iter().map(|v| unlock_result_to_js(v)).collect())
+    }
+
+    #[napi]
+    pub fn cancel(&self) -> Result<()> {
+        let r = self.inner.cancel();
         Ok(r)
     }
 }
