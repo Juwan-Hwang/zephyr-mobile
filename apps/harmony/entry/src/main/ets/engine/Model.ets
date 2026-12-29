@@ -466,11 +466,6 @@ export class Unlocks {
     return results.some((r: UnlockResult) => r.verdict === UnlockVerdict.UNDETERMINED);
   }
 
-  /** 检测走隧道里的核心：未连接时「检测」置灰、副标题写 unlock_needs_connection（同 iOS UnlockPhase.needsConnection）。 */
-  static canRun(connected: boolean, running: boolean): boolean {
-    return connected && !running;
-  }
-
   /** 有对应译文的 noteKey（新核心的未知键不显示）。 */
   static knownNote(key: string | undefined): boolean {
     return key !== undefined && UNLOCK_NOTE_KEYS.indexOf(key) >= 0;
