@@ -593,6 +593,22 @@
       "value": "Hôm nay %1$s"
     },
     {
+      "name": "kernel_failure_unavailable",
+      "value": "Thiết bị này không hỗ trợ lõi đã chọn"
+    },
+    {
+      "name": "kernel_failure_unsupported",
+      "value": "Một số nút cần mihomo"
+    },
+    {
+      "name": "kernel_node_unsupported",
+      "value": "Lõi này không hỗ trợ"
+    },
+    {
+      "name": "kernel_use_mihomo",
+      "value": "Kết nối bằng mihomo"
+    },
+    {
       "name": "library_groups",
       "value": "Nhóm chính sách"
     },
@@ -1335,6 +1351,34 @@
     {
       "name": "subs_script_skipped_short",
       "value": "Đã bỏ qua script"
+    },
+    {
+      "name": "subs_script_test",
+      "value": "Chạy thử"
+    },
+    {
+      "name": "subs_script_test_diff",
+      "value": "Nút +%1$s −%2$s, thay đổi quy tắc: %3$s"
+    },
+    {
+      "name": "subs_script_test_failed",
+      "value": "Chạy thử thất bại: %1$s"
+    },
+    {
+      "name": "subs_script_test_ignored",
+      "value": "Không áp dụng: %1$s"
+    },
+    {
+      "name": "subs_script_test_logs",
+      "value": "Nhật ký script"
+    },
+    {
+      "name": "subs_script_test_no_sample",
+      "value": "Không tải được gói đăng ký"
+    },
+    {
+      "name": "subs_script_test_ok",
+      "value": "Chạy thử thành công"
     },
     {
       "name": "subs_script_title",

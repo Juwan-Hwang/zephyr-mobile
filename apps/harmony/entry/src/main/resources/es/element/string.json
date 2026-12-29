@@ -593,6 +593,22 @@
       "value": "Hoy %1$s"
     },
     {
+      "name": "kernel_failure_unavailable",
+      "value": "Este dispositivo no admite el núcleo seleccionado"
+    },
+    {
+      "name": "kernel_failure_unsupported",
+      "value": "Algunos nodos necesitan mihomo"
+    },
+    {
+      "name": "kernel_node_unsupported",
+      "value": "No compatible con este núcleo"
+    },
+    {
+      "name": "kernel_use_mihomo",
+      "value": "Conectar con mihomo"
+    },
+    {
       "name": "library_groups",
       "value": "Grupos de políticas"
     },
@@ -1335,6 +1351,34 @@
     {
       "name": "subs_script_skipped_short",
       "value": "Script omitido"
+    },
+    {
+      "name": "subs_script_test",
+      "value": "Probar"
+    },
+    {
+      "name": "subs_script_test_diff",
+      "value": "Nodos +%1$s −%2$s, cambios de reglas: %3$s"
+    },
+    {
+      "name": "subs_script_test_failed",
+      "value": "La prueba falló: %1$s"
+    },
+    {
+      "name": "subs_script_test_ignored",
+      "value": "No aplicado: %1$s"
+    },
+    {
+      "name": "subs_script_test_logs",
+      "value": "Registro del script"
+    },
+    {
+      "name": "subs_script_test_no_sample",
+      "value": "No se pudo cargar la suscripción"
+    },
+    {
+      "name": "subs_script_test_ok",
+      "value": "Prueba superada"
     },
     {
       "name": "subs_script_title",

@@ -593,6 +593,22 @@
       "value": "Leo %1$s"
     },
     {
+      "name": "kernel_failure_unavailable",
+      "value": "Kifaa hiki hakitumii kiini kilichochaguliwa"
+    },
+    {
+      "name": "kernel_failure_unsupported",
+      "value": "Baadhi ya nodi zinahitaji mihomo"
+    },
+    {
+      "name": "kernel_node_unsupported",
+      "value": "Haitumiki kwenye kiini hiki"
+    },
+    {
+      "name": "kernel_use_mihomo",
+      "value": "Unganisha kwa mihomo"
+    },
+    {
       "name": "library_groups",
       "value": "Vikundi vya sera"
     },
@@ -1335,6 +1351,34 @@
     {
       "name": "subs_script_skipped_short",
       "value": "Hati imerukwa"
+    },
+    {
+      "name": "subs_script_test",
+      "value": "Jaribu"
+    },
+    {
+      "name": "subs_script_test_diff",
+      "value": "Nodi +%1$s −%2$s, mabadiliko ya kanuni: %3$s"
+    },
+    {
+      "name": "subs_script_test_failed",
+      "value": "Jaribio limeshindwa: %1$s"
+    },
+    {
+      "name": "subs_script_test_ignored",
+      "value": "Haijatumika: %1$s"
+    },
+    {
+      "name": "subs_script_test_logs",
+      "value": "Kumbukumbu ya hati"
+    },
+    {
+      "name": "subs_script_test_no_sample",
+      "value": "Imeshindwa kupakia usajili"
+    },
+    {
+      "name": "subs_script_test_ok",
+      "value": "Jaribio limefaulu"
     },
     {
       "name": "subs_script_title",

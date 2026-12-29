@@ -593,6 +593,22 @@
       "value": "Bugün %1$s"
     },
     {
+      "name": "kernel_failure_unavailable",
+      "value": "Bu cihaz seçilen çekirdeği desteklemiyor"
+    },
+    {
+      "name": "kernel_failure_unsupported",
+      "value": "Bazı düğümler mihomo gerektiriyor"
+    },
+    {
+      "name": "kernel_node_unsupported",
+      "value": "Bu çekirdekte desteklenmiyor"
+    },
+    {
+      "name": "kernel_use_mihomo",
+      "value": "mihomo ile bağlan"
+    },
+    {
       "name": "library_groups",
       "value": "Politika grupları"
     },
@@ -1335,6 +1351,34 @@
     {
       "name": "subs_script_skipped_short",
       "value": "Betik atlandı"
+    },
+    {
+      "name": "subs_script_test",
+      "value": "Deneme çalıştır"
+    },
+    {
+      "name": "subs_script_test_diff",
+      "value": "Düğümler +%1$s −%2$s, kural değişikliği: %3$s"
+    },
+    {
+      "name": "subs_script_test_failed",
+      "value": "Deneme başarısız: %1$s"
+    },
+    {
+      "name": "subs_script_test_ignored",
+      "value": "Uygulanmadı: %1$s"
+    },
+    {
+      "name": "subs_script_test_logs",
+      "value": "Betik günlüğü"
+    },
+    {
+      "name": "subs_script_test_no_sample",
+      "value": "Abonelik yüklenemedi"
+    },
+    {
+      "name": "subs_script_test_ok",
+      "value": "Deneme başarılı"
     },
     {
       "name": "subs_script_title",
