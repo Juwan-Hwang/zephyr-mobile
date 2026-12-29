@@ -65,11 +65,19 @@ class CoreOhosBindings implements CoreBindings {
     return core.unlockCatalog();
   }
 
+  /**
+   * UnlockRunner 与 unlockCatalog 同在 core-ohos 的 `unlock` feature 下导出：用函数导出判断（ArkTS 不允许把类当值用，
+   * arkts-no-classes-as-obj），构造失败（旧 .so / 导出缺失）也按不可用。
+   */
   unlockRunner(): UnlockRunner | undefined {
-    if (typeof core.UnlockRunner !== 'function') {
+    if (typeof core.unlockCatalog !== 'function') {
       return undefined;
     }
-    return new core.UnlockRunner();
+    try {
+      return new core.UnlockRunner();
+    } catch (e) {
+      return undefined;
+    }
   }
 }
 
