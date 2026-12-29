@@ -1042,7 +1042,7 @@
     },
     {
       "name": "settings_kernel_hint",
-      "value": "Üýtgedilende täzeden birigýär"
+      "value": "Muny üýtgetmek täzeden birikdirýär."
     },
     {
       "name": "settings_kernel_unavailable",
@@ -1134,11 +1134,11 @@
     },
     {
       "name": "settings_webrtc_proxy",
-      "value": "WebRTC proksi arkaly"
+      "value": "WebRTC syzmagyndan goramak"
     },
     {
       "name": "settings_webrtc_proxy_hint",
-      "value": "Hakyky IP-ňizi WebRTC-den gizleýär. Käbir jaňlar birikmän biler."
+      "value": "Düzgün režiminde STUN haýyşlaryny proksi arkaly iberýär, şonda web sahypalar hakyky IP-ňizi görmeýär. Käbir ses ýa-da wideo jaňlaryna täsir edip biler."
     },
     {
       "name": "subs_add",
@@ -1322,11 +1322,11 @@
     },
     {
       "name": "subs_script_hint",
-      "value": "Skript düwünleri we düzgünleri üýtgedip bilýär."
+      "value": "Skriptler bu ýazylmanyň düwünlerini we düzgünlerini üýtgedip biler."
     },
     {
       "name": "subs_script_last_error",
-      "value": "Soňky ýalňyşlar"
+      "value": "Žurnala seret"
     },
     {
       "name": "subs_script_save",
@@ -1334,23 +1334,23 @@
     },
     {
       "name": "subs_script_save_failed",
-      "value": "Skripti ýatda saklap bolmady"
+      "value": "Skript şowsuz boldy"
     },
     {
       "name": "subs_script_save_failed_reason",
-      "value": "Skripti ýatda saklap bolmady: %1$s"
+      "value": "Soňky ulanyş şowsuz boldy: %1$s"
     },
     {
       "name": "subs_script_saved",
-      "value": "Skript ýatda saklandy"
+      "value": "Ýazdyryldy"
     },
     {
       "name": "subs_script_skipped",
-      "value": "Skript geçildi. Galanlary täzelendi."
+      "value": "Soňky ulanyş şowsuz boldy. Ýazylma üýtgedilmän ulanylýar."
     },
     {
       "name": "subs_script_skipped_short",
-      "value": "Skript geçildi"
+      "value": "Soňky ulanyş şowsuz boldy"
     },
     {
       "name": "subs_script_test",
@@ -1359,6 +1359,10 @@
     {
       "name": "subs_script_test_diff",
       "value": "Düwünler +%1$s −%2$s, düzgün üýtgeşmeleri: %3$s"
+    },
+    {
+      "name": "subs_script_test_duration",
+      "value": "%1$s ms dowam etdi"
     },
     {
       "name": "subs_script_test_failed",
@@ -1778,7 +1782,7 @@
     },
     {
       "name": "unlock_group_ai",
-      "value": "AI"
+      "value": "AI söhbetdeşligi"
     },
     {
       "name": "unlock_group_streaming",
@@ -1850,11 +1854,11 @@
     },
     {
       "name": "unlock_partial",
-      "value": "Bölekleýin elýeterli"
+      "value": "Çäklendirilen"
     },
     {
       "name": "unlock_reason_blocked",
-      "value": "Petiklendi"
+      "value": "Bot barlagy"
     },
     {
       "name": "unlock_reason_network",
@@ -1874,7 +1878,7 @@
     },
     {
       "name": "unlock_restricted",
-      "value": "Elýeterli däl"
+      "value": "Ret edildi"
     },
     {
       "name": "unlock_rule_stale",
@@ -1886,7 +1890,7 @@
     },
     {
       "name": "unlock_running",
-      "value": "Barlanýar…"
+      "value": "Barlanýar"
     },
     {
       "name": "unlock_show_details",

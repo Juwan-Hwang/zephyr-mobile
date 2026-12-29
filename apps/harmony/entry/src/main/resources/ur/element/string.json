@@ -1042,7 +1042,7 @@
     },
     {
       "name": "settings_kernel_hint",
-      "value": "تبدیل کرنے پر دوبارہ جڑ جاتا ہے"
+      "value": "اسے بدلنے پر دوبارہ کنیکٹ ہوتا ہے۔"
     },
     {
       "name": "settings_kernel_unavailable",
@@ -1134,11 +1134,11 @@
     },
     {
       "name": "settings_webrtc_proxy",
-      "value": "WebRTC پراکسی کے ذریعے"
+      "value": "WebRTC لیک سے بچاؤ"
     },
     {
       "name": "settings_webrtc_proxy_hint",
-      "value": "آپ کا اصل IP ‏WebRTC سے چھپاتا ہے۔ کچھ کالز شاید منسلک نہ ہوں۔"
+      "value": "قاعدہ موڈ میں STUN درخواستیں پراکسی کے ذریعے بھیجتا ہے تاکہ ویب سائٹس آپ کا اصل IP نہ دیکھ سکیں۔ کچھ صوتی یا ویڈیو کالز متاثر ہو سکتی ہیں۔"
     },
     {
       "name": "subs_add",
@@ -1322,11 +1322,11 @@
     },
     {
       "name": "subs_script_hint",
-      "value": "اسکرپٹ نوڈز اور قواعد بدل سکتا ہے۔"
+      "value": "اسکرپٹس اس سبسکرپشن کے نوڈز اور قواعد بدل سکتے ہیں۔"
     },
     {
       "name": "subs_script_last_error",
-      "value": "حالیہ خرابیاں"
+      "value": "لاگ دیکھیں"
     },
     {
       "name": "subs_script_save",
@@ -1334,23 +1334,23 @@
     },
     {
       "name": "subs_script_save_failed",
-      "value": "اسکرپٹ محفوظ نہیں ہو سکا"
+      "value": "اسکرپٹ ناکام ہو گیا"
     },
     {
       "name": "subs_script_save_failed_reason",
-      "value": "اسکرپٹ محفوظ نہیں ہو سکا: %1$s"
+      "value": "آخری بار لاگو کرنا ناکام رہا: %1$s"
     },
     {
       "name": "subs_script_saved",
-      "value": "اسکرپٹ محفوظ ہو گیا"
+      "value": "محفوظ ہو گیا"
     },
     {
       "name": "subs_script_skipped",
-      "value": "اسکرپٹ چھوڑ دیا گیا۔ باقی سب اپ ڈیٹ ہو گیا۔"
+      "value": "آخری بار لاگو کرنا ناکام رہا۔ سبسکرپشن جوں کی توں استعمال ہو رہی ہے۔"
     },
     {
       "name": "subs_script_skipped_short",
-      "value": "اسکرپٹ چھوڑ دیا گیا"
+      "value": "آخری بار لاگو کرنا ناکام رہا"
     },
     {
       "name": "subs_script_test",
@@ -1359,6 +1359,10 @@
     {
       "name": "subs_script_test_diff",
       "value": "نوڈز +%1$s −%2$s، رول تبدیلیاں: %3$s"
+    },
+    {
+      "name": "subs_script_test_duration",
+      "value": "%1$s ms لگے"
     },
     {
       "name": "subs_script_test_failed",
@@ -1778,7 +1782,7 @@
     },
     {
       "name": "unlock_group_ai",
-      "value": "AI"
+      "value": "AI چیٹ"
     },
     {
       "name": "unlock_group_streaming",
@@ -1850,11 +1854,11 @@
     },
     {
       "name": "unlock_partial",
-      "value": "جزوی طور پر دستیاب"
+      "value": "محدود"
     },
     {
       "name": "unlock_reason_blocked",
-      "value": "بلاک ہو گیا"
+      "value": "بوٹ کی تصدیق"
     },
     {
       "name": "unlock_reason_network",
@@ -1874,7 +1878,7 @@
     },
     {
       "name": "unlock_restricted",
-      "value": "دستیاب نہیں"
+      "value": "مسترد"
     },
     {
       "name": "unlock_rule_stale",
@@ -1886,7 +1890,7 @@
     },
     {
       "name": "unlock_running",
-      "value": "جانچ جاری ہے…"
+      "value": "جانچ جاری ہے"
     },
     {
       "name": "unlock_show_details",

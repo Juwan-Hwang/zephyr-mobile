@@ -1525,6 +1525,10 @@
       "value": "Nodes +%1$s −%2$s · Rules changed %3$s"
     },
     {
+      "name": "subs_script_test_duration",
+      "value": "Took %1$s ms"
+    },
+    {
       "name": "subs_script_test_failed",
       "value": "Test failed: %1$s"
     },

@@ -1042,7 +1042,7 @@
     },
     {
       "name": "settings_kernel_hint",
-      "value": "変更すると再接続します"
+      "value": "変更すると再接続します。"
     },
     {
       "name": "settings_kernel_unavailable",
@@ -1134,11 +1134,11 @@
     },
     {
       "name": "settings_webrtc_proxy",
-      "value": "WebRTC をプロキシ経由に"
+      "value": "WebRTC 漏えい防止"
     },
     {
       "name": "settings_webrtc_proxy_hint",
-      "value": "WebRTC から実際の IP が見えなくなります。一部の通話がつながらない場合があります"
+      "value": "ルールモードで、STUN リクエストをプロキシ経由にし、ウェブサイトから実際の IP を見えなくします。一部の音声通話やビデオ通話に影響する場合があります。"
     },
     {
       "name": "subs_add",
@@ -1322,11 +1322,11 @@
     },
     {
       "name": "subs_script_hint",
-      "value": "スクリプトはノードとルールを変更できます"
+      "value": "スクリプトで、このサブスクリプションのノードとルールを変更できます。"
     },
     {
       "name": "subs_script_last_error",
-      "value": "最近のエラー"
+      "value": "ログを表示"
     },
     {
       "name": "subs_script_save",
@@ -1334,23 +1334,23 @@
     },
     {
       "name": "subs_script_save_failed",
-      "value": "スクリプトを保存できませんでした"
+      "value": "スクリプトの実行に失敗"
     },
     {
       "name": "subs_script_save_failed_reason",
-      "value": "スクリプトを保存できませんでした：%1$s"
+      "value": "前回の適用に失敗：%1$s"
     },
     {
       "name": "subs_script_saved",
-      "value": "スクリプトを保存しました"
+      "value": "保存しました"
     },
     {
       "name": "subs_script_skipped",
-      "value": "スクリプトはスキップされました。ほかは通常どおり更新されています"
+      "value": "前回の適用に失敗しました。サブスクリプションをそのまま使用します。"
     },
     {
       "name": "subs_script_skipped_short",
-      "value": "スクリプトをスキップ"
+      "value": "前回の適用に失敗"
     },
     {
       "name": "subs_script_test",
@@ -1359,6 +1359,10 @@
     {
       "name": "subs_script_test_diff",
       "value": "ノード +%1$s −%2$s、ルール変更 %3$s"
+    },
+    {
+      "name": "subs_script_test_duration",
+      "value": "所要時間 %1$s ミリ秒"
     },
     {
       "name": "subs_script_test_failed",
@@ -1778,7 +1782,7 @@
     },
     {
       "name": "unlock_group_ai",
-      "value": "AI"
+      "value": "AI チャット"
     },
     {
       "name": "unlock_group_streaming",
@@ -1850,11 +1854,11 @@
     },
     {
       "name": "unlock_partial",
-      "value": "一部利用可能"
+      "value": "制限あり"
     },
     {
       "name": "unlock_reason_blocked",
-      "value": "ブロックされました"
+      "value": "ボット確認"
     },
     {
       "name": "unlock_reason_network",
@@ -1874,7 +1878,7 @@
     },
     {
       "name": "unlock_restricted",
-      "value": "利用不可"
+      "value": "拒否"
     },
     {
       "name": "unlock_rule_stale",
@@ -1886,7 +1890,7 @@
     },
     {
       "name": "unlock_running",
-      "value": "チェック中…"
+      "value": "チェック中"
     },
     {
       "name": "unlock_show_details",

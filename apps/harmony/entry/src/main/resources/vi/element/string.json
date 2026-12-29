@@ -1042,7 +1042,7 @@
     },
     {
       "name": "settings_kernel_hint",
-      "value": "Kết nối lại khi thay đổi"
+      "value": "Thay đổi sẽ kết nối lại."
     },
     {
       "name": "settings_kernel_unavailable",
@@ -1134,11 +1134,11 @@
     },
     {
       "name": "settings_webrtc_proxy",
-      "value": "WebRTC qua proxy"
+      "value": "Chống rò rỉ WebRTC"
     },
     {
       "name": "settings_webrtc_proxy_hint",
-      "value": "Ẩn IP thật khỏi WebRTC. Một số cuộc gọi có thể không kết nối được."
+      "value": "Ở chế độ quy tắc, gửi yêu cầu STUN qua proxy để trang web không thấy IP thật của bạn. Một số cuộc gọi thoại hoặc video có thể bị ảnh hưởng."
     },
     {
       "name": "subs_add",
@@ -1322,11 +1322,11 @@
     },
     {
       "name": "subs_script_hint",
-      "value": "Script có thể thay đổi nút và quy tắc."
+      "value": "Tập lệnh có thể thay đổi các nút và quy tắc của gói đăng ký này."
     },
     {
       "name": "subs_script_last_error",
-      "value": "Lỗi gần đây"
+      "value": "Xem nhật ký"
     },
     {
       "name": "subs_script_save",
@@ -1334,23 +1334,23 @@
     },
     {
       "name": "subs_script_save_failed",
-      "value": "Không lưu được script"
+      "value": "Tập lệnh thất bại"
     },
     {
       "name": "subs_script_save_failed_reason",
-      "value": "Không lưu được script: %1$s"
+      "value": "Lần chạy trước thất bại: %1$s"
     },
     {
       "name": "subs_script_saved",
-      "value": "Đã lưu script"
+      "value": "Đã lưu"
     },
     {
       "name": "subs_script_skipped",
-      "value": "Đã bỏ qua script. Phần còn lại vẫn được cập nhật."
+      "value": "Lần chạy trước thất bại. Đang dùng nguyên bản gói đăng ký."
     },
     {
       "name": "subs_script_skipped_short",
-      "value": "Đã bỏ qua script"
+      "value": "Lần chạy trước thất bại"
     },
     {
       "name": "subs_script_test",
@@ -1359,6 +1359,10 @@
     {
       "name": "subs_script_test_diff",
       "value": "Nút +%1$s −%2$s, thay đổi quy tắc: %3$s"
+    },
+    {
+      "name": "subs_script_test_duration",
+      "value": "Mất %1$s ms"
     },
     {
       "name": "subs_script_test_failed",
@@ -1778,7 +1782,7 @@
     },
     {
       "name": "unlock_group_ai",
-      "value": "AI"
+      "value": "Trò chuyện AI"
     },
     {
       "name": "unlock_group_streaming",
@@ -1850,11 +1854,11 @@
     },
     {
       "name": "unlock_partial",
-      "value": "Khả dụng một phần"
+      "value": "Có giới hạn"
     },
     {
       "name": "unlock_reason_blocked",
-      "value": "Bị chặn"
+      "value": "Xác minh bot"
     },
     {
       "name": "unlock_reason_network",
@@ -1874,7 +1878,7 @@
     },
     {
       "name": "unlock_restricted",
-      "value": "Không khả dụng"
+      "value": "Bị từ chối"
     },
     {
       "name": "unlock_rule_stale",
@@ -1886,7 +1890,7 @@
     },
     {
       "name": "unlock_running",
-      "value": "Đang kiểm tra…"
+      "value": "Đang kiểm tra"
     },
     {
       "name": "unlock_show_details",

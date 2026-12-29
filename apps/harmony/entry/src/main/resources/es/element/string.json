@@ -1042,7 +1042,7 @@
     },
     {
       "name": "settings_kernel_hint",
-      "value": "Se reconecta al cambiarlo"
+      "value": "Al cambiarlo, se vuelve a conectar."
     },
     {
       "name": "settings_kernel_unavailable",
@@ -1134,11 +1134,11 @@
     },
     {
       "name": "settings_webrtc_proxy",
-      "value": "WebRTC por el proxy"
+      "value": "Protección contra fugas de WebRTC"
     },
     {
       "name": "settings_webrtc_proxy_hint",
-      "value": "Oculta tu IP real a WebRTC. Algunas llamadas podrían no conectar."
+      "value": "En modo regla, envía las solicitudes STUN por el proxy para que los sitios web no vean tu IP real. Algunas llamadas de voz o vídeo pueden verse afectadas."
     },
     {
       "name": "subs_add",
@@ -1322,11 +1322,11 @@
     },
     {
       "name": "subs_script_hint",
-      "value": "Los scripts pueden cambiar nodos y reglas."
+      "value": "Los scripts pueden cambiar los nodos y las reglas de esta suscripción."
     },
     {
       "name": "subs_script_last_error",
-      "value": "Errores recientes"
+      "value": "Ver registro"
     },
     {
       "name": "subs_script_save",
@@ -1334,23 +1334,23 @@
     },
     {
       "name": "subs_script_save_failed",
-      "value": "No se pudo guardar el script"
+      "value": "Falló el script"
     },
     {
       "name": "subs_script_save_failed_reason",
-      "value": "No se pudo guardar el script: %1$s"
+      "value": "Falló la última ejecución: %1$s"
     },
     {
       "name": "subs_script_saved",
-      "value": "Script guardado"
+      "value": "Guardado"
     },
     {
       "name": "subs_script_skipped",
-      "value": "Script omitido. Todo lo demás se actualizó."
+      "value": "Falló la última ejecución. Se usa la suscripción tal cual."
     },
     {
       "name": "subs_script_skipped_short",
-      "value": "Script omitido"
+      "value": "Falló la última ejecución"
     },
     {
       "name": "subs_script_test",
@@ -1359,6 +1359,10 @@
     {
       "name": "subs_script_test_diff",
       "value": "Nodos +%1$s −%2$s, cambios de reglas: %3$s"
+    },
+    {
+      "name": "subs_script_test_duration",
+      "value": "Tardó %1$s ms"
     },
     {
       "name": "subs_script_test_failed",
@@ -1778,7 +1782,7 @@
     },
     {
       "name": "unlock_group_ai",
-      "value": "IA"
+      "value": "Chat con IA"
     },
     {
       "name": "unlock_group_streaming",
@@ -1850,11 +1854,11 @@
     },
     {
       "name": "unlock_partial",
-      "value": "Disponible en parte"
+      "value": "Limitado"
     },
     {
       "name": "unlock_reason_blocked",
-      "value": "Bloqueado"
+      "value": "Verificación anti-bots"
     },
     {
       "name": "unlock_reason_network",
@@ -1874,7 +1878,7 @@
     },
     {
       "name": "unlock_restricted",
-      "value": "No disponible"
+      "value": "Rechazado"
     },
     {
       "name": "unlock_rule_stale",
@@ -1886,7 +1890,7 @@
     },
     {
       "name": "unlock_running",
-      "value": "Comprobando…"
+      "value": "Comprobando"
     },
     {
       "name": "unlock_show_details",
