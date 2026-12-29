@@ -58,6 +58,9 @@ data class NodesUi(
  */
 @OptIn(FlowPreview::class)
 class NodesViewModel(private val engine: ZephyrEngine = AppGraph.engine) : ViewModel() {
+    /** Contract §27.e ①: nodes the selected kernel drops (greyed out, "当前内核不支持"); empty while mihomo runs. */
+    fun kernelUnsupported(): Set<String> = engine.kernelUnsupportedNodes()
+
     private val _ui = MutableStateFlow(NodesUi())
     val ui: StateFlow<NodesUi> = _ui.asStateFlow()
     private val queryFlow = MutableStateFlow<String?>(null)

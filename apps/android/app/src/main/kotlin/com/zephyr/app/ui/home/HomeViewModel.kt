@@ -169,6 +169,15 @@ class HomeViewModel(private val engine: ZephyrEngine = AppGraph.engine) : ViewMo
     fun setMode(mode: ProxyMode) = launchCatching(R.string.home_action_switch_mode) { engine.setMode(mode) }
 
     /**
+     * Contract §27.e ②: the user chose "改用 mihomo 连接" after a kernel failure: save kernel = mihomo, then [connect]
+     * (Home's switch path, so VPN permission and the service start are handled as usual).
+     */
+    fun useMihomo(connect: () -> Unit) = launchCatching(R.string.common_connect) {
+        engine.updateSettings(engine.settings().first().copy(kernel = com.zephyr.engine.KernelKind.MIHOMO))
+        connect()
+    }
+
+    /**
      * Loads the scrub slots for a row: one per region the scene's pool covers, its fastest node, ordered by
      * [REGION_ORDER] then code; the current exit occupies its region's slot. No looping, no hard-coded list (H-P1-3).
      */

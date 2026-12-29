@@ -140,7 +140,7 @@ interface TunBridge {
 
         override suspend fun preflight(): ZephyrError? {
             if (!Mihomo.available) return kernelError(Mihomo.LIB_MISSING)
-            if (Mihomo.singboxVersion.isNullOrEmpty()) return kernelError("kernel_unavailable: sing-box is not in this build")
+            if (Mihomo.singboxVersion.isNullOrEmpty()) return SingboxErrors.error("kernel_unavailable: sing-box is not in this build")
             return configCheck { engine.singboxRuntimeConfig(null, settings, mode) }
         }
 

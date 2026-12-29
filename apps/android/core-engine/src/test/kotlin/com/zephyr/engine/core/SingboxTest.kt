@@ -19,7 +19,11 @@ class SingboxTest {
         assertEquals(ErrorCode.INTERNAL, SingboxErrors.code("config_invalid: bad outbound"))
         assertEquals(ErrorCode.INTERNAL, SingboxErrors.code("platform_required: tun_fd without platform"))
         assertEquals(ErrorCode.NOT_RUNNING, SingboxErrors.code("not_running: sing-box"))
-        assertEquals(ErrorCode.CORE_CRASHED, SingboxErrors.code("kernel_unavailable: not compiled"))
+        assertEquals(ErrorCode.KERNEL_UNAVAILABLE, SingboxErrors.code("kernel_unavailable: not compiled"))
+        assertEquals(ErrorCode.KERNEL_UNSUPPORTED, SingboxErrors.code("kernel_unsupported: group 视频 has no members"))
+        assertEquals(ErrorCode.KERNEL_UNAVAILABLE, SingboxErrors.fromCoreMessage("v1=kernel_unavailable: renderer not vendored"))
+        assertEquals(ErrorCode.KERNEL_UNSUPPORTED, SingboxErrors.fromCoreMessage("kernel_unsupported: selected node dropped"))
+        assertEquals(null, SingboxErrors.fromCoreMessage("no active subscription"))
         assertEquals(ErrorCode.CORE_CRASHED, SingboxErrors.code("listen tcp 127.0.0.1:19190: address already in use"))
         assertEquals("not_running: x", SingboxErrors.error("not_running: x").message)
     }

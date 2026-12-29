@@ -136,6 +136,12 @@ interface ZephyrEngine {
     suspend fun setActiveSubscription(id: String): List<Subscription>
 
     // Contract §26: per-subscription override script (JS). The demo engine has no script runtime: entry hidden.
+    /**
+     * Contract §27.e ①: names of the nodes the selected kernel cannot run (core `RuntimeConfig.dropped`, reason
+     * `kernel_unsupported`) for the active subscription; the nodes page greys them out. Empty while mihomo runs.
+     */
+    fun kernelUnsupportedNodes(): Set<String> = emptySet()
+
     /** §26.b `overrideScriptSupported()`: false → the platform hides the 覆写脚本 entry. */
     fun overrideScriptSupported(): Boolean = false
     /** Current script source, null when none. */
@@ -212,6 +218,10 @@ enum class ErrorCode {
     @SerialName("subscription_not_found") SUBSCRIPTION_NOT_FOUND,
     /** Contract §26.e: override script failed (syntax / sandbox / run); the kind is localised by the platform. */
     @SerialName("override_invalid") OVERRIDE_INVALID,
+    /** Contract §27.f: the selected kernel is not in this build / platform, or core cannot render its config yet. */
+    @SerialName("kernel_unavailable") KERNEL_UNAVAILABLE,
+    /** Contract §27.f / §27.e ②: the subscription cannot run faithfully on the selected kernel (no fallback to mihomo). */
+    @SerialName("kernel_unsupported") KERNEL_UNSUPPORTED,
     @SerialName("internal") INTERNAL,
 }
 

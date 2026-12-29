@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Contract §27.e / §27.f: kernel errors, unsupported nodes, 「改用 mihomo」. Android proposal, not in glossary yet. -->
+<resources>
+    <string name="kernel_failure_unsupported">Käbir düwünlere mihomo gerek</string>
+    <string name="kernel_failure_unavailable">Bu enjam saýlanan ýadrony goldamaýar</string>
+    <string name="kernel_use_mihomo">mihomo bilen birikdir</string>
+    <string name="kernel_node_unsupported">Bu ýadro goldamaýar</string>
+</resources>

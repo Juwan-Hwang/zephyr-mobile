@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Contract §27.e / §27.f: kernel errors, unsupported nodes, 「改用 mihomo」. Android proposal, not in glossary yet. -->
+<resources>
+    <string name="kernel_failure_unsupported">کچھ نوڈز کو mihomo درکار ہے</string>
+    <string name="kernel_failure_unavailable">یہ آلہ منتخب کور کو سپورٹ نہیں کرتا</string>
+    <string name="kernel_use_mihomo">mihomo سے منسلک کریں</string>
+    <string name="kernel_node_unsupported">اس کور میں سپورٹ نہیں</string>
+</resources>
