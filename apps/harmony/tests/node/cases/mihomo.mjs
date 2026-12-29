@@ -29,6 +29,9 @@ try {
   const s1 = CoreRuntimeConfig.settingsOf(r1);
   const o1 = CoreRuntimeConfig.options(r1, s1, 42, '/x/ctl.sock');
   ok(o1.tun.stack === 'system' && o1.tun.fileDescriptor === 42 && o1.dns.fakeIp === false && o1.dns.fallback[0] === 'tls://1.1.1.1' && o1.mode === 'global', 'options from intent');
+  // §25.f：kernelHome = 控制 socket 所在目录（zm_start 的 home_dir）
+  ok(o1.kernelHome === '/x', '§25 kernelHome from controller socket');
+  ok(CoreRuntimeConfig.kernelHomeOf('ctl.sock') === undefined && CoreRuntimeConfig.kernelHomeOf('/data/app/files/mihomo/ctl.sock') === '/data/app/files/mihomo', '§25 kernelHomeOf');
   ok(o1.localProxy && o1.localProxy.port === 7891 && o1.localProxy.auth === undefined, 'local proxy without auth');
   const r2 = StartIntentStore.decode(JSON.stringify({ ...r1, localProxy: { port: 7891, auth: true } }));
   ok(CoreRuntimeConfig.options(r2, CoreRuntimeConfig.settingsOf(r2), 1, 's').localProxy === undefined, 'auth without credential → off');
