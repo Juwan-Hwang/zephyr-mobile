@@ -474,6 +474,39 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: android-16k-logcat, path: /tmp/*log*.txt, if-no-files-found: ignore }
+  ohos-singbox:
+    # 非阻塞（3.x 实验，不进 3.0 发布）：鸿蒙 mihomo + sing-box 合并变体。D 12-29 06:51 结论：能编过，真机未验。
+    # 补丁（series 里 ohos + kernels=singbox：sagernet/gvisor fstat、sing-tun TUNGETIFF、tailscale expvar）能打上 + vet；
+    # 交叉编译并过 TLS / DT_NEEDED / 导出检查；体积写进 job summary。
+    needs: detect
+    if: needs.detect.outputs.ohos == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ZEPHYR_KERNELS: mihomo,singbox
+      ZEPHYR_OHOS_SINGBOX: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/ohos-toolchain
+          key: ohos-toolchain-${{ runner.os }}-${{ hashFiles('tools/setup-ohos-toolchain.sh') }}
+      - name: 鸿蒙工具链
+        run: tools/setup-ohos-toolchain.sh "$HOME/ohos-toolchain"
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.27', cache-dependency-path: 'mihomo-mobile/kernels/singbox.sum' }
+      - name: 合并变体补丁（android + ohos）能打上 + vet
+        run: tools/build-mihomo.sh check-patches
+      - name: libzmihomo.so mihomo + sing-box（ohos arm64）
+        run: OUT=$RUNNER_TEMP/combined tools/build-mihomo.sh ohos
+      - name: 再过一遍 check-ohos-so.sh + 体积
+        run: |
+          so=$RUNNER_TEMP/combined/arm64-v8a/libzmihomo.so
+          apps/harmony/native/scripts/check-ohos-so.sh --arch arm64 --expect "$(grep -h '^//export ' mihomo-mobile/*.go | awk '{print $2}' | tr '\n' ' ')" "$so"
+          LC_ALL=C grep -aqF "github.com/sagernet/sing-box/experimental/libbox" "$so" || { echo "不含 sing-box" >&2; exit 1; }
+          gzip -9 -k "$so"
+          echo "### 鸿蒙合并变体 libzmihomo.so：$(stat -c %s "$so") B，gzip -9 $(stat -c %s "$so.gz") B（3.x 实验，未上真机）" | tee -a "$GITHUB_STEP_SUMMARY"
   android-singbox:
     # 非阻塞（契约 §27.g，3.0 多内核第一步）：mihomo + sing-box 合并变体。默认构建不受影响（不设 ZEPHYR_KERNELS）。
     # 补丁（series 里 kernels=singbox 的行）能打上 + 补丁测试；linux 上两内核同进程冒烟（init 不 panic、起停、互斥）；
