@@ -1021,6 +1021,18 @@
       "value": "Sonuçları sakla"
     },
     {
+      "name": "settings_kernel",
+      "value": "Çekirdek"
+    },
+    {
+      "name": "settings_kernel_hint",
+      "value": "Değiştirince yeniden bağlanır"
+    },
+    {
+      "name": "settings_kernel_unavailable",
+      "value": "%1$s bu cihazda desteklenmiyor. %2$s kullanılıyor."
+    },
+    {
       "name": "settings_licenses",
       "value": "Açık kaynak lisansları"
     },
@@ -1103,6 +1115,14 @@
     {
       "name": "settings_trusted_wifi_location_off",
       "value": "Wi‑Fi adlarını tanımak için sistem konumunu açın"
+    },
+    {
+      "name": "settings_webrtc_proxy",
+      "value": "WebRTC'yi proxy üzerinden"
+    },
+    {
+      "name": "settings_webrtc_proxy_hint",
+      "value": "Gerçek IP'nizi WebRTC'den gizler. Bazı aramalar bağlanmayabilir."
     },
     {
       "name": "subs_add",
@@ -1241,6 +1261,86 @@
       "value": "Senaryo havuzları yeniden test edildi"
     },
     {
+      "name": "subs_script_clear",
+      "value": "Betiği kaldır"
+    },
+    {
+      "name": "subs_script_cleared",
+      "value": "Betik kaldırıldı"
+    },
+    {
+      "name": "subs_script_err_bad_return",
+      "value": "main bir yapılandırma nesnesi döndürmedi"
+    },
+    {
+      "name": "subs_script_err_invalid_output",
+      "value": "Sonuçta kullanılabilir düğüm yok"
+    },
+    {
+      "name": "subs_script_err_memory",
+      "value": "32 MB’tan fazla bellek kullandı"
+    },
+    {
+      "name": "subs_script_err_rejected",
+      "value": "İzin verilmeyen bir işlev kullanıyor"
+    },
+    {
+      "name": "subs_script_err_runtime",
+      "value": "Çalışırken hata"
+    },
+    {
+      "name": "subs_script_err_syntax",
+      "value": "Söz dizimi hatası"
+    },
+    {
+      "name": "subs_script_err_timeout",
+      "value": "3 saniyeden uzun sürdü"
+    },
+    {
+      "name": "subs_script_err_too_large",
+      "value": "Betik veya yapılandırma çok büyük"
+    },
+    {
+      "name": "subs_script_err_unsupported",
+      "value": "Bu sürüm betikleri desteklemiyor"
+    },
+    {
+      "name": "subs_script_hint",
+      "value": "Betikler düğümleri ve kuralları değiştirebilir."
+    },
+    {
+      "name": "subs_script_last_error",
+      "value": "Son hatalar"
+    },
+    {
+      "name": "subs_script_save",
+      "value": "Kaydet"
+    },
+    {
+      "name": "subs_script_save_failed",
+      "value": "Betik kaydedilemedi"
+    },
+    {
+      "name": "subs_script_save_failed_reason",
+      "value": "Betik kaydedilemedi: %1$s"
+    },
+    {
+      "name": "subs_script_saved",
+      "value": "Betik kaydedildi"
+    },
+    {
+      "name": "subs_script_skipped",
+      "value": "Betik atlandı. Geri kalanı güncellendi."
+    },
+    {
+      "name": "subs_script_skipped_short",
+      "value": "Betik atlandı"
+    },
+    {
+      "name": "subs_script_title",
+      "value": "Geçersiz kılma betiği"
+    },
+    {
       "name": "subs_section_data",
       "value": "Veri"
     },
@@ -1255,6 +1355,10 @@
     {
       "name": "subs_swipe_confirm_delete",
       "value": "Silmeyi onayla"
+    },
+    {
+      "name": "subs_swipe_script",
+      "value": "Betik"
     },
     {
       "name": "subs_swipe_updating",

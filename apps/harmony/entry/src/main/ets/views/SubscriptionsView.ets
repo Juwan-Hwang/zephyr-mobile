@@ -38,6 +38,8 @@ import { UndoableDelete } from '../app/UndoableDelete';
 import { ActivateKind, ActivateOutcome, ActiveSubscription } from '../app/ActiveSubscription';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ReviewKind, SubscriptionGroups, SubscriptionsModel, SubscriptionWarning, UpdateReview } from '../app/SubscriptionsModel';
+import { ZephyrError } from '../engine/ZephyrEngine';
+import { NativeEngine } from '../engine/native/NativeEngine';
 import { copySettings, Settings } from '../engine/Model';
 import { SettingsCodec } from '../engine/SettingsCodec';
 import { ZSection } from '../components/ZSection';
@@ -300,13 +302,21 @@ export struct SubscriptionsView {
     return this.updatingAll || this.updating.length > 0;
   }
 
+  /** 已连接又没有回环代理端口时引擎拒绝直连（§17.d）：提示“断开后更新”，其它失败用通用文案。 */
+  private updateError(e: Object, generic: string): string {
+    if (ZephyrError.from(e).message === NativeEngine.DISCONNECT_TO_UPDATE) {
+      return this.str($r('app.string.hm_subs_update_disconnect'));
+    }
+    return generic;
+  }
+
   private updateOne(s: Subscription): void {
     if (this.updating.indexOf(s.id) >= 0) {
       return;
     }
     this.updating = this.updating.concat([s.id]);
     AppServices.get().engine.updateSubscription(s.id).catch((e: Object) => {
-      this.showError(this.text($r('app.string.subs_error_update'), s.name));
+      this.showError(this.updateError(e, this.text($r('app.string.subs_error_update'), s.name)));
     }).finally(() => {
       this.updating = this.updating.filter((id: string) => id !== s.id);
     });
@@ -325,7 +335,7 @@ export struct SubscriptionsView {
     AppServices.get().engine.previewUpdate(s.id).then((d: SubscriptionDiff) => {
       this.review = SubscriptionsModel.one(s, d);
     }).catch((e: Object) => {
-      this.showError(this.text($r('app.string.subs_error_update'), s.name));
+      this.showError(this.updateError(e, this.text($r('app.string.subs_error_update'), s.name)));
     }).finally(() => {
       this.updating = this.updating.filter((id: string) => id !== s.id);
     });
@@ -336,7 +346,7 @@ export struct SubscriptionsView {
     AppServices.get().engine.updateAll().then((d: SubscriptionDiff[]) => {
       this.toast($r('app.plural.subs_updated_count', d.length, d.length));
     }).catch((e: Object) => {
-      this.showError(this.str($r('app.string.subs_error_update_all')));
+      this.showError(this.updateError(e, this.str($r('app.string.subs_error_update_all'))));
     }).finally(() => {
       this.updatingAll = false;
     });

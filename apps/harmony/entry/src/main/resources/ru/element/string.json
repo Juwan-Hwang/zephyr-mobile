@@ -1021,6 +1021,18 @@
       "value": "Хранить результаты"
     },
     {
+      "name": "settings_kernel",
+      "value": "Ядро"
+    },
+    {
+      "name": "settings_kernel_hint",
+      "value": "При смене подключение перезапустится"
+    },
+    {
+      "name": "settings_kernel_unavailable",
+      "value": "%1$s не поддерживается на этом устройстве. Используется %2$s."
+    },
+    {
       "name": "settings_licenses",
       "value": "Лицензии открытого ПО"
     },
@@ -1103,6 +1115,14 @@
     {
       "name": "settings_trusted_wifi_location_off",
       "value": "Включите геолокацию в системе, чтобы распознавать сети Wi‑Fi"
+    },
+    {
+      "name": "settings_webrtc_proxy",
+      "value": "WebRTC через прокси"
+    },
+    {
+      "name": "settings_webrtc_proxy_hint",
+      "value": "Скрывает реальный IP от WebRTC. Некоторые звонки могут не соединяться."
     },
     {
       "name": "subs_add",
@@ -1241,6 +1261,86 @@
       "value": "Узлы сценариев проверены заново"
     },
     {
+      "name": "subs_script_clear",
+      "value": "Удалить скрипт"
+    },
+    {
+      "name": "subs_script_cleared",
+      "value": "Скрипт удалён"
+    },
+    {
+      "name": "subs_script_err_bad_return",
+      "value": "main не вернул объект конфигурации"
+    },
+    {
+      "name": "subs_script_err_invalid_output",
+      "value": "В результате нет рабочих узлов"
+    },
+    {
+      "name": "subs_script_err_memory",
+      "value": "Использовал больше 32 МБ памяти"
+    },
+    {
+      "name": "subs_script_err_rejected",
+      "value": "Использует запрещённую функцию"
+    },
+    {
+      "name": "subs_script_err_runtime",
+      "value": "Ошибка при выполнении"
+    },
+    {
+      "name": "subs_script_err_syntax",
+      "value": "Синтаксическая ошибка"
+    },
+    {
+      "name": "subs_script_err_timeout",
+      "value": "Выполнялся дольше 3 секунд"
+    },
+    {
+      "name": "subs_script_err_too_large",
+      "value": "Скрипт или конфигурация слишком большие"
+    },
+    {
+      "name": "subs_script_err_unsupported",
+      "value": "Эта версия не поддерживает скрипты"
+    },
+    {
+      "name": "subs_script_hint",
+      "value": "Скрипт может менять узлы и правила."
+    },
+    {
+      "name": "subs_script_last_error",
+      "value": "Последние ошибки"
+    },
+    {
+      "name": "subs_script_save",
+      "value": "Сохранить"
+    },
+    {
+      "name": "subs_script_save_failed",
+      "value": "Не удалось сохранить скрипт"
+    },
+    {
+      "name": "subs_script_save_failed_reason",
+      "value": "Не удалось сохранить скрипт: %1$s"
+    },
+    {
+      "name": "subs_script_saved",
+      "value": "Скрипт сохранён"
+    },
+    {
+      "name": "subs_script_skipped",
+      "value": "Скрипт пропущен. Остальное обновлено."
+    },
+    {
+      "name": "subs_script_skipped_short",
+      "value": "Скрипт пропущен"
+    },
+    {
+      "name": "subs_script_title",
+      "value": "Скрипт переопределения"
+    },
+    {
       "name": "subs_section_data",
       "value": "Трафик"
     },
@@ -1255,6 +1355,10 @@
     {
       "name": "subs_swipe_confirm_delete",
       "value": "Точно удалить"
+    },
+    {
+      "name": "subs_swipe_script",
+      "value": "Скрипт"
     },
     {
       "name": "subs_swipe_updating",

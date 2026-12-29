@@ -1021,6 +1021,18 @@
       "value": "결과 유지"
     },
     {
+      "name": "settings_kernel",
+      "value": "코어"
+    },
+    {
+      "name": "settings_kernel_hint",
+      "value": "변경하면 다시 연결됩니다"
+    },
+    {
+      "name": "settings_kernel_unavailable",
+      "value": "이 기기는 %1$s을(를) 지원하지 않습니다. %2$s 사용 중"
+    },
+    {
       "name": "settings_licenses",
       "value": "오픈소스 라이선스"
     },
@@ -1103,6 +1115,14 @@
     {
       "name": "settings_trusted_wifi_location_off",
       "value": "Wi‑Fi 이름을 확인하려면 시스템 위치를 켜세요"
+    },
+    {
+      "name": "settings_webrtc_proxy",
+      "value": "WebRTC 프록시 경유"
+    },
+    {
+      "name": "settings_webrtc_proxy_hint",
+      "value": "WebRTC에 실제 IP가 보이지 않음. 일부 통화가 연결되지 않을 수 있음"
     },
     {
       "name": "subs_add",
@@ -1241,6 +1261,86 @@
       "value": "시나리오 풀을 다시 테스트함"
     },
     {
+      "name": "subs_script_clear",
+      "value": "스크립트 삭제"
+    },
+    {
+      "name": "subs_script_cleared",
+      "value": "스크립트를 삭제함"
+    },
+    {
+      "name": "subs_script_err_bad_return",
+      "value": "main이 설정 객체를 반환하지 않음"
+    },
+    {
+      "name": "subs_script_err_invalid_output",
+      "value": "결과에 사용할 수 있는 노드가 없음"
+    },
+    {
+      "name": "subs_script_err_memory",
+      "value": "메모리를 32MB 넘게 사용함"
+    },
+    {
+      "name": "subs_script_err_rejected",
+      "value": "허용되지 않는 함수를 사용함"
+    },
+    {
+      "name": "subs_script_err_runtime",
+      "value": "실행 중 오류"
+    },
+    {
+      "name": "subs_script_err_syntax",
+      "value": "구문 오류"
+    },
+    {
+      "name": "subs_script_err_timeout",
+      "value": "3초 넘게 실행됨"
+    },
+    {
+      "name": "subs_script_err_too_large",
+      "value": "스크립트 또는 설정이 너무 큼"
+    },
+    {
+      "name": "subs_script_err_unsupported",
+      "value": "이 버전은 스크립트를 지원하지 않음"
+    },
+    {
+      "name": "subs_script_hint",
+      "value": "스크립트로 노드와 규칙을 바꿀 수 있음"
+    },
+    {
+      "name": "subs_script_last_error",
+      "value": "최근 오류"
+    },
+    {
+      "name": "subs_script_save",
+      "value": "저장"
+    },
+    {
+      "name": "subs_script_save_failed",
+      "value": "스크립트를 저장할 수 없음"
+    },
+    {
+      "name": "subs_script_save_failed_reason",
+      "value": "스크립트를 저장할 수 없음: %1$s"
+    },
+    {
+      "name": "subs_script_saved",
+      "value": "스크립트를 저장함"
+    },
+    {
+      "name": "subs_script_skipped",
+      "value": "스크립트를 건너뜀. 나머지는 정상적으로 업데이트됨"
+    },
+    {
+      "name": "subs_script_skipped_short",
+      "value": "스크립트 건너뜀"
+    },
+    {
+      "name": "subs_script_title",
+      "value": "덮어쓰기 스크립트"
+    },
+    {
       "name": "subs_section_data",
       "value": "데이터"
     },
@@ -1255,6 +1355,10 @@
     {
       "name": "subs_swipe_confirm_delete",
       "value": "삭제 확인"
+    },
+    {
+      "name": "subs_swipe_script",
+      "value": "스크립트"
     },
     {
       "name": "subs_swipe_updating",

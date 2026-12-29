@@ -537,6 +537,10 @@
       "value": "使用中"
     },
     {
+      "name": "hm_subs_update_disconnect",
+      "value": "已连接时无法更新。可在设置里开启本地代理，或断开连接后再更新。"
+    },
+    {
       "name": "hm_term_number_order",
       "value": "term_first"
     },
@@ -1177,6 +1181,18 @@
       "value": "结果保留"
     },
     {
+      "name": "settings_kernel",
+      "value": "内核"
+    },
+    {
+      "name": "settings_kernel_hint",
+      "value": "更改后重新连接"
+    },
+    {
+      "name": "settings_kernel_unavailable",
+      "value": "此设备不支持 %1$s，已使用 %2$s"
+    },
+    {
       "name": "settings_licenses",
       "value": "开源许可"
     },
@@ -1259,6 +1275,14 @@
     {
       "name": "settings_trusted_wifi_location_off",
       "value": "打开系统定位以识别 Wi‑Fi 名称"
+    },
+    {
+      "name": "settings_webrtc_proxy",
+      "value": "WebRTC 走代理"
+    },
+    {
+      "name": "settings_webrtc_proxy_hint",
+      "value": "网页无法通过 WebRTC 看到真实 IP，部分通话可能连不上"
     },
     {
       "name": "subs_add",
@@ -1397,6 +1421,86 @@
       "value": "场景池已重新检测"
     },
     {
+      "name": "subs_script_clear",
+      "value": "清除脚本"
+    },
+    {
+      "name": "subs_script_cleared",
+      "value": "已清除脚本"
+    },
+    {
+      "name": "subs_script_err_bad_return",
+      "value": "main 没有返回配置对象"
+    },
+    {
+      "name": "subs_script_err_invalid_output",
+      "value": "结果没有可用节点"
+    },
+    {
+      "name": "subs_script_err_memory",
+      "value": "内存超过 32 MB"
+    },
+    {
+      "name": "subs_script_err_rejected",
+      "value": "用了不允许的函数"
+    },
+    {
+      "name": "subs_script_err_runtime",
+      "value": "运行出错"
+    },
+    {
+      "name": "subs_script_err_syntax",
+      "value": "语法错误"
+    },
+    {
+      "name": "subs_script_err_timeout",
+      "value": "运行超过 3 秒"
+    },
+    {
+      "name": "subs_script_err_too_large",
+      "value": "脚本或配置太大"
+    },
+    {
+      "name": "subs_script_err_unsupported",
+      "value": "此版本不支持脚本"
+    },
+    {
+      "name": "subs_script_hint",
+      "value": "脚本可修改节点与规则"
+    },
+    {
+      "name": "subs_script_last_error",
+      "value": "最近的错误"
+    },
+    {
+      "name": "subs_script_save",
+      "value": "保存"
+    },
+    {
+      "name": "subs_script_save_failed",
+      "value": "未能保存脚本"
+    },
+    {
+      "name": "subs_script_save_failed_reason",
+      "value": "未能保存脚本：%1$s"
+    },
+    {
+      "name": "subs_script_saved",
+      "value": "已保存脚本"
+    },
+    {
+      "name": "subs_script_skipped",
+      "value": "脚本已跳过，其余照常更新"
+    },
+    {
+      "name": "subs_script_skipped_short",
+      "value": "脚本已跳过"
+    },
+    {
+      "name": "subs_script_title",
+      "value": "覆写脚本"
+    },
+    {
       "name": "subs_section_data",
       "value": "流量"
     },
@@ -1411,6 +1515,10 @@
     {
       "name": "subs_swipe_confirm_delete",
       "value": "确认删除"
+    },
+    {
+      "name": "subs_swipe_script",
+      "value": "脚本"
     },
     {
       "name": "subs_swipe_updating",

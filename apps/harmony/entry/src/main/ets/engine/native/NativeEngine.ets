@@ -39,6 +39,8 @@ import type {
 export interface RuntimeHooks {
   /** 扩展正在起（VPN STARTING）：此时的重载排队，连上后补一次（§16.b③ 连接中）。 */
   starting(): boolean;
+  /** 扩展已在跑或正在起（含 UI 重启后从持久状态恢复的 RUNNING）：此时订阅拉取不得直连（§17.d）。 */
+  tunnelUp(): boolean;
   /** 扩展在跑时改写意图的热生效字段（模式 / DNS / 本地代理），下次启动与重载都按新值。 */
   amend(settings: Settings, mode: ProxyMode): void;
   /** 已连接：请扩展重建运行配置并 zm_reload；true = reload 了，false = onlyIfChanged 且配置没变。失败抛 ZephyrError。 */
@@ -1849,7 +1851,7 @@ export class NativeEngine implements ZephyrEngine {
    */
   private async fetchProxy(): Promise<FetchProxy | undefined> {
     const h = this.hooks;
-    if (!this.connected() && (h === undefined || !h.starting())) {
+    if (!this.connected() && (h === undefined || !(h.starting() || h.tunnelUp()))) {
       return undefined;
     }
     const s = this.settingsState.value;
@@ -1931,6 +1933,10 @@ export class NativeEngine implements ZephyrEngine {
   async updateAll(): Promise<SubscriptionDiff[]> {
     const ids = this.refreshSubs().filter((s: Subscription) => s.url !== undefined).map((s: Subscription) => s.id);
     const out: SubscriptionDiff[] = [];
+    if (ids.length > 0) {
+      // 隧道在跑却没有回环 mixed 端口：整批不直连，把“断开后更新”交给 UI 提示（HeyDeer #367），不再吞成 0 个。
+      await this.fetchProxy();
+    }
     for (const id of ids) {
       try {
         out.push(await this.fetchAndUpdate(id));

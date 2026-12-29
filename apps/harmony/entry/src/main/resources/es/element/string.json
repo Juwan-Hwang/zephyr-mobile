@@ -1021,6 +1021,18 @@
       "value": "Conservar resultados"
     },
     {
+      "name": "settings_kernel",
+      "value": "Núcleo"
+    },
+    {
+      "name": "settings_kernel_hint",
+      "value": "Se reconecta al cambiarlo"
+    },
+    {
+      "name": "settings_kernel_unavailable",
+      "value": "%1$s no es compatible con este dispositivo. Se usa %2$s."
+    },
+    {
       "name": "settings_licenses",
       "value": "Licencias de código abierto"
     },
@@ -1103,6 +1115,14 @@
     {
       "name": "settings_trusted_wifi_location_off",
       "value": "Activa la ubicación del sistema para reconocer las redes Wi‑Fi"
+    },
+    {
+      "name": "settings_webrtc_proxy",
+      "value": "WebRTC por el proxy"
+    },
+    {
+      "name": "settings_webrtc_proxy_hint",
+      "value": "Oculta tu IP real a WebRTC. Algunas llamadas podrían no conectar."
     },
     {
       "name": "subs_add",
@@ -1241,6 +1261,86 @@
       "value": "Escenarios probados de nuevo"
     },
     {
+      "name": "subs_script_clear",
+      "value": "Quitar script"
+    },
+    {
+      "name": "subs_script_cleared",
+      "value": "Script quitado"
+    },
+    {
+      "name": "subs_script_err_bad_return",
+      "value": "main no devolvió un objeto de configuración"
+    },
+    {
+      "name": "subs_script_err_invalid_output",
+      "value": "El resultado no tiene nodos utilizables"
+    },
+    {
+      "name": "subs_script_err_memory",
+      "value": "Usó más de 32 MB de memoria"
+    },
+    {
+      "name": "subs_script_err_rejected",
+      "value": "Usa una función no permitida"
+    },
+    {
+      "name": "subs_script_err_runtime",
+      "value": "Error al ejecutar"
+    },
+    {
+      "name": "subs_script_err_syntax",
+      "value": "Error de sintaxis"
+    },
+    {
+      "name": "subs_script_err_timeout",
+      "value": "Tardó más de 3 segundos"
+    },
+    {
+      "name": "subs_script_err_too_large",
+      "value": "El script o la configuración es demasiado grande"
+    },
+    {
+      "name": "subs_script_err_unsupported",
+      "value": "Esta versión no admite scripts"
+    },
+    {
+      "name": "subs_script_hint",
+      "value": "Los scripts pueden cambiar nodos y reglas."
+    },
+    {
+      "name": "subs_script_last_error",
+      "value": "Errores recientes"
+    },
+    {
+      "name": "subs_script_save",
+      "value": "Guardar"
+    },
+    {
+      "name": "subs_script_save_failed",
+      "value": "No se pudo guardar el script"
+    },
+    {
+      "name": "subs_script_save_failed_reason",
+      "value": "No se pudo guardar el script: %1$s"
+    },
+    {
+      "name": "subs_script_saved",
+      "value": "Script guardado"
+    },
+    {
+      "name": "subs_script_skipped",
+      "value": "Script omitido. Todo lo demás se actualizó."
+    },
+    {
+      "name": "subs_script_skipped_short",
+      "value": "Script omitido"
+    },
+    {
+      "name": "subs_script_title",
+      "value": "Script de reescritura"
+    },
+    {
       "name": "subs_section_data",
       "value": "Datos"
     },
@@ -1255,6 +1355,10 @@
     {
       "name": "subs_swipe_confirm_delete",
       "value": "Confirmar"
+    },
+    {
+      "name": "subs_swipe_script",
+      "value": "Script"
     },
     {
       "name": "subs_swipe_updating",

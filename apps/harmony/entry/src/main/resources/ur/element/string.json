@@ -1021,6 +1021,18 @@
       "value": "نتائج محفوظ رکھیں"
     },
     {
+      "name": "settings_kernel",
+      "value": "کور"
+    },
+    {
+      "name": "settings_kernel_hint",
+      "value": "تبدیل کرنے پر دوبارہ جڑ جاتا ہے"
+    },
+    {
+      "name": "settings_kernel_unavailable",
+      "value": "یہ آلہ %1$s کو سپورٹ نہیں کرتا۔ %2$s استعمال ہو رہا ہے۔"
+    },
+    {
       "name": "settings_licenses",
       "value": "اوپن سورس لائسنس"
     },
@@ -1103,6 +1115,14 @@
     {
       "name": "settings_trusted_wifi_location_off",
       "value": "Wi‑Fi کے نام پہچاننے کے لیے سسٹم کا مقام آن کریں"
+    },
+    {
+      "name": "settings_webrtc_proxy",
+      "value": "WebRTC پراکسی کے ذریعے"
+    },
+    {
+      "name": "settings_webrtc_proxy_hint",
+      "value": "آپ کا اصل IP ‏WebRTC سے چھپاتا ہے۔ کچھ کالز شاید منسلک نہ ہوں۔"
     },
     {
       "name": "subs_add",
@@ -1241,6 +1261,86 @@
       "value": "منظر پولز دوبارہ ٹیسٹ کیے گئے"
     },
     {
+      "name": "subs_script_clear",
+      "value": "اسکرپٹ ہٹائیں"
+    },
+    {
+      "name": "subs_script_cleared",
+      "value": "اسکرپٹ ہٹا دیا گیا"
+    },
+    {
+      "name": "subs_script_err_bad_return",
+      "value": "main نے کنفیگ آبجیکٹ واپس نہیں کیا"
+    },
+    {
+      "name": "subs_script_err_invalid_output",
+      "value": "نتیجے میں کوئی قابلِ استعمال نوڈ نہیں"
+    },
+    {
+      "name": "subs_script_err_memory",
+      "value": "32 MB سے زیادہ میموری استعمال کی"
+    },
+    {
+      "name": "subs_script_err_rejected",
+      "value": "ایسا فنکشن استعمال کرتا ہے جس کی اجازت نہیں"
+    },
+    {
+      "name": "subs_script_err_runtime",
+      "value": "چلاتے وقت خرابی"
+    },
+    {
+      "name": "subs_script_err_syntax",
+      "value": "نحوی خرابی"
+    },
+    {
+      "name": "subs_script_err_timeout",
+      "value": "3 سیکنڈ سے زیادہ چلا"
+    },
+    {
+      "name": "subs_script_err_too_large",
+      "value": "اسکرپٹ یا کنفیگ بہت بڑا ہے"
+    },
+    {
+      "name": "subs_script_err_unsupported",
+      "value": "یہ ورژن اسکرپٹس کو سپورٹ نہیں کرتا"
+    },
+    {
+      "name": "subs_script_hint",
+      "value": "اسکرپٹ نوڈز اور قواعد بدل سکتا ہے۔"
+    },
+    {
+      "name": "subs_script_last_error",
+      "value": "حالیہ خرابیاں"
+    },
+    {
+      "name": "subs_script_save",
+      "value": "محفوظ کریں"
+    },
+    {
+      "name": "subs_script_save_failed",
+      "value": "اسکرپٹ محفوظ نہیں ہو سکا"
+    },
+    {
+      "name": "subs_script_save_failed_reason",
+      "value": "اسکرپٹ محفوظ نہیں ہو سکا: %1$s"
+    },
+    {
+      "name": "subs_script_saved",
+      "value": "اسکرپٹ محفوظ ہو گیا"
+    },
+    {
+      "name": "subs_script_skipped",
+      "value": "اسکرپٹ چھوڑ دیا گیا۔ باقی سب اپ ڈیٹ ہو گیا۔"
+    },
+    {
+      "name": "subs_script_skipped_short",
+      "value": "اسکرپٹ چھوڑ دیا گیا"
+    },
+    {
+      "name": "subs_script_title",
+      "value": "اوور رائیڈ اسکرپٹ"
+    },
+    {
       "name": "subs_section_data",
       "value": "ڈیٹا"
     },
@@ -1255,6 +1355,10 @@
     {
       "name": "subs_swipe_confirm_delete",
       "value": "حذف کی تصدیق"
+    },
+    {
+      "name": "subs_swipe_script",
+      "value": "اسکرپٹ"
     },
     {
       "name": "subs_swipe_updating",

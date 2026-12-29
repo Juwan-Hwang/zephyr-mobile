@@ -541,6 +541,10 @@
       "value": "In Use"
     },
     {
+      "name": "hm_subs_update_disconnect",
+      "value": "Can't update while connected. Turn on the local proxy in Settings, or disconnect and update again."
+    },
+    {
       "name": "hm_term_number_order",
       "value": "number_first"
     },
@@ -1181,6 +1185,18 @@
       "value": "Keep results"
     },
     {
+      "name": "settings_kernel",
+      "value": "Core"
+    },
+    {
+      "name": "settings_kernel_hint",
+      "value": "Reconnects when changed"
+    },
+    {
+      "name": "settings_kernel_unavailable",
+      "value": "%1$s isn’t supported on this device. Using %2$s."
+    },
+    {
       "name": "settings_licenses",
       "value": "Open-source licenses"
     },
@@ -1263,6 +1279,14 @@
     {
       "name": "settings_trusted_wifi_location_off",
       "value": "Turn on system location to recognize Wi‑Fi names"
+    },
+    {
+      "name": "settings_webrtc_proxy",
+      "value": "Route WebRTC via proxy"
+    },
+    {
+      "name": "settings_webrtc_proxy_hint",
+      "value": "Hides your real IP from WebRTC. Some calls may not connect."
     },
     {
       "name": "subs_add",
@@ -1401,6 +1425,86 @@
       "value": "Scene pools retested"
     },
     {
+      "name": "subs_script_clear",
+      "value": "Remove script"
+    },
+    {
+      "name": "subs_script_cleared",
+      "value": "Script removed"
+    },
+    {
+      "name": "subs_script_err_bad_return",
+      "value": "main didn’t return a config object"
+    },
+    {
+      "name": "subs_script_err_invalid_output",
+      "value": "Result has no usable nodes"
+    },
+    {
+      "name": "subs_script_err_memory",
+      "value": "Used more than 32 MB of memory"
+    },
+    {
+      "name": "subs_script_err_rejected",
+      "value": "Uses a function that isn’t allowed"
+    },
+    {
+      "name": "subs_script_err_runtime",
+      "value": "Error while running"
+    },
+    {
+      "name": "subs_script_err_syntax",
+      "value": "Syntax error"
+    },
+    {
+      "name": "subs_script_err_timeout",
+      "value": "Ran longer than 3 seconds"
+    },
+    {
+      "name": "subs_script_err_too_large",
+      "value": "Script or config is too large"
+    },
+    {
+      "name": "subs_script_err_unsupported",
+      "value": "This version doesn’t support scripts"
+    },
+    {
+      "name": "subs_script_hint",
+      "value": "Scripts can change nodes and rules."
+    },
+    {
+      "name": "subs_script_last_error",
+      "value": "Latest errors"
+    },
+    {
+      "name": "subs_script_save",
+      "value": "Save"
+    },
+    {
+      "name": "subs_script_save_failed",
+      "value": "Couldn’t save script"
+    },
+    {
+      "name": "subs_script_save_failed_reason",
+      "value": "Couldn’t save script: %1$s"
+    },
+    {
+      "name": "subs_script_saved",
+      "value": "Script saved"
+    },
+    {
+      "name": "subs_script_skipped",
+      "value": "Script skipped. Everything else updated."
+    },
+    {
+      "name": "subs_script_skipped_short",
+      "value": "Script skipped"
+    },
+    {
+      "name": "subs_script_title",
+      "value": "Override script"
+    },
+    {
       "name": "subs_section_data",
       "value": "Data"
     },
@@ -1415,6 +1519,10 @@
     {
       "name": "subs_swipe_confirm_delete",
       "value": "Confirm delete"
+    },
+    {
+      "name": "subs_swipe_script",
+      "value": "Script"
     },
     {
       "name": "subs_swipe_updating",
