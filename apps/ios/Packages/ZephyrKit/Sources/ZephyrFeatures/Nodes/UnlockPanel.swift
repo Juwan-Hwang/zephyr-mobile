@@ -3,7 +3,7 @@
 //   reason / 说明 / evidence 放在点开后的详情里（evidence 是公开服务的地址与状态码，不脱敏，§24.d）。
 // - iOS 第一期：隧道未连接时不提供检测（按钮禁用并提示「连接后可检测」，§24.d / §14.w）。
 // - 目录为空（引擎不支持）时整块不显示。
-// 新增文案均为占位（待用户选定后进 glossary），键见 App/Localizable.xcstrings 的 comment。
+// 文案按定稿 contract/i18n/copy-3.0.md §24（键与 Android strings_unlock.xml 的对应关系见 App/Localizable.xcstrings 的 comment）。
 
 import SwiftUI
 import ZephyrDesign
@@ -79,15 +79,34 @@ enum UnlockPhase: Equatable {
     }
 }
 
-/// 解锁检测的文案与色调（占位文案，键为中文原文；`noteKey` 用桌面 i18n `unlockNote_<key>` 的中文为键）。
+/// 解锁检测的文案与色调（copy-3.0 §24，键为中文原文；`noteKey` 用桌面 i18n `unlockNote_<key>` 的中文为键）。
 enum UnlockText {
     static func verdict(_ v: UnlockVerdict) -> String {
         switch v {
         case .available: ZL.tr("可用", context: "解锁")
         case .restricted: ZL.tr("官方拒绝")
-        case .partial: ZL.tr("仅自制剧")
+        case .partial: ZL.tr("有限制")
         case .undetermined: ZL.tr("待定", context: "解锁")
         }
+    }
+
+    static func group(_ c: UnlockCategory) -> String {
+        switch c {
+        case .ai: ZL.tr("AI 对话")
+        case .streaming: ZL.tr("流媒体")
+        }
+    }
+
+    /// 常见原因的短标签（与 Android `unlockReasonRes` 同一规则）；nil = 原文只放在详情里。
+    /// 官方拒绝的原因是服务自己的代码，保持原文。
+    static func reason(_ r: UnlockResult) -> String? {
+        guard let why = r.reason?.lowercased() else { return nil }
+        if why == "originals_only" { return ZL.tr("仅自制剧") }
+        guard r.verdict == .undetermined else { return nil }
+        if why.contains("timeout") || why.contains("timed out") { return ZL.tr("超时", context: "解锁") }
+        if ["cf_challenge", "google_sorry", "waf"].contains(why) || why.contains("challenge") { return ZL.tr("人机验证拦截") }
+        if why.hasPrefix("connect") || why.contains("connection") || why.contains("dns") { return ZL.tr("连接失败", context: "解锁") }
+        return nil
     }
 
     static func tone(_ v: UnlockVerdict) -> Color {
@@ -99,12 +118,13 @@ enum UnlockText {
         }
     }
 
-    /// 行副标题：地区 · 推断 · 规则可能过期。
+    /// 行副标题：地区 · 原因短标签 · 推断 · 检测规则可能已过时。
     static func subtitle(_ r: UnlockResult) -> String? {
         var parts: [String] = []
         if let region = r.region, !region.isEmpty { parts.append(region) }
+        if let reason = reason(r) { parts.append(reason) }
         if r.basis.isInferred { parts.append(ZL.tr("推断", context: "解锁")) }
-        if r.ruleStale { parts.append(ZL.tr("规则可能过期")) }
+        if r.ruleStale { parts.append(ZL.tr("检测规则可能已过时")) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -148,14 +168,23 @@ public struct UnlockPanel: View {
                     ZCard(padding: 0, cornerRadius: ZTokens.Radius.md + ZTokens.Space.n1 / 2) {
                         VStack(spacing: 0) {
                             actionRow
-                            ForEach(model.results) { r in
-                                ZDivider()
-                                resultRow(r)
+                            ForEach([UnlockCategory.ai, .streaming], id: \.self) { cat in
+                                let rows = model.results.filter { $0.category == cat }
+                                if !rows.isEmpty {
+                                    ZDivider()
+                                    groupHeader(cat)
+                                    ForEach(rows) { r in
+                                        ZDivider()
+                                        resultRow(r)
+                                    }
+                                }
                             }
                         }
                     }
                     if let failure = model.failure {
-                        footer(ZL.tr("检测未能进行") + " · " + failure.userMessage, color: ZTokens.Colors.textDanger)
+                        // 还没有结果时副标题已写「检测失败」，脚注只给原因。
+                        footer(model.results.isEmpty ? failure.userMessage : ZL.tr("检测失败") + " · " + failure.userMessage,
+                               color: ZTokens.Colors.textDanger)
                     } else if model.results.contains(where: { $0.verdict == .undetermined }) {
                         footer(ZL.tr("人机验证、WAF 拦截、限流和网络错误都不说明地区。稍后再试，或换个节点检测。"), color: ZColor.t3)
                     }
@@ -171,8 +200,9 @@ public struct UnlockPanel: View {
         let phase = model.phase
         let subtitle: String = switch phase {
         case .needsConnection: ZL.tr("连接后可检测")
-        case .running: ZL.tr("检测中…", context: "解锁")
-        case .idle, .done: ZL.f("%lld 项服务", Int64(model.catalog.count))
+        case .running: ZL.tr("检测中", context: "解锁")
+        case .idle: model.failure != nil ? ZL.tr("检测失败") : ZL.tr("还没有检测")
+        case .done: ZL.f("%lld 项服务", Int64(model.catalog.count))
         }
         return ZSettingsRow(verbatim: ZL.tr("检测 AI 与流媒体解锁"), subtitle: subtitle, trailingIsInteractive: true) {
             switch phase {
@@ -211,14 +241,14 @@ public struct UnlockPanel: View {
                 .opacity(r.ruleStale ? 0.6 : 1)
             }
             .buttonStyle(.plain)
-            .accessibilityHint(Text(verbatim: ZL.tr("证据")))
+            .accessibilityHint(Text(verbatim: open ? ZL.tr("收起详情") : ZL.tr("显示详情")))
             if open { details(r) }
         }
     }
 
     private func details(_ r: UnlockResult) -> some View {
         VStack(alignment: .leading, spacing: ZTokens.Space.n2) {
-            if let reason = r.reason, !reason.isEmpty {
+            if let reason = r.reason, !reason.isEmpty, UnlockText.reason(r) == nil {
                 detailLine(ZL.tr("原因", context: "解锁"), reason, mono: true)
             }
             if let note = UnlockText.note(r.noteKey) {
@@ -240,6 +270,16 @@ public struct UnlockPanel: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, ZTokens.Space.n5 - ZTokens.Space.n1 / 2)
         .padding(.bottom, ZTokens.Space.n4)
+    }
+
+    private func groupHeader(_ c: UnlockCategory) -> some View {
+        Text(verbatim: UnlockText.group(c))
+            .zType(.caption)
+            .foregroundStyle(ZColor.t3)
+            .accessibilityAddTraits(.isHeader)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, ZTokens.Space.n5 - ZTokens.Space.n1 / 2)
+            .padding(.vertical, ZTokens.Space.n2)
     }
 
     private func detailLine(_ label: String, _ value: String, mono: Bool) -> some View {
