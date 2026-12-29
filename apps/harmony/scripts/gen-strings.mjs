@@ -57,6 +57,20 @@ const termStrings = (dir) => {
   return JSON.parse(fs.readFileSync(f, 'utf8')).string;
 };
 
+// 3.0 文案定稿（A，contract/i18n/copy-3.0.md）：zh / en 以定稿为准，覆盖 Android 同名键（C 的 Android 定稿合入后值相同，覆盖自然失效）。
+// 其余 12 种语言仍随 Android；定稿表里没有的键不动。
+const copy3 = { '': {}, zh: {} };
+{
+  const f = path.join(root, 'contract/i18n/copy-3.0.md');
+  if (fs.existsSync(f)) {
+    for (const line of fs.readFileSync(f, 'utf8').split('\n')) {
+      const m = /^\| ([a-z0-9_]+)(?:（[^|]*?）)? \| (.+?) \| (.+?) \| /.exec(line);
+      if (!m || m[1] === 'key') continue;
+      copy3.zh[m[1]] = m[2];
+      copy3[''][m[1]] = m[3];
+    }
+  }
+}
 const outs = {};
 const json = (o) => JSON.stringify(o, null, 2) + '\n';
 for (const [suffix, dir] of Object.entries(LOCALES)) {
@@ -84,7 +98,7 @@ for (const [suffix, dir] of Object.entries(LOCALES)) {
   }
   const strings = p.strings
     .filter((s) => (suffix === '' || !s.fixed) && !superseded.has(s.name) && !DROP.has(s.name))
-    .map((s) => ({ name: s.name, value: s.value }));
+    .map((s) => ({ name: s.name, value: (copy3[suffix] && copy3[suffix][s.name]) ?? s.value }));
   for (const t of termStrings(dir)) strings.push({ name: t.name, value: t.value });
   const own = extra[EXTRA_KEY[suffix] ?? ''] ?? {};
   if (suffix === '') {

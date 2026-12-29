@@ -746,15 +746,15 @@
     },
     {
       "name": "kernel_failure_unavailable",
-      "value": "This device doesn’t support the selected core"
+      "value": "The selected core isn’t available on this device"
     },
     {
       "name": "kernel_failure_unsupported",
-      "value": "Some nodes need mihomo"
+      "value": "Some nodes require mihomo"
     },
     {
       "name": "kernel_node_unsupported",
-      "value": "Not supported by this core"
+      "value": "Not supported by current core"
     },
     {
       "name": "kernel_use_mihomo",
@@ -1198,11 +1198,11 @@
     },
     {
       "name": "settings_kernel_hint",
-      "value": "Reconnects when changed"
+      "value": "Changing this reconnects."
     },
     {
       "name": "settings_kernel_unavailable",
-      "value": "%1$s isn’t supported on this device. Using %2$s."
+      "value": "%1$s isn’t available on this device. Using %2$s instead."
     },
     {
       "name": "settings_licenses",
@@ -1290,11 +1290,11 @@
     },
     {
       "name": "settings_webrtc_proxy",
-      "value": "Route WebRTC via proxy"
+      "value": "WebRTC leak protection"
     },
     {
       "name": "settings_webrtc_proxy_hint",
-      "value": "Hides your real IP from WebRTC. Some calls may not connect."
+      "value": "In Rule mode, sends STUN requests through the proxy so websites can’t see your real IP. Some voice or video calls may be affected."
     },
     {
       "name": "subs_add",
@@ -1446,7 +1446,7 @@
     },
     {
       "name": "subs_script_err_invalid_output",
-      "value": "Result has no usable nodes"
+      "value": "No usable nodes in the result"
     },
     {
       "name": "subs_script_err_memory",
@@ -1466,7 +1466,7 @@
     },
     {
       "name": "subs_script_err_timeout",
-      "value": "Ran longer than 3 seconds"
+      "value": "Took longer than 3 seconds"
     },
     {
       "name": "subs_script_err_too_large",
@@ -1474,15 +1474,15 @@
     },
     {
       "name": "subs_script_err_unsupported",
-      "value": "This version doesn’t support scripts"
+      "value": "Scripts aren’t supported in this version"
     },
     {
       "name": "subs_script_hint",
-      "value": "Scripts can change nodes and rules."
+      "value": "Scripts can change this subscription’s nodes and rules."
     },
     {
       "name": "subs_script_last_error",
-      "value": "Latest errors"
+      "value": "View log"
     },
     {
       "name": "subs_script_save",
@@ -1490,23 +1490,23 @@
     },
     {
       "name": "subs_script_save_failed",
-      "value": "Couldn’t save script"
+      "value": "Script failed"
     },
     {
       "name": "subs_script_save_failed_reason",
-      "value": "Couldn’t save script: %1$s"
+      "value": "Last run failed: %1$s"
     },
     {
       "name": "subs_script_saved",
-      "value": "Script saved"
+      "value": "Saved"
     },
     {
       "name": "subs_script_skipped",
-      "value": "Script skipped. Everything else updated."
+      "value": "Last run failed. Using the subscription as is."
     },
     {
       "name": "subs_script_skipped_short",
-      "value": "Script skipped"
+      "value": "Last run failed"
     },
     {
       "name": "subs_script_test",
@@ -1514,7 +1514,7 @@
     },
     {
       "name": "subs_script_test_diff",
-      "value": "Nodes +%1$s −%2$s, rule changes %3$s"
+      "value": "Nodes +%1$s −%2$s · Rules changed %3$s"
     },
     {
       "name": "subs_script_test_failed",
@@ -1934,7 +1934,7 @@
     },
     {
       "name": "unlock_group_ai",
-      "value": "AI"
+      "value": "AI chat"
     },
     {
       "name": "unlock_group_streaming",
@@ -2006,15 +2006,15 @@
     },
     {
       "name": "unlock_partial",
-      "value": "Partly available"
+      "value": "Limited"
     },
     {
       "name": "unlock_reason_blocked",
-      "value": "Blocked"
+      "value": "Bot challenge"
     },
     {
       "name": "unlock_reason_network",
-      "value": "Couldn't connect"
+      "value": "Could not connect"
     },
     {
       "name": "unlock_reason_originals",
@@ -2030,11 +2030,11 @@
     },
     {
       "name": "unlock_restricted",
-      "value": "Unavailable"
+      "value": "Refused"
     },
     {
       "name": "unlock_rule_stale",
-      "value": "Rule may be outdated"
+      "value": "Check rules may be out of date"
     },
     {
       "name": "unlock_run",
@@ -2042,7 +2042,7 @@
     },
     {
       "name": "unlock_running",
-      "value": "Checking…"
+      "value": "Checking"
     },
     {
       "name": "unlock_show_details",
@@ -2058,7 +2058,7 @@
     },
     {
       "name": "unlock_undetermined",
-      "value": "Unknown"
+      "value": "Undetermined"
     },
     {
       "name": "widget_description",
