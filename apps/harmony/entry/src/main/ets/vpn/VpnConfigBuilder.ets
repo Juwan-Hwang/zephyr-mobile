@@ -17,10 +17,19 @@ export function buildVpnConfig(intent: StartIntent, selfBundle: string): vpnExte
   if (v6) {
     addresses.push(LanBypass.link(TunBridges.TUN_ADDRESS6 + '/' + TunBridges.TUN_PREFIX6));
   }
+  const allowed: string[] = [];
+  const allowList = intent.allowedApps === undefined ? [] : intent.allowedApps;
+  for (const b of allowList) {
+    if (b.length > 0 && b !== selfBundle && allowed.indexOf(b) < 0) {
+      allowed.push(b);
+    }
+  }
   const blocked: string[] = [selfBundle];
-  for (const b of intent.excludedApps) {
-    if (b.length > 0 && blocked.indexOf(b) < 0) {
-      blocked.push(b);
+  if (allowed.length === 0) {
+    for (const b of intent.excludedApps) {
+      if (b.length > 0 && blocked.indexOf(b) < 0) {
+        blocked.push(b);
+      }
     }
   }
   const cfg: vpnExtension.VpnConfig = {
@@ -34,5 +43,10 @@ export function buildVpnConfig(intent: StartIntent, selfBundle: string): vpnExte
     // UI 进程与自身其他出站保持直连（避免回环）；用户排除的应用同理。
     blockedApplications: blocked
   };
+  if (allowed.length > 0) {
+    // M3 分应用“仅所选应用走代理”：只给 trustedApplications（本 App 不在其中，自然不进隧道）；两份名单不同时下发。
+    cfg.trustedApplications = allowed;
+    cfg.blockedApplications = undefined;
+  }
   return cfg;
 }
