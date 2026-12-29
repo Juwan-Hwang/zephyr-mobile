@@ -624,6 +624,8 @@ export class MobileCore {
   setSceneSource(sceneId: string, source: SceneSource, nowMillis: number): SceneApply | null;
   /** 只记录来源，不触发 Auto 换点（回滚用：`setSceneSource(Auto)` 会立即换到最优节点）。 */
   setSceneSourceQuiet(sceneId: string, source: SceneSource): void;
+  /** 清空场景选择，回到"未选"（回滚用：首次选择失败时没有原节点可恢复，`applySceneChange` 不接受空）。 选中节点、热备与出口回填一并清空；来源不动（平台另用 `setSceneSourceQuiet` 恢复）。返回原选中节点。 原来有选择时重新生成覆写层（该场景不再接管应用域名）；平台已连接时按需重写配置并 reloadConfig。 */
+  clearSceneSelection(sceneId: string): bigint | null;
   /** §15.h 预览节点过滤："22 个中 14 个支持 4K"；当前节点不满足时给出最快的满足候选与出口变化。 */
   previewSceneNodeFilter(sceneId: string, filter: SceneNodeFilter, nowMillis: number): NodeFilterPreview;
   /** §15.h 设置 / 清除节点过滤（持久化）。不切走当前节点；当前地区没有满足过滤的节点时报 Invalid。 */
