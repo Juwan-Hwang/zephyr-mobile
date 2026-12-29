@@ -19,12 +19,50 @@ const YAML = 'proxies:\n'
   + 'sniffer:\n  enable: true\n'
   + 'rules:\n  - DOMAIN-SUFFIX,claude.ai,a\n  - MATCH,a\n';
 
-test('index.d.ts 声明的函数、类与方法都已导出', () => {
-  for (const [, fn] of dts.matchAll(/^export function (\w+)\(/gm)) assert.equal(typeof core[fn], 'function', fn);
+// 只在 cargo feature 下编译的导出（generated.rs / lib.rs 里 #[cfg(feature = "…")] 的 napi 条目），index.d.ts 照常声明。
+// host-test.sh 用 ZEPHYR_OHOS_FEATURES 编、经 CORE_OHOS_FEATURES 传进来：开着的 feature 要求导出，关着的要求不导出。
+const camel = (s) => s.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
+function featureGated(generatedRs, libRs) {
+  const gated = new Map(); // 'fn' | 'Class' | 'Class.method' → feature
+  const jsName = new Map([...libRs.matchAll(/#\[napi\(js_name = "(\w+)"\)\]\npub struct (\w+)/g)].map(([, js, rs]) => [rs, js]));
+  for (const [, f, js] of libRs.matchAll(/#\[cfg\(feature = "(\w+)"\)\]\n#\[napi\(js_name = "(\w+)"\)\]\npub struct/g)) gated.set(js, f);
+  for (const [, f, fn] of generatedRs.matchAll(/#\[cfg\(feature = "(\w+)"\)\]\n#\[napi\]\npub (?:async )?fn (\w+)\(/g)) gated.set(camel(fn), f);
+  for (const src of [generatedRs, libRs]) {
+    for (const [, f, rs, body] of src.matchAll(/#\[cfg\(feature = "(\w+)"\)\]\n#\[napi\]\nimpl (\w+) \{\n([\s\S]*?)\n\}\n/g)) {
+      const cls = jsName.get(rs) ?? rs;
+      for (const [, m] of body.matchAll(/#\[napi[^\]]*\]\n\s*pub (?:async )?fn (\w+)\(/g)) gated.set(`${cls}.${camel(m)}`, f);
+    }
+  }
+  return gated;
+}
+const features = new Set((process.env.CORE_OHOS_FEATURES ?? '').split(',').map((x) => x.trim()).filter(Boolean));
+const gated = featureGated(readFileSync(join(here, '../src/generated.rs'), 'utf8'), readFileSync(join(here, '../src/lib.rs'), 'utf8'));
+const expectExport = (name, ...owners) => {
+  for (const k of [name, ...owners]) {
+    const f = gated.get(k);
+    if (f !== undefined && !features.has(f)) return false;
+  }
+  return true;
+};
+
+test('feature 门控的声明能从 Rust 源里认出来', () => {
+  assert.equal(gated.get('unlockCatalog'), 'unlock');
+  assert.equal(gated.get('UnlockRunner'), 'unlock');
+  assert.equal(gated.get('MobileCore.unlockResults'), 'unlock');
+  assert.equal(gated.get('MobileCore.recordUnlock'), 'unlock');
+  assert.equal(gated.get('version'), undefined);
+  assert.equal(gated.get('MobileCore.subscriptions'), undefined);
+});
+
+test('index.d.ts 声明的函数、类与方法：必备的都已导出，feature 关着的都不导出', () => {
+  const check = (present, has, name) => assert.equal(present, has, `${name}${has ? '' : '（feature 关着）'}`);
+  for (const [, fn] of dts.matchAll(/^export function (\w+)\(/gm)) check(typeof core[fn] === 'function', expectExport(fn), fn);
   for (const [, cls, body] of dts.matchAll(/^export class (\w+) \{\n([\s\S]*?)\n\}/gm)) {
-    assert.equal(typeof core[cls], 'function', cls);
+    const hasCls = expectExport(cls);
+    check(typeof core[cls] === 'function', hasCls, cls);
+    if (!hasCls) continue;
     for (const [, m] of body.matchAll(/^  (\w+)\(/gm)) {
-      if (m !== 'constructor') assert.equal(typeof core[cls].prototype[m], 'function', `${cls}.${m}`);
+      if (m !== 'constructor') check(typeof core[cls].prototype[m] === 'function', expectExport(`${cls}.${m}`, cls), `${cls}.${m}`);
     }
   }
 });

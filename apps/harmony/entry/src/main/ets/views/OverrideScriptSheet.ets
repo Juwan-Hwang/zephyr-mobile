@@ -12,7 +12,7 @@ import { Format } from '../common/Format';
 import { ZTheme } from '../common/Theme';
 import { ZBtn } from '../common/ZButtonMods';
 import {
-  OverrideSaveFailure, OverrideScriptErrorKind, OverrideScriptLog, OverrideScriptRun, OverrideScripts, OverrideTestFailure,
+  EditorEpoch, OverrideSaveFailure, OverrideScriptErrorKind, OverrideScriptLog, OverrideScriptRun, OverrideScripts, OverrideTestFailure,
   Subscription, SubscriptionDiff
 } from '../engine/Model';
 import { ZephyrError } from '../engine/ZephyrEngine';
@@ -68,9 +68,22 @@ export struct OverrideScriptSheet {
   /** §26.g：编辑器当前文本最近一次的试运行结果；编辑即清掉。 */
   @Local tested: OverrideScriptRun | undefined = undefined;
   @Local theme: ZTheme = ZTheme.shared();
+  /** 取消 / 弹层消失时作废进行中的试运行，免得它通过后还去保存（§26.g）。 */
+  private epoch: EditorEpoch = new EditorEpoch();
 
   aboutToAppear(): void {
     this.load();
+  }
+
+  aboutToDisappear(): void {
+    this.epoch.cancel();
+  }
+
+  /** 取消：作废进行中的试运行 → 保存，再关闭。已经发给核心的 setOverrideScript 不可撤回（核心失败什么都不改）。 */
+  private cancel(): void {
+    this.epoch.cancel();
+    this.busy = false;
+    this.onDismiss();
   }
 
   private load(): void {
@@ -159,7 +172,7 @@ export struct OverrideScriptSheet {
   /**
    * §26.b / §26.g：对原始正文试运行，什么都不存。then 只在通过时跑（保存继续 setOverrideScript）。
    */
-  private test(then?: () => void): void {
+  private test(then?: () => void, orElse?: (e: ZephyrError) => boolean): void {
     const s = this.sub;
     if (s === undefined || this.busy) {
       return;
@@ -167,16 +180,27 @@ export struct OverrideScriptSheet {
     this.busy = true;
     this.error = '';
     const source = this.text;
+    const ticket = this.epoch.begin();
     AppServices.get().engine.testOverrideScript(s.id, source).then((run: OverrideScriptRun) => {
+      if (!this.epoch.isCurrent(ticket)) {
+        return; // 已取消：结果与保存都作废
+      }
       this.busy = false;
       this.tested = run;
       if (run.ok && then !== undefined) {
         then();
       }
     }).catch((e: Object) => {
-      hilog.warn(DOMAIN, TAG, 'testOverrideScript failed: %{public}s', ZephyrError.from(e).message);
+      const z = ZephyrError.from(e);
+      hilog.warn(DOMAIN, TAG, 'testOverrideScript failed: %{public}s', z.message);
+      if (!this.epoch.isCurrent(ticket)) {
+        return;
+      }
       this.busy = false;
       this.tested = undefined;
+      if (orElse !== undefined && orElse(z)) {
+        return;
+      }
       this.error = this.testErrorText(e);
     });
   }
@@ -185,7 +209,14 @@ export struct OverrideScriptSheet {
   private onSave(): void {
     const source = this.text;
     if (OverrideScripts.saveNeedsTest(source)) {
-      this.test(() => this.save(source));
+      // 本地配置没有样本：不能预览，直接保存（核心对已装正文执行，失败什么都不改）
+      this.test(() => this.save(source), (z: ZephyrError): boolean => {
+        if (!OverrideScripts.saveWithoutTest(z.code, z.message)) {
+          return false;
+        }
+        this.save(source);
+        return true;
+      });
     } else {
       this.save('');
     }
@@ -202,13 +233,19 @@ export struct OverrideScriptSheet {
     }
     this.busy = true;
     this.error = '';
+    const ticket = this.epoch.begin();
     AppServices.get().engine.setOverrideScript(s.id, source).then(() => {
       this.original = source;
       this.busy = false;
       this.onChanged(OverrideScripts.normalized(source) === undefined);
-      this.onDismiss();
+      if (this.epoch.isCurrent(ticket)) {
+        this.onDismiss();
+      }
     }).catch((e: Object) => {
       hilog.warn(DOMAIN, TAG, 'setOverrideScript failed: %{public}s', ZephyrError.from(e).message);
+      if (!this.epoch.isCurrent(ticket)) {
+        return;
+      }
       this.error = this.errorText(e);
       this.busy = false;
     });
@@ -223,7 +260,7 @@ export struct OverrideScriptSheet {
         .constraintSize({ minWidth: 48, minHeight: 48 })
         .padding(12)
         .accessibilityRole(AccessibilityRoleType.BUTTON)
-        .onClick(() => this.onDismiss())
+        .onClick(() => this.cancel())
       Text($r('app.string.subs_script_title'))
         .fontSize(17)
         .fontWeight(FontWeight.Medium)
@@ -282,7 +319,7 @@ export struct OverrideScriptSheet {
     .alignItems(HorizontalAlign.Start)
     .padding(14)
     .borderRadius(16)
-    .backgroundColor('#1AFF3B30')
+    .backgroundColor($r('app.color.screen_red_a'))
   }
 
   /** §26.g：一次试运行——通过（节点数、耗时）或失败（类别）、节点 / 规则增减、被恢复的键、脚本日志。 */
@@ -327,7 +364,7 @@ export struct OverrideScriptSheet {
     .alignItems(HorizontalAlign.Start)
     .padding(14)
     .borderRadius(16)
-    .backgroundColor(run.ok ? '#1A34C759' : '#1AFF3B30')
+    .backgroundColor(run.ok ? $r('app.color.screen_green_a') : $r('app.color.screen_red_a'))
   }
 
   private diffText(d: SubscriptionDiff): string {

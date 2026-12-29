@@ -201,6 +201,10 @@
       "value": "#FF34C759"
     },
     {
+      "name": "screen_green_a",
+      "value": "#1A34C759"
+    },
+    {
       "name": "screen_amber",
       "value": "#FFFF9F0A"
     },
@@ -211,6 +215,10 @@
     {
       "name": "screen_red",
       "value": "#FFFF3B30"
+    },
+    {
+      "name": "screen_red_a",
+      "value": "#1AFF3B30"
     },
     {
       "name": "screen_amber_text",

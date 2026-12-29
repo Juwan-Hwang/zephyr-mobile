@@ -12,10 +12,12 @@ source "$NATIVE/scripts/host-cc.sh"
 cd "$HERE"
 node gen-bindings.mjs --check
 HOST=$(rustc -vV | sed -n 's/^host: //p')
-cargo build --target "$HOST"
+# ZEPHYR_OHOS_FEATURES=script,unlock 同 build.sh；默认不开（测试按开着的 feature 核对门控导出）
+FEATURES=${ZEPHYR_OHOS_FEATURES:-}
+cargo build --target "$HOST" ${FEATURES:+--features "$FEATURES"}
 T=${CARGO_TARGET_DIR:-$HERE/target}/$HOST/debug
 LIB=$T/libcore_ohos.so
 [[ -f $LIB ]] || LIB=$T/libcore_ohos.dylib
 # 放在 target 目录旁（沙箱里 /workspace 是 juicefs，dlopen 映射其上的文件会 SIGBUS，target 要放 /tmp）
 cp "$LIB" "$T/core_ohos.node"
-CORE_OHOS_NODE="$T/core_ohos.node" node --test "$HERE"/tests/*.test.mjs
+CORE_OHOS_FEATURES="$FEATURES" CORE_OHOS_NODE="$T/core_ohos.node" node --test "$HERE"/tests/*.test.mjs

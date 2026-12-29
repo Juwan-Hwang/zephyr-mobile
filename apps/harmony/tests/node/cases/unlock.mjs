@@ -40,6 +40,12 @@ ok(R('undetermined', 'weird') === undefined && R('available', undefined) === und
 ok(Unlocks.knownNote('codex_inherits_api') && !Unlocks.knownNote('future_key') && !Unlocks.knownNote(undefined), 'notes');
 ok(Unlocks.hasDetails(res('a', { evidence: [{ request: 'r', observed: 'o' }] })) && Unlocks.hasDetails(res('a', { verdict: 'restricted', reason: 'x' }))
   && !Unlocks.hasDetails(res('a')) && !Unlocks.hasDetails(res('a', { noteKey: 'future_key' })), 'hasDetails');
+// 行的按钮语义 / 显示·隐藏详情标签（CodeAnt #388）：有结果、不在检测中、有详情才可展开
+{
+  const d = res('a', { evidence: [{ request: 'r', observed: 'o' }] });
+  ok(Unlocks.expandable(d, false) && !Unlocks.expandable(d, true) && !Unlocks.expandable(undefined, false)
+    && !Unlocks.expandable(res('a'), false), 'expandable');
+}
 const why = [];
 ok(Unlocks.listener('{"error":"too many listeners"}', why) === undefined && why[0] === 'too many listeners', 'listener error');
 ok(Unlocks.listener('{"id":"1","port":0,"user":"u","pass":"p"}') === undefined && Unlocks.listener('nope') === undefined, 'listener bad');
