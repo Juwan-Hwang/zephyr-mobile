@@ -48,7 +48,7 @@ if [[ ",$FEATURES," == *,unlock,* ]]; then
     if [[ -f $OHOS_NDK_HOME/build/cmake/ohos.toolchain.cmake ]]; then
       export CMAKE_TOOLCHAIN_FILE_aarch64_unknown_linux_ohos=$OHOS_NDK_HOME/build/cmake/ohos.toolchain.cmake
     else
-      SDK_CMAKE=${OHOS_SDK_CMAKE:-$(ls -d "$OHOS_TOOLS"/sdk-*/linux/native/build 2>/dev/null | sort | tail -1)}
+      SDK_CMAKE=${OHOS_SDK_CMAKE:-$( { ls -d "$OHOS_TOOLS"/sdk-*/linux/native/build 2>/dev/null || true; } | sort | tail -1)}
       [[ -f $SDK_CMAKE/cmake/ohos.toolchain.cmake ]] || { echo "build.sh: 找不到 OHOS SDK 的 build/cmake/ohos.toolchain.cmake（设 OHOS_SDK_CMAKE）" >&2; exit 1; }
       H=$NATIVE/build/ohos-native
       rm -rf "$H"; mkdir -p "$H"

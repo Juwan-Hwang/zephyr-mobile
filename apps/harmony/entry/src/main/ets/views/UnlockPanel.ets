@@ -177,6 +177,19 @@ export struct UnlockPanel {
     return Unlocks.rows(this.catalog, this.results).filter((r: UnlockRow) => r.category === cat);
   }
 
+  private detailsLabel(open: boolean): string {
+    try {
+      return this.getUIContext().getHostContext()!.resourceManager.getStringSync(
+        (open ? $r('app.string.unlock_hide_details') : $r('app.string.unlock_show_details')).id);
+    } catch (e) {
+      return '';
+    }
+  }
+
+  private expandable(row: UnlockRow): boolean {
+    return Unlocks.expandable(row.result, this.running());
+  }
+
   private toggle(id: string): void {
     this.open = this.open.indexOf(id) >= 0 ? this.open.filter((x: string) => x !== id) : this.open.concat([id]);
   }
@@ -222,8 +235,11 @@ export struct UnlockPanel {
     .padding({ left: 20, right: 20, top: 12, bottom: 12 })
     .opacity(this.running() || (row.result !== undefined && row.result.ruleStale) ? 0.55 : 1)
     .accessibilityGroup(true)
+    .accessibilityRole(this.expandable(row) ? AccessibilityRoleType.BUTTON : AccessibilityRoleType.TEXT)
+    .accessibilityDescription(this.expandable(row)
+      ? this.detailsLabel(this.open.indexOf(row.id) >= 0) : '')
     .onClick(() => {
-      if (row.result !== undefined && !this.running() && Unlocks.hasDetails(row.result)) {
+      if (this.expandable(row)) {
         this.toggle(row.id);
       }
     })
@@ -327,7 +343,7 @@ export struct UnlockPanel {
           })
       }
       .width('100%')
-      .padding({ left: 22, right: 10 })
+      .padding({ start: LengthMetrics.vp(22), end: LengthMetrics.vp(10) })
       if (this.running()) {
         Text($r('app.string.unlock_running')).fontSize(13).fontColor($r('app.color.screen_t3'))
           .padding({ left: 22, right: 22, bottom: 8 })

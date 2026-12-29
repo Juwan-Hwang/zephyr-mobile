@@ -57,6 +57,12 @@ export interface RuntimeHooks {
 }
 
 /** 自动更新间隔回滚用：订阅 id + 原小时数。 */
+/** fetchAndInstall 的结果：核心收下的正文与 diff。 */
+interface InstalledBody {
+  diff: SubscriptionDiff;
+  body: string;
+}
+
 class SubHours {
   id: string;
   hours: number;
@@ -1915,13 +1921,19 @@ export class NativeEngine implements ZephyrEngine {
   }
 
   private async fetchAndUpdate(id: string): Promise<SubscriptionDiff> {
+    return (await this.fetchAndInstall(id)).diff;
+  }
+
+  /** 拉取 + 核心更新（核心拒收则什么都不记）；返回 diff 与刚装进核心的正文（= 之后的 §26.b 试运行样本）。 */
+  private async fetchAndInstall(id: string): Promise<InstalledBody> {
     const got = await this.fetch(this.fetchUrl(id));
     const fetched: FetchedSubscription = { body: got.body, userinfo: got.userinfo, nowMillis: this.clock() };
     const d = await this.callAsync(CoreCall.UPDATE_SUBSCRIPTION,
       (c: MobileCore) => c.updateSubscription(id, fetched, undefined));
-    this.samples.write(id, got.body); // §26.b 试运行样本
+    this.samples.write(id, got.body); // §26.b 试运行样本：核心收下之后才记
     this.afterLibraryChange();
-    return NativeEngine.diff(d);
+    const out: InstalledBody = { diff: NativeEngine.diff(d), body: got.body };
+    return out;
   }
 
   /**
@@ -2317,24 +2329,31 @@ export class NativeEngine implements ZephyrEngine {
     if (run === null) {
       return undefined;
     }
-    if (run.message !== undefined) {
+    if (run.message !== undefined && run.message !== null) {
       this.appLog(LogLevel.INFO, 'override script: ' + this.redactDiagnostic(run.message));
     }
     return NativeEngine.scriptRun(run);
   }
 
   /**
-   * §26.b / §26.g `testOverrideScript`：对订阅的原始正文试运行 source，不落盘。样本 = 导入 / 更新时记下的正文
-   * （ScriptSamples）；没有就拉取一次（走同样的 §17.d 拉取规则）并记下；本地配置没有来源 → subscription_invalid。
+   * §26.b / §26.g `testOverrideScript`：对订阅**已装进核心**的原始正文试运行 source，不落盘。样本 = 导入 / 更新时核心收下的
+   * 正文（ScriptSamples，只在核心接受之后写）。没有缓存（缓存出现之前导入的订阅）时不另拉一份只给预览用的正文——那可能与
+   * setOverrideScript 实际改写的正文不同——而是按 §17.d 拉取后走一次正常更新（updateSubscription，含 §29.c 重载），让试运行与
+   * 保存用同一份正文；核心拒收则抛错、什么都不缓存。本地配置没有来源 → subscription_invalid(LOCAL_NO_SAMPLE)，
+   * 编辑器据此直接保存（核心 setOverrideScript 对已装正文执行，失败什么都不改）。
    * 脚本失败体现在返回值（ok = false），不抛；只有拿不到样本 / 样本无效才抛。
    */
   async testOverrideScript(subscriptionId: string, source: string): Promise<OverrideScriptRun> {
     this.requireCore();
     let sample = this.samples.read(subscriptionId);
     if (sample === undefined) {
-      const got = await this.fetch(this.fetchUrl(subscriptionId));
-      sample = got.body;
-      this.samples.write(subscriptionId, sample);
+      const url = this.call(CoreCall.OTHER, (c: MobileCore) => c.subscriptionFetchUrl(subscriptionId));
+      if (url === null) {
+        throw new ZephyrError(ErrorCode.SUBSCRIPTION_INVALID, OverrideScripts.LOCAL_NO_SAMPLE);
+      }
+      const installed = await this.fetchAndInstall(subscriptionId);
+      await this.reloadAfterUpdates([installed.diff]);
+      sample = installed.body;
     }
     const body = sample;
     const run = await this.callAsync(CoreCall.TEST_OVERRIDE_SCRIPT,

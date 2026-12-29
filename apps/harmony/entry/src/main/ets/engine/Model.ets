@@ -466,6 +466,11 @@ export class Unlocks {
     return key !== undefined && UNLOCK_NOTE_KEYS.indexOf(key) >= 0;
   }
 
+  /** 行可展开（= 按钮语义 + 显示 / 隐藏详情的无障碍标签）：有结果、不在检测中、且有详情（同 Android zPressable 条件）。 */
+  static expandable(r: UnlockResult | undefined, running: boolean): boolean {
+    return r !== undefined && !running && Unlocks.hasDetails(r);
+  }
+
   /** 行可展开：有提示、有证据，或有没短标签的原因原文。 */
   static hasDetails(r: UnlockResult): boolean {
     return Unlocks.knownNote(r.noteKey) || r.evidence.length > 0 || (r.reason !== undefined && Unlocks.reason(r) === undefined);
@@ -549,6 +554,29 @@ export enum OverrideSaveFailure {
   KIND = 'kind',
   RELOAD = 'reload',
   GENERIC = 'generic'
+}
+
+/**
+ * 编辑器里异步操作的代次：每次开始拿一个票，取消 / 关闭弹层时作废全部旧票，回调先 isCurrent 再继续
+ * （§26.g：试运行通过后才保存，用户在试运行期间点了取消就不能再保存）。
+ */
+export class EditorEpoch {
+  private n: number = 0;
+
+  /** 开始一次操作，返回它的票。 */
+  begin(): number {
+    this.n += 1;
+    return this.n;
+  }
+
+  /** 作废所有进行中的操作。 */
+  cancel(): void {
+    this.n += 1;
+  }
+
+  isCurrent(ticket: number): boolean {
+    return ticket === this.n;
+  }
 }
 
 /** 试运行没能开始时的提示种类（OverrideScripts.testFailure，同 Android testErrorText）。 */
@@ -686,6 +714,17 @@ export class OverrideScripts {
       default:
         return OverrideTestFailure.GENERIC;
     }
+  }
+
+  /** 本地配置（没有来源）且缓存出现之前导入、没有试运行样本时 testOverrideScript 的错误信息。 */
+  static readonly LOCAL_NO_SAMPLE: string = 'local profile: no sample';
+
+  /**
+   * 试运行拿不到样本、但仍可直接保存：只有“本地配置没有缓存正文”这一种（没有来源可拉）。核心 setOverrideScript 对已装的
+   * 原始正文执行，失败什么都不改（override_invalid），所以跳过预览不会写坏东西；其它失败（拉取失败等）照旧不保存。
+   */
+  static saveWithoutTest(code: ErrorCode, message: string): boolean {
+    return code === ErrorCode.SUBSCRIPTION_INVALID && message === OverrideScripts.LOCAL_NO_SAMPLE;
   }
 
   /** 保存按钮：空白 = 直接清除（不试运行）；其余先试运行，通过才保存（同 Android onAction）。 */
