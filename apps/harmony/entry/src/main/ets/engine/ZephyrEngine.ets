@@ -1,7 +1,7 @@
 import {
   CommandSuggestion, ConnectionInfo, ConnectionState, ConnectionTrace, ErrorCode, ExitChange, ImportItem,
   ImportPayload, ImportSource, LatencyUpdate, LogLevel, LogLine, NodeDetail, NodeFunnel, NodeId, NodeIndex, NodePage,
-  NodeFilterPreview, NodeQueryResult, NodeSummary, PolicyGroup, ProxyMode, RuleStats, RuleTrace, ScanProgress, Scene, SceneFailoverNotice, SceneSource,
+  NodeFilterPreview, NodeQueryResult, NodeSummary, OverrideScriptRun, PolicyGroup, ProxyMode, RuleStats, RuleTrace, ScanProgress, Scene, SceneFailoverNotice, SceneSource,
   Settings, StorageInfo, Subscription, SubscriptionDiff, SubscriptionsSummary, TraceTarget, TrafficSample,
   UsageSummary, ZephyrErrorInfo
 } from './Model';
@@ -117,6 +117,19 @@ export interface ZephyrEngine {
   setActiveSubscription(id: string): Promise<Subscription[]>;
   /** §23.c：该订阅里被运行配置原样保留的解析 / 嗅探键名（不含取值）；不存在 → subscription_not_found。 */
   runtimeConfigNotes(subscriptionId: string): Promise<string[]>;
+  // §26 订阅覆写脚本（每订阅一段 JS）。Mock 没有脚本引擎：入口隐藏。
+  /** §26.b `overrideScriptSupported()`：false → 隐藏「覆写脚本」入口。同步、不抛。 */
+  overrideScriptSupported(): boolean;
+  /** 当前脚本源码；没有 → undefined。 */
+  overrideScript(subscriptionId: string): Promise<string | undefined>;
+  /** 最近一次物化的执行记录（ok = false：最近一次更新时脚本被跳过，§26.c）；没有脚本 → undefined。 */
+  overrideScriptStatus(subscriptionId: string): Promise<OverrideScriptRun | undefined>;
+  /**
+   * 设置（空白 / undefined = 清除，返回 undefined）并对原始正文执行。脚本失败什么都不改，抛 override_invalid
+   * （OverrideScripts.kindFromMessage 读类别）。隧道运行中按 §16.b③ 重载；重载失败 undoOverrideScript 回滚后抛原错误。
+   */
+  setOverrideScript(subscriptionId: string, source: string | undefined): Promise<OverrideScriptRun | undefined>;
+
   /** §22.b：首页折叠「错误详情」显示前的脱敏（折叠空白、URL 去凭据 / 路径 / token、截断 240 字）。同步、不抛。 */
   redactDiagnostic(text: string): string;
 

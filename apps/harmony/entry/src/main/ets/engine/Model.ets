@@ -47,7 +47,9 @@ export enum ErrorCode {
   CANCELLED = 'cancelled',
   STALE_TOKEN = 'stale_token',
   SUBSCRIPTION_NOT_FOUND = 'subscription_not_found',
-  INTERNAL = 'internal'
+  INTERNAL = 'internal',
+  /** §26.e：覆写脚本语法 / 沙箱 / 运行失败；类别（OverrideScriptErrorKind）由平台本地化。 */
+  OVERRIDE_INVALID = 'override_invalid'
 }
 
 /** 契约 §0.5：文案不由引擎给，UI 按 code 本地化；message 只进日志。 */
@@ -296,6 +298,106 @@ export interface RuleTrace {
   scene?: Scene;
   exitIp?: string;
   tookMicros: number;
+}
+
+/** 脚本保存失败的提示种类（OverrideScripts.saveFailure）。 */
+export enum OverrideSaveFailure {
+  KIND = 'kind',
+  RELOAD = 'reload',
+  GENERIC = 'generic'
+}
+
+/** 契约 §26.a `OverrideScriptErrorKind`（序列化名）。 */
+export enum OverrideScriptErrorKind {
+  SYNTAX = 'syntax',
+  RUNTIME = 'runtime',
+  TIMEOUT = 'timeout',
+  MEMORY = 'memory',
+  BAD_RETURN = 'bad_return',
+  REJECTED = 'rejected',
+  TOO_LARGE = 'too_large',
+  INVALID_OUTPUT = 'invalid_output',
+  UNSUPPORTED = 'unsupported'
+}
+
+/** §26.a。message 是脚本 log.* 的原文（只显示在脚本页的折叠错误里）。 */
+export interface OverrideScriptLog {
+  level: string;
+  message: string;
+}
+
+/** §26.a（平台只取 UI 用到的字段；message 为引擎原文，只进日志）。 */
+export interface OverrideScriptRun {
+  ok: boolean;
+  error?: OverrideScriptErrorKind;
+  message?: string;
+  logs: OverrideScriptLog[];
+  ignoredKeys: string[];
+  durationMs: number;
+  nodeCount: number;
+}
+
+const OVERRIDE_KINDS: OverrideScriptErrorKind[] = [
+  OverrideScriptErrorKind.SYNTAX, OverrideScriptErrorKind.RUNTIME, OverrideScriptErrorKind.TIMEOUT,
+  OverrideScriptErrorKind.MEMORY, OverrideScriptErrorKind.BAD_RETURN, OverrideScriptErrorKind.REJECTED,
+  OverrideScriptErrorKind.TOO_LARGE, OverrideScriptErrorKind.INVALID_OUTPUT, OverrideScriptErrorKind.UNSUPPORTED
+];
+
+/** §26 纯逻辑，对照 Android `OverrideScriptErrorKind.fromMessage`。 */
+export class OverrideScripts {
+  static readonly PREFIX: string = 'override_invalid:';
+  /** 编辑器空白时的占位（同 Android PLACEHOLDER）。 */
+  static readonly PLACEHOLDER: string = 'function main(config) {\n  return config\n}';
+  /** 跳过卡片里最多显示的 warn / error 行数。 */
+  static readonly LOG_LINES: number = 5;
+
+  static kind(raw: string | undefined | null): OverrideScriptErrorKind | undefined {
+    if (raw === undefined || raw === null) {
+      return undefined;
+    }
+    for (const k of OVERRIDE_KINDS) {
+      if (k === raw) {
+        return k;
+      }
+    }
+    return undefined;
+  }
+
+  /** `override_invalid: <类别>: <原文>`（前面可能还有 core-ohos 的 `Invalid: `）→ 类别；没有 → undefined。 */
+  static kindFromMessage(message: string | undefined): OverrideScriptErrorKind | undefined {
+    if (message === undefined) {
+      return undefined;
+    }
+    const at = message.indexOf(OverrideScripts.PREFIX);
+    if (at < 0) {
+      return undefined;
+    }
+    const rest = message.substring(at + OverrideScripts.PREFIX.length).trim();
+    const i = rest.indexOf(':');
+    return OverrideScripts.kind((i < 0 ? rest : rest.substring(0, i)).trim());
+  }
+
+  /** 跳过卡片：最近的 warn / error 行（最多 LOG_LINES 条，按原顺序）。 */
+  static problemLines(run: OverrideScriptRun): OverrideScriptLog[] {
+    const lines = run.logs.filter((l: OverrideScriptLog) => l.level === 'error' || l.level === 'warn');
+    return lines.slice(Math.max(0, lines.length - OverrideScripts.LOG_LINES));
+  }
+
+  /**
+   * 保存失败说什么（同 Android saveErrorText）：override_invalid 且读得出类别 → 该类别；override_invalid 读不出 → 通用；
+   * core_crashed（重载失败，已回滚）→「未能应用更改」；其余通用。
+   */
+  static saveFailure(code: ErrorCode, message: string): OverrideSaveFailure {
+    if (code === ErrorCode.OVERRIDE_INVALID) {
+      return OverrideScripts.kindFromMessage(message) !== undefined ? OverrideSaveFailure.KIND : OverrideSaveFailure.GENERIC;
+    }
+    return code === ErrorCode.CORE_CRASHED ? OverrideSaveFailure.RELOAD : OverrideSaveFailure.GENERIC;
+  }
+
+  /** 保存用的源码：空白 = 清除（undefined）。 */
+  static normalized(source: string | undefined): string | undefined {
+    return source === undefined || source.trim().length === 0 ? undefined : source;
+  }
 }
 
 // ── 7. 订阅 ──────────────────────────────────────────────────────────────

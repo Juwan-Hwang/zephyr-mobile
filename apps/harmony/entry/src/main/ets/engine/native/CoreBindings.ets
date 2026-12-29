@@ -16,6 +16,8 @@ export interface CoreBindings {
   fetchTarget(url: string): FetchTarget;
   isPublicFetchAddress(ip: string): boolean;
   parseImportPayload(payload: string): ImportPayload;
+  /** §26.b 顶层 `overrideScriptSupported()`：core-ohos 带 `script` feature 时 true；旧 .so 没有这个导出 → false。 */
+  overrideScriptSupported(): boolean;
 }
 
 /** UI 与 VPN 扩展进程共用的核心数据目录（同一应用沙箱的 filesDir 下）。 */
