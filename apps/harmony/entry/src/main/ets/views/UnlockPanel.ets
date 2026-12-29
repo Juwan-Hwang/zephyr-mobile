@@ -13,10 +13,27 @@ import {
   UnlockVerdict
 } from '../engine/Model';
 import { ZephyrError } from '../engine/ZephyrEngine';
+import { UNLOCK_LOGOS, UnlockLogo } from '../generated/UnlockLogos';
 
 const DOMAIN: number = 0x0000;
 const TAG: string = 'ZephyrUnlock';
 const CATEGORIES: UnlockCategory[] = [UnlockCategory.AI, UnlockCategory.STREAMING];
+
+/** 回退图标的底色：hue（0–360）→ #RRGGBB，饱和 / 明度固定（浅深色都读得清）。 */
+function hueColor(h: number, dark: boolean): string {
+  const sat = 0.55;
+  const light = dark ? 0.62 : 0.42;
+  const c = (1 - Math.abs(2 * light - 1)) * sat;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = light - c / 2;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (h < 60) { r = c; g = x; } else if (h < 120) { r = x; g = c; } else if (h < 180) { g = c; b = x; }
+  else if (h < 240) { g = x; b = c; } else if (h < 300) { r = x; b = c; } else { r = c; b = x; }
+  const hex = (v: number): string => Math.round((v + m) * 255).toString(16).padStart(2, '0');
+  return '#' + hex(r) + hex(g) + hex(b);
+}
 
 export const UNLOCK_ACTION_ID: string = 'zephyr.nodes.unlock.action';
 
@@ -108,6 +125,7 @@ export struct UnlockPanel {
   @Local phase: UnlockPhase = UnlockPhase.IDLE;
   @Local open: string[] = [];
   @Local theme: ZTheme = ZTheme.shared();
+  @Local failedLogos: string[] = [];
 
   private ticket: UnlockTicket | undefined = undefined;
 
@@ -194,10 +212,50 @@ export struct UnlockPanel {
     this.open = this.open.indexOf(id) >= 0 ? this.open.filter((x: string) => x !== id) : this.open.concat([id]);
   }
 
+  /** 官方 Logo（copy-3.0 §24，fit：bare 不加底板；加载失败或无 SVG 时回退 mark 字母 + hue）。装饰性，名称已在旁边。 */
+  @Builder
+  logoView(id: string, name: string) {
+    if (UNLOCK_LOGOS.has(id)) {
+      this.logoBody(UNLOCK_LOGOS.get(id)!, this.failedLogos.indexOf(id) >= 0, id)
+    }
+  }
+
+  @Builder
+  logoBody(logo: UnlockLogo, failed: boolean, id: string) {
+    if (logo.fit === 'mark' || failed) {
+      Text(logo.mark)
+        .fontSize(logo.mark.length > 2 ? 9 : 12)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(Color.White)
+        .maxLines(1)
+        .textAlign(TextAlign.Center)
+        .width(28)
+        .height(28)
+        .borderRadius(7)
+        .backgroundColor(hueColor(logo.hue, this.theme.isDark))
+        .accessibilityLevel('no')
+    } else {
+      Image($rawfile('unlock-logos/' + (this.theme.isDark ? logo.dark : logo.light)))
+        .width(logo.fit === 'wide' ? 40 : 28)
+        .height(28)
+        .objectFit(ImageFit.Contain)
+        .padding(logo.fit === 'padded' ? 4 : (logo.fit === 'bare' ? 0 : 2))
+        .borderRadius(7)
+        .backgroundColor(logo.fit === 'bare' ? Color.Transparent : $r('app.color.screen_s2'))
+        .accessibilityLevel('no')
+        .onError(() => {
+          if (this.failedLogos.indexOf(id) < 0) {
+            this.failedLogos = this.failedLogos.concat([id]);
+          }
+        })
+    }
+  }
+
   @Builder
   rowView(row: UnlockRow) {
     Column({ space: 2 }) {
       Row({ space: 12 }) {
+        this.logoView(row.id, row.name)
         Text(row.name)
           .fontSize(16)
           .fontColor($r('app.color.screen_t1'))
