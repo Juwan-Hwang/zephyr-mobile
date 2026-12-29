@@ -204,9 +204,6 @@ export struct UnlockPanel {
     if (this.phase === UnlockPhase.FAILED) {
       return $r('app.string.unlock_failed');
     }
-    if (this.catalog.length === 0) {
-      return $r('app.string.unlock_none');
-    }
     return $r('app.plural.unlock_entry_count', this.catalog.length, this.catalog.length);
   }
 
