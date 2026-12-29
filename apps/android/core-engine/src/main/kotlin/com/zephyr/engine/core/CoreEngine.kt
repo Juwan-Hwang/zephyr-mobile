@@ -721,6 +721,15 @@ class CoreEngine(
     }
 
     /** Runs [reload]; when it throws, [undo] restores core state first (§16.b ③), then the error propagates. */
+    private fun sceneSourceOf(c: MobileCore, sceneId: String): CoreSceneSource? =
+        runCatching { c.scenes(clock()).firstOrNull { it.id == sceneId }?.source }.getOrNull()
+
+    private fun rollbackPort(c: MobileCore) = object : SceneRollback.Port<CoreSceneSource> {
+        override fun apply(sceneId: String, nodeId: ULong) { c.applySceneChange(sceneId, nodeId, clock()) }
+        override fun clear(sceneId: String) { c.clearSceneSelection(sceneId) }
+        override fun sourceQuiet(sceneId: String, source: CoreSceneSource) { c.setSceneSourceQuiet(sceneId, source) }
+    }
+
     private suspend fun rollbackOnFailure(undo: () -> Unit, reload: suspend () -> Unit) {
         try { reload() } catch (t: Throwable) {
             withContext(io) { runCatching { undo() }.onFailure { android.util.Log.w("Zephyr", "rollback failed: ${it.message}") } }
@@ -755,9 +764,11 @@ class CoreEngine(
 
     override suspend fun applySceneChange(sceneId: String, nodeId: NodeId) {
         val c = nodes() ?: return if (mockData) fallback.applySceneChange(sceneId, nodeId) else throw noSubscription()
+        val oldSource = withContext(io) { sceneSourceOf(c, sceneId) }
         val a = withContext(io) { sceneCall { c.applySceneChange(sceneId, nodeId.toULong(), clock()) } }
         val l = live()
-        val undo = { a.previous?.let { prev -> c.applySceneChange(sceneId, prev, clock()) }; Unit }
+        // #367 / #380: first selection (previous == null) clears back to 未选; either way the source goes back quietly.
+        val undo = { SceneRollback.undo(rollbackPort(c), sceneId, a.previous, oldSource) }
         when {
             l == null -> reloadIfRunning() // not running: no-op; connecting: queued
             !a.needsReload -> rollbackOnFailure(undo) { withContext(io) { liveCall(ErrorMapping.Call.SELECT_IN_GROUP) { l.select(a.group, a.member) } } }
@@ -769,14 +780,13 @@ class CoreEngine(
     override suspend fun setSceneSource(sceneId: String, source: SceneSource): NodeSummary? {
         val c = nodes() ?: return if (mockData) fallback.setSceneSource(sceneId, source) else throw noSubscription()
         val src = when (source) { SceneSource.AUTO -> CoreSceneSource.AUTO; SceneSource.MANUAL -> CoreSceneSource.MANUAL; SceneSource.SUBSCRIPTION_GROUP -> CoreSceneSource.SUBSCRIPTION_GROUP }
-        val oldSource = withContext(io) { runCatching { c.scenes(clock()).firstOrNull { it.id == sceneId }?.source }.getOrNull() }
+        val oldSource = withContext(io) { sceneSourceOf(c, sceneId) }
         val a = withContext(io) { sceneCall { c.setSceneSource(sceneId, src, clock()) } }
         scenesBump.value++
         a ?: return null
-        if (a.needsReload) rollbackOnFailure({
-            oldSource?.let { c.setSceneSource(sceneId, it, clock()) }
-            a.previous?.let { prev -> c.applySceneChange(sceneId, prev, clock()) }
-        }) { reloadIfRunning() }
+        // Node first, then the source quietly: applySceneChange flips the source to manual, and setSceneSource(Auto)
+        // would immediately switch nodes again.
+        if (a.needsReload) rollbackOnFailure({ SceneRollback.undo(rollbackPort(c), sceneId, a.previous, oldSource) }) { reloadIfRunning() }
         else live()?.let { l -> withContext(io) { runCatching { l.select(a.group, a.member) } } }
         return withContext(io) { runCatching { c.scenes(clock()).firstOrNull { it.id == sceneId }?.selected?.let(::row) }.getOrNull() }
     }
@@ -980,7 +990,7 @@ class CoreEngine(
             val moved = withContext(io) { runCatching { l.select(f.apply.group, f.apply.member) }.isSuccess }
             if (!moved) {
                 // mihomo did not switch: undo core's choice so the UI never shows a node that isn't in use.
-                f.apply.previous?.let { prev -> withContext(io) { runCatching { c.applySceneChange(sc.id, prev, clock()) } } }
+                f.apply.previous?.let { prev -> withContext(io) { runCatching { SceneRollback.undo(rollbackPort(c), sc.id, prev, sc.source) } } }
                 scenesBump.value++
                 continue
             }
