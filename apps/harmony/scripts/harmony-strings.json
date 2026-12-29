@@ -122,5 +122,120 @@
     "hm_per_app_full": "最多 200 个应用",
     "hm_per_app_value_allow": "仅 %1$d 个应用",
     "hm_per_app_value_deny": "%1$d 个应用不走代理"
+  },
+  "fallback": {
+    "en": {
+      "unlock_entry_title": "Check AI & streaming",
+      "unlock_entry_count": {
+        "one": "%d service",
+        "other": "%d services"
+      },
+      "unlock_needs_connection": "Connect to check",
+      "unlock_pending_note": "Bot challenges, WAF blocks, rate limits and network errors say nothing about region. Check again later or from another node."
+    },
+    "zh": {
+      "unlock_entry_title": "检测 AI 与流媒体解锁",
+      "unlock_entry_count": {
+        "other": "%d 项服务"
+      },
+      "unlock_needs_connection": "连接后可检测",
+      "unlock_pending_note": "人机验证、WAF 拦截、限流和网络错误都不说明地区。稍后再试，或换个节点检测。"
+    },
+    "ja": {
+      "unlock_entry_title": "AI・ストリーミングをチェック",
+      "unlock_entry_count": {
+        "other": "%d サービス"
+      },
+      "unlock_needs_connection": "接続するとチェックできます",
+      "unlock_pending_note": "ボット認証、WAF による遮断、レート制限、ネットワークエラーは地域について何も示しません。後でもう一度、または別のノードでチェックしてください。"
+    },
+    "ko": {
+      "unlock_entry_title": "AI·스트리밍 검사",
+      "unlock_entry_count": {
+        "other": "서비스 %d개"
+      },
+      "unlock_needs_connection": "연결 후 검사할 수 있습니다",
+      "unlock_pending_note": "봇 확인, WAF 차단, 속도 제한, 네트워크 오류는 지역에 대해 아무것도 알려 주지 않습니다. 나중에 다시 하거나 다른 노드에서 검사하세요."
+    },
+    "ru": {
+      "unlock_entry_title": "Проверить ИИ и стриминг",
+      "unlock_entry_count": {
+        "other": "Сервисов: %d"
+      },
+      "unlock_needs_connection": "Подключитесь, чтобы проверить",
+      "unlock_pending_note": "Проверки на бота, блокировки WAF, ограничения частоты и сетевые ошибки ничего не говорят о регионе. Проверьте позже или через другой узел."
+    },
+    "es": {
+      "unlock_entry_title": "Comprobar IA y streaming",
+      "unlock_entry_count": {
+        "other": "%d servicios"
+      },
+      "unlock_needs_connection": "Conéctate para comprobar",
+      "unlock_pending_note": "Las verificaciones antibots, los bloqueos de WAF, los límites de frecuencia y los errores de red no dicen nada sobre la región. Vuelve a comprobarlo más tarde o desde otro nodo."
+    },
+    "fa": {
+      "unlock_entry_title": "بررسی هوش مصنوعی و پخش آنلاین",
+      "unlock_entry_count": {
+        "other": "%d سرویس"
+      },
+      "unlock_needs_connection": "برای بررسی متصل شوید",
+      "unlock_pending_note": "چالش‌های ضدربات، مسدودسازی WAF، محدودیت نرخ و خطاهای شبکه چیزی دربارهٔ منطقه نمی‌گویند. بعداً یا با نود دیگری دوباره بررسی کنید."
+    },
+    "tk": {
+      "unlock_entry_title": "AI we akym hyzmatlaryny barla",
+      "unlock_entry_count": {
+        "other": "%d hyzmat"
+      },
+      "unlock_needs_connection": "Barlamak üçin birikiň",
+      "unlock_pending_note": "Bot barlaglary, WAF petikleri, tizlik çäkleri we tor ýalňyşlyklary sebit barada hiç zat aýtmaýar. Soňrak ýa-da başga düwünden gaýtadan barlaň."
+    },
+    "my": {
+      "unlock_entry_title": "AI နှင့် စထရီမင်း စစ်ဆေးရန်",
+      "unlock_entry_count": {
+        "other": "ဝန်ဆောင်မှု %d ခု"
+      },
+      "unlock_needs_connection": "စစ်ဆေးရန် ချိတ်ဆက်ပါ",
+      "unlock_pending_note": "ဘော့ စိစစ်မှု၊ WAF ပိတ်ဆို့မှု၊ နှုန်းကန့်သတ်ချက်နှင့် ကွန်ရက်အမှားများသည် ဒေသနှင့်ပတ်သက်၍ ဘာမှ မဖော်ပြပါ။ နောက်မှ သို့မဟုတ် အခြားနုတ်မှ ထပ်မံ စစ်ဆေးပါ။"
+    },
+    "ar": {
+      "unlock_entry_title": "فحص الذكاء الاصطناعي والبث",
+      "unlock_entry_count": {
+        "other": "%d خدمة"
+      },
+      "unlock_needs_connection": "اتصل لإجراء الفحص",
+      "unlock_pending_note": "لا تدل اختبارات التحقق من البوتات ولا حظر WAF ولا حدود المعدّل ولا أخطاء الشبكة على شيء بخصوص المنطقة. أعد الفحص لاحقًا أو من عقدة أخرى."
+    },
+    "ur": {
+      "unlock_entry_title": "AI اور اسٹریمنگ جانچیں",
+      "unlock_entry_count": {
+        "other": "%d سروسز"
+      },
+      "unlock_needs_connection": "جانچنے کے لیے کنیکٹ کریں",
+      "unlock_pending_note": "بوٹ تصدیق، WAF رکاوٹ، شرح کی حد اور نیٹ ورک کی خرابیاں علاقے کے بارے میں کچھ نہیں بتاتیں۔ بعد میں یا کسی دوسرے نوڈ سے دوبارہ جانچیں۔"
+    },
+    "sw": {
+      "unlock_entry_title": "Kagua AI na utiririshaji",
+      "unlock_entry_count": {
+        "other": "Huduma %d"
+      },
+      "unlock_needs_connection": "Unganisha ili ukague",
+      "unlock_pending_note": "Uthibitisho wa roboti, vizuizi vya WAF, vikomo vya kasi na hitilafu za mtandao havisemi lolote kuhusu eneo. Kagua tena baadaye au kupitia nodi nyingine."
+    },
+    "tr": {
+      "unlock_entry_title": "Yapay zekâ ve yayın hizmetlerini denetle",
+      "unlock_entry_count": {
+        "other": "%d hizmet"
+      },
+      "unlock_needs_connection": "Denetlemek için bağlanın",
+      "unlock_pending_note": "Bot doğrulamaları, WAF engelleri, hız sınırları ve ağ hataları bölge hakkında hiçbir şey söylemez. Daha sonra ya da başka bir düğümden yeniden denetleyin."
+    },
+    "vi": {
+      "unlock_entry_title": "Kiểm tra AI và phát trực tuyến",
+      "unlock_entry_count": {
+        "other": "%d dịch vụ"
+      },
+      "unlock_needs_connection": "Kết nối để kiểm tra",
+      "unlock_pending_note": "Xác minh chống bot, chặn WAF, giới hạn tần suất và lỗi mạng không cho biết gì về khu vực. Hãy kiểm tra lại sau hoặc từ một nút khác."
+    }
   }
 }

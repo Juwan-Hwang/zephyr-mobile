@@ -1777,6 +1777,10 @@
       "value": "متاحة"
     },
     {
+      "name": "unlock_entry_title",
+      "value": "فحص الذكاء الاصطناعي والبث"
+    },
+    {
       "name": "unlock_failed",
       "value": "فشل الفحص"
     },
@@ -1797,8 +1801,8 @@
       "value": "استنتاج"
     },
     {
-      "name": "unlock_none",
-      "value": "لم يُفحص بعد"
+      "name": "unlock_needs_connection",
+      "value": "اتصل لإجراء الفحص"
     },
     {
       "name": "unlock_note_antigravity_account",
@@ -1855,6 +1859,10 @@
     {
       "name": "unlock_partial",
       "value": "محدودة"
+    },
+    {
+      "name": "unlock_pending_note",
+      "value": "لا تدل اختبارات التحقق من البوتات ولا حظر WAF ولا حدود المعدّل ولا أخطاء الشبكة على شيء بخصوص المنطقة. أعد الفحص لاحقًا أو من عقدة أخرى."
     },
     {
       "name": "unlock_reason_blocked",

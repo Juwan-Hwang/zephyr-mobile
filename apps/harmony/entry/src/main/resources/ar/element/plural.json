@@ -985,6 +985,35 @@
           "value": "ساعة اتصال"
         }
       ]
+    },
+    {
+      "name": "unlock_entry_count",
+      "value": [
+        {
+          "quantity": "zero",
+          "value": "\\u2068%1$d\\u2069 خدمة"
+        },
+        {
+          "quantity": "one",
+          "value": "خدمة واحدة"
+        },
+        {
+          "quantity": "two",
+          "value": "خدمتان"
+        },
+        {
+          "quantity": "few",
+          "value": "\\u2068%1$d\\u2069 خدمات"
+        },
+        {
+          "quantity": "many",
+          "value": "\\u2068%1$d\\u2069 خدمة"
+        },
+        {
+          "quantity": "other",
+          "value": "\\u2068%1$d\\u2069 خدمة"
+        }
+      ]
     }
   ]
 }

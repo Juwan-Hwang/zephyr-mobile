@@ -1777,6 +1777,10 @@
       "value": "در دسترس"
     },
     {
+      "name": "unlock_entry_title",
+      "value": "بررسی هوش مصنوعی و پخش آنلاین"
+    },
+    {
       "name": "unlock_failed",
       "value": "بررسی ناموفق بود"
     },
@@ -1797,8 +1801,8 @@
       "value": "استنباطی"
     },
     {
-      "name": "unlock_none",
-      "value": "هنوز بررسی نشده"
+      "name": "unlock_needs_connection",
+      "value": "برای بررسی متصل شوید"
     },
     {
       "name": "unlock_note_antigravity_account",
@@ -1855,6 +1859,10 @@
     {
       "name": "unlock_partial",
       "value": "محدود"
+    },
+    {
+      "name": "unlock_pending_note",
+      "value": "چالش‌های ضدربات، مسدودسازی WAF، محدودیت نرخ و خطاهای شبکه چیزی دربارهٔ منطقه نمی‌گویند. بعداً یا با نود دیگری دوباره بررسی کنید."
     },
     {
       "name": "unlock_reason_blocked",

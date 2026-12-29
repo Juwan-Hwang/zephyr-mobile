@@ -1777,6 +1777,10 @@
       "value": "利用可能"
     },
     {
+      "name": "unlock_entry_title",
+      "value": "AI・ストリーミングをチェック"
+    },
+    {
       "name": "unlock_failed",
       "value": "チェックできませんでした"
     },
@@ -1797,8 +1801,8 @@
       "value": "推定"
     },
     {
-      "name": "unlock_none",
-      "value": "未チェック"
+      "name": "unlock_needs_connection",
+      "value": "接続するとチェックできます"
     },
     {
       "name": "unlock_note_antigravity_account",
@@ -1855,6 +1859,10 @@
     {
       "name": "unlock_partial",
       "value": "制限あり"
+    },
+    {
+      "name": "unlock_pending_note",
+      "value": "ボット認証、WAF による遮断、レート制限、ネットワークエラーは地域について何も示しません。後でもう一度、または別のノードでチェックしてください。"
     },
     {
       "name": "unlock_reason_blocked",
