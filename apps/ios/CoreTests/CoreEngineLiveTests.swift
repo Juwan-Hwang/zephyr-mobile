@@ -732,4 +732,101 @@ final class CoreEngineLiveTests: XCTestCase {
         XCTAssertFalse(yaml.contains("only-a.example"))
         try await e.disconnect()
     }
+
+    // MARK: - §16.b③ 场景切换失败回滚（#380 clearSceneSelection）
+
+    private func sceneNow(_ e: CoreEngine, _ id: String) async -> ZephyrKit.Scene? {
+        var it = e.scenes().makeAsyncIterator()
+        return await it.next()?.first { $0.id == id }
+    }
+
+    private func nodeIds(_ e: CoreEngine) async throws -> [String: NodeId] {
+        let q = try await e.queryNodes(query: "")
+        let rows = try await e.nodeRows(token: q.token, offset: 0, limit: 10).rows
+        return Dictionary(uniqueKeysWithValues: rows.map { ($0.name, $0.id) })
+    }
+
+    /// 首次选择（previous == nil）后重载失败：清回“未选”，来源恢复原值（不留在 manual）。
+    func testFirstSceneChangeReloadFailureClearsSelectionAndRestoresSource() async throws {
+        let (e, t) = make()
+        _ = try await e.importSubscription(source: .url, payload: "https://sub.example.com/a")
+        try await e.connect()
+        let ids = try await nodeIds(e)
+        let before0 = await sceneNow(e, "ai")
+        let before = try XCTUnwrap(before0)
+        XCTAssertEqual(before.selected.id, CoreEngine.unselected.id, "导入后场景尚未选择")
+        XCTAssertNotEqual(before.source, .manual)
+
+        t.lock.withLock { t.failReload = true }
+        do { try await e.applySceneChange(sceneId: "ai", nodeId: try XCTUnwrap(ids["东京 03"])); XCTFail("重载失败应抛") } catch {}
+        let after0 = await sceneNow(e, "ai")
+        let after = try XCTUnwrap(after0)
+        XCTAssertEqual(after.selected.id, CoreEngine.unselected.id, "回到未选，不停在新节点")
+        XCTAssertEqual(after.source, before.source, "来源恢复原值")
+    }
+
+    /// 有原节点时：重载失败写回原节点与原来源（行为同 Android / 鸿蒙）。
+    func testSceneChangeReloadFailureRestoresPreviousNode() async throws {
+        let (e, t) = make()
+        _ = try await e.importSubscription(source: .url, payload: "https://sub.example.com/a")
+        try await e.connect()
+        let ids = try await nodeIds(e)
+        let hk = try XCTUnwrap(ids["香港 01"]), jp = try XCTUnwrap(ids["东京 03"])
+        try await e.applySceneChange(sceneId: "ai", nodeId: hk)
+        try await e.setSceneSource(sceneId: "ai", source: .subscriptionGroup)
+        let before0 = await sceneNow(e, "ai")
+        let before = try XCTUnwrap(before0)
+        XCTAssertEqual(before.selected.id, hk)
+        XCTAssertEqual(before.source, .subscriptionGroup)
+
+        t.lock.withLock { t.failReload = true }
+        do { try await e.applySceneChange(sceneId: "ai", nodeId: jp); XCTFail("重载失败应抛") } catch {}
+        let after0 = await sceneNow(e, "ai")
+        let after = try XCTUnwrap(after0)
+        XCTAssertEqual(after.selected.id, hk, "写回原节点")
+        XCTAssertEqual(after.source, .subscriptionGroup, "来源恢复原值")
+
+        t.lock.withLock { t.failReload = false }
+        try await e.applySceneChange(sceneId: "ai", nodeId: jp)
+        let ok0 = await sceneNow(e, "ai")
+        let ok = try XCTUnwrap(ok0)
+        XCTAssertEqual(ok.selected.id, jp, "成功时照常切换")
+        XCTAssertEqual(ok.source, .manual)
+    }
+
+    /// 有原节点、热切换（成员在组内）而控制口不可达：selectInGroup 失败同样写回原节点。
+    /// 热备是否含同地区节点由核心排序决定；不是热切换时走重载（成功）路径，不抛。
+    func testSceneChangeSelectFailureRestoresPreviousNode() async throws {
+        let (e, _) = make()
+        _ = try await e.importSubscription(source: .url, payload: "https://sub.example.com/a")
+        try await e.connect()
+        let ids = try await nodeIds(e)
+        let hk1 = try XCTUnwrap(ids["香港 01"]), hk2 = try XCTUnwrap(ids["香港 02"])
+        try await e.applySceneChange(sceneId: "ai", nodeId: hk1)
+        do {
+            try await e.applySceneChange(sceneId: "ai", nodeId: hk2)
+            let s0 = await sceneNow(e, "ai")
+        let s = try XCTUnwrap(s0)
+            XCTAssertEqual(s.selected.id, hk2)
+        } catch {
+            let s0 = await sceneNow(e, "ai")
+        let s = try XCTUnwrap(s0)
+            XCTAssertEqual(s.selected.id, hk1, "热切换失败写回原节点")
+            XCTAssertEqual(s.source, .manual)
+        }
+    }
+
+    /// 未连接：只改核心与配置，不探控制口、不回滚。
+    func testSceneChangeWhileDisconnectedKeepsSelection() async throws {
+        let (e, t) = make()
+        _ = try await e.importSubscription(source: .url, payload: "https://sub.example.com/a")
+        let ids = try await nodeIds(e)
+        let hk1 = try XCTUnwrap(ids["香港 01"]), hk2 = try XCTUnwrap(ids["香港 02"])
+        try await e.applySceneChange(sceneId: "ai", nodeId: hk1)
+        try await e.applySceneChange(sceneId: "ai", nodeId: hk2)
+        let s0 = await sceneNow(e, "ai")
+        let s = try XCTUnwrap(s0)
+        XCTAssertEqual(s.selected.id, hk2)
+        XCTAssertEqual(t.reloads, 0)
+    }
 }

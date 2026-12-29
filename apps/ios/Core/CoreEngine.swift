@@ -448,15 +448,47 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
     public func applySceneChange(sceneId: String, nodeId: NodeId) async throws {
         guard let c = await nodes() else { return try await demo(.sceneNotFound) { try await fallback.applySceneChange(sceneId: sceneId, nodeId: nodeId) } }
         let now = clock()
+        // 回滚要用原来源：applySceneChange 会把来源改成 manual（#367）。
+        let oldSource = try? await run(.sceneNotFound) { try c.scenes(nowMillis: now).first(where: { $0.id == sceneId })?.source }
         let apply = try await run(.sceneNotFound) { try c.applySceneChange(sceneId: sceneId, nodeId: nodeId, nowMillis: now) }
         await bumpScenes()
         // 隧道运行中：成员在组内 → 控制口热切换；否则重写配置并让扩展热重载（契约 §14.x）。
-        if let t = tunnel {
+        // 已连接时热切换 / 重载失败按 §16.b③ 回滚核心里的选择再抛出；连接中排队，未连接只写配置。
+        guard let t = tunnel else { return }
+        let st = await t.currentStatus()
+        let sock = t.controllerSocketPath, group = apply.group, member = apply.member
+        do {
             if apply.needsReload {
-                await reloadTunnelIfRunning(t)
-            } else {
-                try? await mihomo(t.controllerSocketPath) { try $0.selectInGroup(group: apply.group, member: apply.member) }
+                try await reloadTunnelChecked(t)
+            } else if st == .connected {
+                try await mihomo(sock) { try $0.selectInGroup(group: group, member: member) }
+            } else if st == .connecting {
+                afterConnect(t) { [weak self] in _ = try? await self?.mihomo(sock) { try $0.selectInGroup(group: group, member: member) } }
             }
+        } catch {
+            appLog(.error, "scene change failed, rollback: \(error)")
+            await rollbackSceneChange(c, sceneId: sceneId, previous: apply.previous, source: oldSource)
+            if apply.needsReload { await reloadTunnelIfRunning(t) }
+            await bumpScenes()
+            throw error
+        }
+    }
+
+    /// §16.b③ 场景切换回滚：有原节点 → 写回原节点；首次选择（previous == nil）→ `clearSceneSelection` 回到“未选”。
+    /// 两种情况都再用 `setSceneSourceQuiet` 写回原来源（Quiet：Auto 不会因此立刻换点，#359）。尽力而为，失败只记日志。
+    func rollbackSceneChange(_ c: MobileCore, sceneId: String, previous: UInt64?, source: SceneSource?) async {
+        let clock = self.clock
+        do {
+            try await run(.sceneNotFound) {
+                if let prev = previous {
+                    _ = try c.applySceneChange(sceneId: sceneId, nodeId: prev, nowMillis: clock())
+                } else {
+                    _ = try c.clearSceneSelection(sceneId: sceneId)
+                }
+                if let source { try c.setSceneSourceQuiet(sceneId: sceneId, source: source) }
+            }
+        } catch {
+            appLog(.error, "scene rollback failed: \(error)")
         }
     }
 
