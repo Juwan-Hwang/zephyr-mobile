@@ -128,9 +128,21 @@ export class CoreRuntimeConfig {
       logLevel: CoreRuntimeConfig.LOG_LEVEL,
       localProxy: CoreRuntimeConfig.localProxy(settings, credential),
       // §28.c：开启时 core 在 rules 最前面让 STUN UDP 3478 / 19302 走严格代理目标。
-      webrtcLeakProtection: settings.webrtcLeakProtection
+      webrtcLeakProtection: settings.webrtcLeakProtection,
+      // §25.f / §25.g：内核目录（zm_start 的 home_dir = 控制 socket 所在目录，BundledGeodata 在启动前把 GeoSite.dat 放进去），
+      // core 据此判断有没有 GeoSite.dat 来选 DNS 分流策略（同 Android controllerSocket(ctx).parentFile）。
+      kernelHome: CoreRuntimeConfig.kernelHomeOf(controllerSocket)
     };
     return o;
+  }
+
+  /** §25.f：控制 socket（`<home>/ctl.sock`）所在目录即 mihomo 内核目录；没有目录部分 → undefined（core 回落到后缀策略）。 */
+  static kernelHomeOf(controllerSocket: string): string | undefined {
+    const i = controllerSocket.lastIndexOf('/');
+    if (i <= 0) {
+      return undefined;
+    }
+    return controllerSocket.substring(0, i);
   }
 
   /** 加载 core-ohos 并打开核心目录；.so 未打包 / 打不开 → undefined（只记日志）。 */
