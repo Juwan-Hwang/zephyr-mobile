@@ -21,6 +21,7 @@ import {
   SETTLE_DELAY_MS
 } from '../app/NodeListModel';
 import { NodeDetail, NodeId, NodeSummary, RegionSection } from '../engine/Model';
+import { UnlockPanel } from './UnlockPanel';
 import { Format } from '../common/Format';
 import { Labels } from '../common/Labels';
 import { ZHero } from '../common/ZTypeMods';
@@ -247,6 +248,8 @@ export struct NodesView {
   @Local detail: NodeDetail | undefined = undefined;
   @Local detailLatency: number | undefined = undefined;
   @Local detailTesting: boolean = false;
+  /** §24：引擎能跑解锁检测时，详情里显示面板。 */
+  @Local unlockAvailable: boolean = false;
 
   private source: NodeRowSource = NodeRowSource.create(AppServices.get().engine);
   private scroller: Scroller = new Scroller();
@@ -256,6 +259,9 @@ export struct NodesView {
   private wan: string = '万';
 
   aboutToAppear(): void {
+    AppServices.get().engine.unlockAvailable().then((v: boolean) => {
+      this.unlockAvailable = v;
+    }).catch(() => {});
     this.myriad = this.str($r('app.string.hm_number_myriad')) === 'true';
     this.wan = this.str($r('app.string.hm_unit_wan'));
     this.source.model.onReset = () => {
@@ -649,6 +655,7 @@ export struct NodesView {
 
   @Builder
   detailSheet() {
+    Scroll() {
     Column({ space: 12 }) {
       if (this.selected !== undefined) {
         ZSheetHeader({
@@ -715,10 +722,21 @@ export struct NodesView {
             this.source.model.testOne(s.id);
           }
         })
+
+        // §24 解锁检测：只对库里的节点；关闭弹层（组件销毁）即停止。
+        if (this.unlockAvailable && this.selected.id >= BigInt(0)) {
+          UnlockPanel({ nodeId: this.selected.id })
+            .margin({ top: 8 })
+        }
       }
     }
     .width('100%')
     .padding({ top: 8, bottom: 24 })
+    }
+    .width('100%')
+    .align(Alignment.Top)
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: false })
   }
 
   build() {

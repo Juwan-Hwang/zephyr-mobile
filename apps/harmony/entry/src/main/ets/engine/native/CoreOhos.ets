@@ -3,7 +3,9 @@
  * 这样 .so 没打包（entry/libs/<abi>/ 为空）时只是 create() 失败，不会拖垮引用方模块的加载。
  */
 import core from 'libcore_ohos.so';
-import type { FetchTarget, ImportPayload, MihomoClient, MobileCore } from 'libcore_ohos.so';
+import type {
+  FetchTarget, ImportPayload, MihomoClient, MobileCore, UnlockRunner, UnlockSpec as CoreUnlockSpec
+} from 'libcore_ohos.so';
 import { CoreBindings } from './CoreBindings';
 
 /** .so 加载成功且导出了预期符号。缺库时 NAPI 默认导出为 undefined。 */
@@ -54,6 +56,20 @@ class CoreOhosBindings implements CoreBindings {
     } catch (e) {
       return false;
     }
+  }
+
+  unlockCatalog(): CoreUnlockSpec[] | undefined {
+    if (typeof core.unlockCatalog !== 'function') {
+      return undefined;
+    }
+    return core.unlockCatalog();
+  }
+
+  unlockRunner(): UnlockRunner | undefined {
+    if (typeof core.UnlockRunner !== 'function') {
+      return undefined;
+    }
+    return new core.UnlockRunner();
   }
 }
 
