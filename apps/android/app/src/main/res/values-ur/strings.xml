@@ -406,14 +406,14 @@
     <string name="subs_script_title">اوور رائیڈ اسکرپٹ</string>
     <string name="subs_script_save">محفوظ کریں</string>
     <string name="subs_script_clear">اسکرپٹ ہٹائیں</string>
-    <string name="subs_script_hint">اسکرپٹ نوڈز اور قواعد بدل سکتا ہے۔</string>
-    <string name="subs_script_saved">اسکرپٹ محفوظ ہو گیا</string>
+    <string name="subs_script_hint">اسکرپٹس اس سبسکرپشن کے نوڈز اور قواعد بدل سکتے ہیں۔</string>
+    <string name="subs_script_saved">محفوظ ہو گیا</string>
     <string name="subs_script_cleared">اسکرپٹ ہٹا دیا گیا</string>
-    <string name="subs_script_skipped">اسکرپٹ چھوڑ دیا گیا۔ باقی سب اپ ڈیٹ ہو گیا۔</string>
-    <string name="subs_script_skipped_short">اسکرپٹ چھوڑ دیا گیا</string>
-    <string name="subs_script_last_error">حالیہ خرابیاں</string>
-    <string name="subs_script_save_failed">اسکرپٹ محفوظ نہیں ہو سکا</string>
-    <string name="subs_script_save_failed_reason">اسکرپٹ محفوظ نہیں ہو سکا: %1$s</string>
+    <string name="subs_script_skipped">آخری بار لاگو کرنا ناکام رہا۔ سبسکرپشن جوں کی توں استعمال ہو رہی ہے۔</string>
+    <string name="subs_script_skipped_short">آخری بار لاگو کرنا ناکام رہا</string>
+    <string name="subs_script_last_error">لاگ دیکھیں</string>
+    <string name="subs_script_save_failed">اسکرپٹ ناکام ہو گیا</string>
+    <string name="subs_script_save_failed_reason">آخری بار لاگو کرنا ناکام رہا: %1$s</string>
     <string name="subs_script_err_syntax">نحوی خرابی</string>
     <string name="subs_script_err_runtime">چلاتے وقت خرابی</string>
     <string name="subs_script_err_timeout">3 سیکنڈ سے زیادہ چلا</string>
@@ -452,8 +452,8 @@
     <!-- ── Settings ── -->
     <string name="settings_trusted_wifi">پراکسی کے بغیر Wi‑Fi</string>
     <string name="settings_local_proxy">مقامی پراکسی پورٹ</string>
-    <string name="settings_webrtc_proxy">WebRTC پراکسی کے ذریعے</string>
-    <string name="settings_webrtc_proxy_hint">آپ کا اصل IP ‏WebRTC سے چھپاتا ہے۔ کچھ کالز شاید منسلک نہ ہوں۔</string>
+    <string name="settings_webrtc_proxy">WebRTC لیک سے بچاؤ</string>
+    <string name="settings_webrtc_proxy_hint">قاعدہ موڈ میں STUN درخواستیں پراکسی کے ذریعے بھیجتا ہے تاکہ ویب سائٹس آپ کا اصل IP نہ دیکھ سکیں۔ کچھ صوتی یا ویڈیو کالز متاثر ہو سکتی ہیں۔</string>
     <string name="settings_section_connection">کنکشن</string>
     <string name="settings_on_demand">ضرورت پر منسلک کریں</string>
     <string name="settings_on_demand_hint">رابطہ ٹوٹنے پر خود بخود دوبارہ منسلک ہوتا ہے</string>
@@ -464,7 +464,7 @@
     <string name="notif_paused_trusted">«%1$s» پر منقطع کیا گیا۔ نکلنے پر دوبارہ منسلک ہو گا۔</string>
     <string name="settings_password_required">پاس ورڈ درکار</string>
     <string name="settings_kernel">کور</string>
-    <string name="settings_kernel_hint">تبدیل کرنے پر دوبارہ جڑ جاتا ہے</string>
+    <string name="settings_kernel_hint">اسے بدلنے پر دوبارہ کنیکٹ ہوتا ہے۔</string>
     <string name="settings_kernel_unavailable">یہ آلہ %1$s کو سپورٹ نہیں کرتا۔ %2$s استعمال ہو رہا ہے۔</string>
     <string name="trusted_wifi_disconnect">ان Wi‑Fi نیٹ ورکس پر منقطع کریں</string>
     <string name="trusted_wifi_footer">ان Wi‑Fi نیٹ ورکس پر منقطع ہوتا ہے اور نکلنے پر دوبارہ منسلک ہوتا ہے۔</string>

@@ -8,4 +8,5 @@
     <string name="subs_script_test_diff">Düwünler +%1$s −%2$s, düzgün üýtgeşmeleri: %3$s</string>
     <string name="subs_script_test_ignored">Ulanylmady: %1$s</string>
     <string name="subs_script_test_logs">Skript žurnaly</string>
+    <string name="subs_script_test_duration">%1$s ms dowam etdi</string>
 </resources>

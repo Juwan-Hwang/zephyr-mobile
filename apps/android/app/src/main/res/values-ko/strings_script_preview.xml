@@ -8,4 +8,5 @@
     <string name="subs_script_test_diff">노드 +%1$s −%2$s, 규칙 변경 %3$s</string>
     <string name="subs_script_test_ignored">적용되지 않은 설정: %1$s</string>
     <string name="subs_script_test_logs">스크립트 로그</string>
+    <string name="subs_script_test_duration">%1$s ms 걸림</string>
 </resources>

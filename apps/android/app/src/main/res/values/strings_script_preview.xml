@@ -5,7 +5,8 @@
     <string name="subs_script_test_ok">Test passed</string>
     <string name="subs_script_test_failed">Test failed: %1$s</string>
     <string name="subs_script_test_no_sample">Couldn’t load the subscription</string>
-    <string name="subs_script_test_diff">Nodes +%1$s −%2$s, rule changes %3$s</string>
+    <string name="subs_script_test_diff">Nodes +%1$s −%2$s · Rules changed %3$s</string>
     <string name="subs_script_test_ignored">Not applied: %1$s</string>
     <string name="subs_script_test_logs">Script log</string>
+    <string name="subs_script_test_duration">Took %1$s ms</string>
 </resources>

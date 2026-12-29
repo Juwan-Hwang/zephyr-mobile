@@ -522,14 +522,14 @@
     <string name="subs_script_title">نص الاستبدال</string>
     <string name="subs_script_save">حفظ</string>
     <string name="subs_script_clear">إزالة النص البرمجي</string>
-    <string name="subs_script_hint">يمكن للنص البرمجي تغيير العُقد والقواعد.</string>
-    <string name="subs_script_saved">تم حفظ النص البرمجي</string>
+    <string name="subs_script_hint">يمكن للنصوص البرمجية تغيير عُقد هذا الاشتراك وقواعده.</string>
+    <string name="subs_script_saved">تم الحفظ</string>
     <string name="subs_script_cleared">تمت إزالة النص البرمجي</string>
-    <string name="subs_script_skipped">تم تخطي النص البرمجي. حُدّث الباقي.</string>
-    <string name="subs_script_skipped_short">تم تخطي النص البرمجي</string>
-    <string name="subs_script_last_error">آخر الأخطاء</string>
-    <string name="subs_script_save_failed">تعذّر حفظ النص البرمجي</string>
-    <string name="subs_script_save_failed_reason">تعذّر حفظ النص البرمجي: %1$s</string>
+    <string name="subs_script_skipped">فشل التشغيل الأخير. يُستخدم الاشتراك كما هو.</string>
+    <string name="subs_script_skipped_short">فشل التشغيل الأخير</string>
+    <string name="subs_script_last_error">عرض السجل</string>
+    <string name="subs_script_save_failed">فشل النص البرمجي</string>
+    <string name="subs_script_save_failed_reason">فشل التشغيل الأخير: %1$s</string>
     <string name="subs_script_err_syntax">خطأ في الصياغة</string>
     <string name="subs_script_err_runtime">خطأ أثناء التشغيل</string>
     <string name="subs_script_err_timeout">استغرق التشغيل أكثر من 3 ثوانٍ</string>
@@ -576,8 +576,8 @@
     <!-- ── Settings ── -->
     <string name="settings_trusted_wifi">شبكات Wi‑Fi بدون وكيل</string>
     <string name="settings_local_proxy">منفذ الوكيل المحلي</string>
-    <string name="settings_webrtc_proxy">WebRTC عبر الوكيل</string>
-    <string name="settings_webrtc_proxy_hint">يخفي عنوان IP الحقيقي عن WebRTC. قد لا تتصل بعض المكالمات.</string>
+    <string name="settings_webrtc_proxy">الحماية من تسرب WebRTC</string>
+    <string name="settings_webrtc_proxy_hint">في وضع القاعدة، تُرسل طلبات STUN عبر الوكيل حتى لا تتمكن المواقع من رؤية عنوان IP الحقيقي. قد تتأثر بعض المكالمات الصوتية أو المرئية.</string>
     <string name="settings_section_connection">الاتصال</string>
     <string name="settings_on_demand">الاتصال عند الطلب</string>
     <string name="settings_on_demand_hint">يعيد الاتصال تلقائيًا بعد انقطاعه</string>
@@ -588,7 +588,7 @@
     <string name="notif_paused_trusted">تم قطع الاتصال على «%1$s». يعيد الاتصال عند المغادرة.</string>
     <string name="settings_password_required">طلب كلمة المرور</string>
     <string name="settings_kernel">النواة</string>
-    <string name="settings_kernel_hint">يُعاد الاتصال عند التغيير</string>
+    <string name="settings_kernel_hint">تغيير هذا يعيد الاتصال.</string>
     <string name="settings_kernel_unavailable">%1$s غير مدعوم على هذا الجهاز. يُستخدم %2$s.</string>
     <string name="trusted_wifi_disconnect">قطع الاتصال على شبكات Wi‑Fi هذه</string>
     <string name="trusted_wifi_footer">يقطع الاتصال على شبكات Wi‑Fi هذه ويعيده عند مغادرتها.</string>

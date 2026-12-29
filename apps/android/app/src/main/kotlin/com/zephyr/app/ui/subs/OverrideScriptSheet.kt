@@ -208,10 +208,13 @@ private fun TestRunCard(run: OverrideScriptRun) {
             Box(Modifier.size(7.dp).background(tint, CircleShape)); Spacer(Modifier.width(8.dp))
             val head = if (run.ok) {
                 stringResource(R.string.subs_script_test_ok) + " · " +
-                    androidx.compose.ui.res.pluralStringResource(R.plurals.common_node_count, run.nodeCount.toPluralCount(), com.zephyr.design.format.ZFormat.grouped(run.nodeCount)) +
-                    " · ${run.durationMs} ms"
+                    androidx.compose.ui.res.pluralStringResource(R.plurals.common_node_count, run.nodeCount.toPluralCount(), com.zephyr.design.format.ZFormat.grouped(run.nodeCount))
             } else stringResource(R.string.subs_script_test_failed, stringResource(run.error?.let(::kindText) ?: R.string.subs_script_err_runtime))
             ZText(head, style = ZTheme.type.callout, color = if (run.ok) c.text1 else c.dangerText)
+        }
+        if (run.ok) {
+            Spacer(Modifier.height(4.dp))
+            ZText(stringResource(R.string.subs_script_test_duration, run.durationMs.toString()), style = ZTheme.type.footnote, color = c.text2)
         }
         run.diff?.takeIf { run.ok }?.let { d ->
             Spacer(Modifier.height(4.dp))
