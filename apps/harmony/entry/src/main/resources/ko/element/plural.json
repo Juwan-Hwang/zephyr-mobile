@@ -305,6 +305,15 @@
           "value": "시간 온라인"
         }
       ]
+    },
+    {
+      "name": "unlock_entry_count",
+      "value": [
+        {
+          "quantity": "other",
+          "value": "서비스 %1$d개"
+        }
+      ]
     }
   ]
 }

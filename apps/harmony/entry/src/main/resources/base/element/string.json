@@ -2013,6 +2013,10 @@
       "value": "Available"
     },
     {
+      "name": "unlock_entry_title",
+      "value": "Check AI & streaming"
+    },
+    {
       "name": "unlock_failed",
       "value": "Check failed"
     },
@@ -2033,8 +2037,8 @@
       "value": "Inferred"
     },
     {
-      "name": "unlock_none",
-      "value": "Not checked yet"
+      "name": "unlock_needs_connection",
+      "value": "Connect to check"
     },
     {
       "name": "unlock_note_antigravity_account",
@@ -2091,6 +2095,10 @@
     {
       "name": "unlock_partial",
       "value": "Limited"
+    },
+    {
+      "name": "unlock_pending_note",
+      "value": "Bot challenges, WAF blocks, rate limits and network errors say nothing about region. Check again later or from another node."
     },
     {
       "name": "unlock_reason_blocked",

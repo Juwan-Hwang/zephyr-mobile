@@ -305,6 +305,15 @@
           "value": "時間オンライン"
         }
       ]
+    },
+    {
+      "name": "unlock_entry_count",
+      "value": [
+        {
+          "quantity": "other",
+          "value": "%1$d サービス"
+        }
+      ]
     }
   ]
 }

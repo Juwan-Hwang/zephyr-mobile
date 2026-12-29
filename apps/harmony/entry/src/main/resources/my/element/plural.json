@@ -305,6 +305,15 @@
           "value": "နာရီ အွန်လိုင်း"
         }
       ]
+    },
+    {
+      "name": "unlock_entry_count",
+      "value": [
+        {
+          "quantity": "other",
+          "value": "ဝန်ဆောင်မှု %1$d ခု"
+        }
+      ]
     }
   ]
 }

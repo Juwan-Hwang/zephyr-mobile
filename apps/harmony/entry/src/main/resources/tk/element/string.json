@@ -1777,6 +1777,10 @@
       "value": "Elýeterli"
     },
     {
+      "name": "unlock_entry_title",
+      "value": "AI we akym hyzmatlaryny barla"
+    },
+    {
       "name": "unlock_failed",
       "value": "Barlag şowsuz"
     },
@@ -1797,8 +1801,8 @@
       "value": "Çaklama"
     },
     {
-      "name": "unlock_none",
-      "value": "Entek barlanmady"
+      "name": "unlock_needs_connection",
+      "value": "Barlamak üçin birikiň"
     },
     {
       "name": "unlock_note_antigravity_account",
@@ -1855,6 +1859,10 @@
     {
       "name": "unlock_partial",
       "value": "Çäklendirilen"
+    },
+    {
+      "name": "unlock_pending_note",
+      "value": "Bot barlaglary, WAF petikleri, tizlik çäkleri we tor ýalňyşlyklary sebit barada hiç zat aýtmaýar. Soňrak ýa-da başga düwünden gaýtadan barlaň."
     },
     {
       "name": "unlock_reason_blocked",

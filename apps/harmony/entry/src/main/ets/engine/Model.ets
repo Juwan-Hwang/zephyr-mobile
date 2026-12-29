@@ -461,6 +461,16 @@ export class Unlocks {
     return undefined;
   }
 
+  /** copy-3.0 §24 unlock_pending_note 脚注：有任一结果待定（挑战页 / WAF / 限流 / 网络错误 / 超时）时显示（同 iOS）。 */
+  static hasPending(results: UnlockResult[]): boolean {
+    return results.some((r: UnlockResult) => r.verdict === UnlockVerdict.UNDETERMINED);
+  }
+
+  /** 检测走隧道里的核心：未连接时「检测」置灰、副标题写 unlock_needs_connection（同 iOS UnlockPhase.needsConnection）。 */
+  static canRun(connected: boolean, running: boolean): boolean {
+    return connected && !running;
+  }
+
   /** 有对应译文的 noteKey（新核心的未知键不显示）。 */
   static knownNote(key: string | undefined): boolean {
     return key !== undefined && UNLOCK_NOTE_KEYS.indexOf(key) >= 0;

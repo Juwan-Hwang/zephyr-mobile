@@ -441,6 +441,19 @@
           "value": "hours online"
         }
       ]
+    },
+    {
+      "name": "unlock_entry_count",
+      "value": [
+        {
+          "quantity": "one",
+          "value": "%1$d service"
+        },
+        {
+          "quantity": "other",
+          "value": "%1$d services"
+        }
+      ]
     }
   ]
 }

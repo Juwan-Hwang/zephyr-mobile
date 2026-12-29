@@ -1777,6 +1777,10 @@
       "value": "Kullanılabilir"
     },
     {
+      "name": "unlock_entry_title",
+      "value": "Yapay zekâ ve yayın hizmetlerini denetle"
+    },
+    {
       "name": "unlock_failed",
       "value": "Denetim başarısız"
     },
@@ -1797,8 +1801,8 @@
       "value": "Çıkarım"
     },
     {
-      "name": "unlock_none",
-      "value": "Henüz denetlenmedi"
+      "name": "unlock_needs_connection",
+      "value": "Denetlemek için bağlanın"
     },
     {
       "name": "unlock_note_antigravity_account",
@@ -1855,6 +1859,10 @@
     {
       "name": "unlock_partial",
       "value": "Sınırlı"
+    },
+    {
+      "name": "unlock_pending_note",
+      "value": "Bot doğrulamaları, WAF engelleri, hız sınırları ve ağ hataları bölge hakkında hiçbir şey söylemez. Daha sonra ya da başka bir düğümden yeniden denetleyin."
     },
     {
       "name": "unlock_reason_blocked",
