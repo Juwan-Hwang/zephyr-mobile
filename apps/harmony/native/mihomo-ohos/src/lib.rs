@@ -50,6 +50,9 @@ struct Zm {
     set_geodata_timeout: unsafe extern "C" fn(i64),
     version: unsafe extern "C" fn() -> *mut c_char,
     free: unsafe extern "C" fn(*mut c_char),
+    /// 契约 §24.c 单节点出站监听（较新的 libzmihomo 才有；缺符号不影响加载，调用时报错）。
+    probe_open: Option<unsafe extern "C" fn(*const c_char, i64) -> *mut c_char>,
+    probe_close: Option<unsafe extern "C" fn(*const c_char) -> c_int>,
 }
 
 /// 第一次成功的加载结果（进程内只加载一次：Go 运行时不能卸载）。失败可以换路径再试。
@@ -75,6 +78,11 @@ unsafe fn sym<T: Copy>(h: *mut c_void, name: &CStr) -> std::result::Result<T, St
     Ok(unsafe { std::mem::transmute_copy::<*mut c_void, T>(&p) })
 }
 
+/// 可选符号：缺了返回 None（旧库照常加载）。
+unsafe fn opt_sym<T: Copy>(h: *mut c_void, name: &CStr) -> Option<T> {
+    unsafe { sym(h, name) }.ok()
+}
+
 fn open(path: &str) -> std::result::Result<Zm, String> {
     let c = CString::new(path).map_err(|_| "path contains NUL".to_string())?;
     let h = unsafe { dlopen(c.as_ptr(), RTLD_NOW) };
@@ -97,6 +105,8 @@ fn open(path: &str) -> std::result::Result<Zm, String> {
             set_geodata_timeout: sym(h, c"zm_set_geodata_timeout")?,
             version: sym(h, c"zm_version")?,
             free: sym(h, c"zm_free")?,
+            probe_open: opt_sym(h, c"zm_probe_listener_open"),
+            probe_close: opt_sym(h, c"zm_probe_listener_close"),
         })
     }
 }
@@ -326,6 +336,34 @@ pub fn set_geodata_timeout(ms: i64) -> Result<()> {
 pub fn mihomo_version() -> Result<String> {
     let z = zm()?;
     take(z, unsafe { (z.version)() }).ok_or_else(|| Error::new(Status::GenericFailure, "zm_version returned NULL".to_string()))
+}
+
+// ---------- 解锁检测的单节点出站监听（契约 §24.c）----------
+
+/// 已加载的 libzmihomo 带 zm_probe_listener_open / close。
+#[napi]
+pub fn probe_supported() -> bool {
+    ZM.get().is_some_and(|z| z.probe_open.is_some() && z.probe_close.is_some())
+}
+
+/// zm_probe_listener_open：在 127.0.0.1 上为一个节点开临时 SOCKS5（用户名 / 密码随机）监听。
+/// 返回 JSON：成功 `{"id","port","user","pass"}`，失败 `{"error":"..."}`（原样透传）。
+#[napi]
+pub fn probe_listener_open(proxy_json: String, idle_ms: i64) -> Result<String> {
+    let z = zm()?;
+    let f = z.probe_open.ok_or_else(|| Error::new(Status::GenericFailure, "zm_probe_listener_open missing".to_string()))?;
+    let p = cstr(&proxy_json, "proxyJson")?;
+    take(z, unsafe { f(p.as_ptr(), idle_ms) })
+        .ok_or_else(|| Error::new(Status::GenericFailure, "zm_probe_listener_open returned NULL".to_string()))
+}
+
+/// zm_probe_listener_close：true = 已关闭，false = 不存在（已空闲关闭 / 从未打开）。未加载 / 缺符号为 false（finally 路径不抛）。
+#[napi]
+pub fn probe_listener_close(id: String) -> bool {
+    let Some(z) = ZM.get() else { return false };
+    let Some(f) = z.probe_close else { return false };
+    let Ok(c) = CString::new(id) else { return false };
+    unsafe { f(c.as_ptr()) == 1 }
 }
 
 // ---------- 出站 socket 钩子 ----------
