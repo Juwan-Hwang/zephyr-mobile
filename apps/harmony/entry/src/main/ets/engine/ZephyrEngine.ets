@@ -143,6 +143,12 @@ export interface ZephyrEngine {
    * （OverrideScripts.kindFromMessage 读类别）。隧道运行中按 §16.b③ 重载；重载失败 undoOverrideScript 回滚后抛原错误。
    */
   setOverrideScript(subscriptionId: string, source: string | undefined): Promise<OverrideScriptRun | undefined>;
+  /**
+   * §26.b / §26.g `testOverrideScript`：对订阅当前的原始正文试运行 source，什么都不保存。编辑器每次保存前先调它
+   * （「先试运行再保存」），显示日志、被恢复的键、节点 / 规则变化。脚本失败返回 ok = false；只有拿不到样本
+   * （拉取失败、本地配置没有缓存正文）才抛（OverrideScripts.testFailure 读提示种类）。
+   */
+  testOverrideScript(subscriptionId: string, source: string): Promise<OverrideScriptRun>;
 
   /** §22.b：首页折叠「错误详情」显示前的脱敏（折叠空白、URL 去凭据 / 路径 / token、截断 240 字）。同步、不抛。 */
   redactDiagnostic(text: string): string;
