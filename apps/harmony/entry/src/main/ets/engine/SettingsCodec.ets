@@ -1,4 +1,4 @@
-import { Accent, Appearance, defaultSettings, ProxyMode, Settings, TunStack } from './Model';
+import { Accent, Appearance, defaultSettings, Kernels, ProxyMode, Settings, TunStack } from './Model';
 import { JsonKind, JsonReader, JsonValue } from './Json';
 
 /*
@@ -57,6 +57,8 @@ export class SettingsCodec {
     d.shareDiagnostics = SettingsCodec.bool(o, 'shareDiagnostics', d.shareDiagnostics);
     // §28.d / E42：旧设置没有该字段 = false。
     d.webrtcLeakProtection = SettingsCodec.bool(o, 'webrtcLeakProtection', d.webrtcLeakProtection);
+    // §27.a / E42：缺字段或未知值只回落 mihomo（同 Android SettingsCodec）；sing-box 原样保留，运行时按 mihomo。
+    d.kernel = Kernels.parse(SettingsCodec.str(o, 'kernel')) ?? d.kernel;
     return SettingsCodec.sanitized(d);
   }
 

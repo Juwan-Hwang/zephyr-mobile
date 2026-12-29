@@ -525,14 +525,6 @@
       "value": "版本"
     },
     {
-      "name": "hm_settings_webrtc_leak",
-      "value": "WebRTC 走代理"
-    },
-    {
-      "name": "hm_settings_webrtc_leak_hint",
-      "value": "网页无法通过 WebRTC 看到真实 IP，部分通话可能连不上"
-    },
-    {
       "name": "hm_subs_in_use",
       "value": "使用中"
     },

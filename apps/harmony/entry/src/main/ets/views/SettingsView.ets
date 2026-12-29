@@ -24,7 +24,9 @@ import { ZSection } from '../components/ZSection';
 import { ZToggleRow } from '../components/ZToggleRow';
 import { ZChoiceRow } from '../components/ZChoiceRow';
 import { accentDark, accentLight, ZTheme } from '../common/Theme';
-import { Accent, Appearance, ConnectionState, copySettings, LogLevel, ProxyMode, Settings, StorageInfo } from '../engine/Model';
+import {
+  Accent, Appearance, ConnectionState, copySettings, KernelKind, Kernels, LogLevel, ProxyMode, Settings, StorageInfo
+} from '../engine/Model';
 import { Subscription as StreamSub } from '../engine/Stream';
 import { ZTerm } from '../generated/ZTerms';
 
@@ -60,6 +62,8 @@ export struct SettingsView {
   @Local localProxyAuth: boolean = true;
   /** §28.d WebRTC 防泄漏。 */
   @Local webrtcLeakProtection: boolean = false;
+  /** §27.a 存的内核（可能是从别的设备恢复的 sing-box）。 */
+  @Local kernel: KernelKind = KernelKind.MIHOMO;
 
   private subs: StreamSub[] = [];
 
@@ -77,6 +81,7 @@ export struct SettingsView {
       this.localProxyPort = s.localProxyPort;
       this.localProxyAuth = s.localProxyAuth;
       this.webrtcLeakProtection = s.webrtcLeakProtection;
+      this.kernel = s.kernel;
     }));
     this.subs.push(svc.engine.connectionState().subscribe((c: ConnectionState) => {
       this.mode = c.mode;
@@ -264,8 +269,8 @@ export struct SettingsView {
           })
           // §28.d：网络相关分组里一个开关 + 一行说明；运行中改动热重载（失败回弹并提示）。
           ZToggleRow({
-            title: $r('app.string.hm_settings_webrtc_leak'),
-            subtitle: $r('app.string.hm_settings_webrtc_leak_hint'),
+            title: $r('app.string.settings_webrtc_proxy'),
+            subtitle: $r('app.string.settings_webrtc_proxy_hint'),
             isOn: this.webrtcLeakProtection,
             onChange: (on: boolean) => {
               this.webrtcLeakProtection = on;
@@ -274,6 +279,17 @@ export struct SettingsView {
               });
             }
           })
+          // §27.a / §27.h：鸿蒙只有 mihomo，内核行不显示；只在存的内核本设备没有（如从 Android 备份恢复的 sing-box）时
+          // 出一行说明，存的值保留不改（同 Android KernelRow 的 fellBack 分支）。
+          if (Kernels.fellBack(this.kernel, Kernels.available())) {
+            ZNavRow({
+              title: $r('app.string.settings_kernel'),
+              subtitle: $r('app.string.settings_kernel_unavailable', Kernels.displayName(this.kernel),
+                Kernels.displayName(KernelKind.MIHOMO)),
+              value: Kernels.displayName(Kernels.effective(this.kernel, Kernels.available())),
+              chevron: false
+            })
+          }
           ZToggleRow({ title: $r('app.string.hm_settings_lan_bypass'), isOn: true, isEnabled: false, divider: false })
         }
 
