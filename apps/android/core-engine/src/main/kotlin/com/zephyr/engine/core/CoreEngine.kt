@@ -466,6 +466,14 @@ class CoreEngine(
      */
     val singboxRendererAvailable: Boolean get() = false
 
+    /**
+     * Contract §27.e ①: nodes core dropped from the sing-box config (`RuntimeConfig.dropped`), by name. Set by the
+     * sing-box bridge from each rendered config and cleared when mihomo runs; stays empty until `runtimeConfigFor` exists.
+     */
+    @Volatile var droppedNodes: Set<String> = emptySet()
+
+    override fun kernelUnsupportedNodes(): Set<String> = droppedNodes
+
     /** Contract §27.b: intersect what the library links (`zs_version`) with what core can render. */
     override fun availableKernels(): List<com.zephyr.engine.KernelKind> = com.zephyr.engine.Kernels.available(
         singboxLinked = isNative && !Mihomo.singboxVersion.isNullOrEmpty(),
@@ -510,7 +518,11 @@ class CoreEngine(
             kernelHome = kernelHomeFor(controllerSocket), // §25.b/§25.g: GeoSite.dat there → geosite:cn DNS policy
         )
         return withContext(io) {
-            wrap { c.runtimeConfig(id, opts) }.also {
+            // §27.f: core answers kernel_unavailable / kernel_unsupported inside a MobileError message (e.g. kernel = singbox).
+            (try { c.runtimeConfig(id, opts) } catch (e: MobileException) {
+                SingboxErrors.fromCoreMessage(e.message ?: "")?.let { code -> throw ZephyrException(code, e.message ?: code.name) }
+                throw ErrorMapping.exception(e)
+            }).also {
                 // §23.c: tell the user's log which DNS/hosts/sniffer keys the subscription keeps (names only).
                 runCatching { c.runtimeConfigNotes(id) }.getOrNull()?.takeIf { n -> n.isNotEmpty() }
                     ?.let { n -> android.util.Log.i("Zephyr", "runtime config keeps subscription keys: ${n.joinToString(", ")}") }
@@ -530,7 +542,7 @@ class CoreEngine(
     @Suppress("UNUSED_PARAMETER", "RedundantSuspendModifier")
     suspend fun singboxRuntimeConfig(tunFd: Int?, settings: Settings, mode: ProxyMode): String? {
         core ?: return null
-        throw ZephyrException(ErrorCode.CORE_CRASHED, "kernel_unavailable: renderer not vendored")
+        throw ZephyrException(ErrorCode.KERNEL_UNAVAILABLE, "kernel_unavailable: renderer not vendored")
     }
 
     suspend fun seedKernelGeodata(kernelHome: String): List<String> {

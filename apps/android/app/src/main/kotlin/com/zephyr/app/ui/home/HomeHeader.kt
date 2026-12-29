@@ -88,6 +88,8 @@ fun HomeStatus(
     onMode: (ProxyMode) -> Unit,
     /** Contract §22.b: the engine's `redactDiagnostic` (core); the default is the no-core fallback. */
     redact: (String) -> String = com.zephyr.engine.Diagnostics::fallbackRedact,
+    /** Contract §27.e ②: "改用 mihomo 连接" after a kernel failure (sets the kernel to mihomo, then connects). */
+    onUseMihomo: () -> Unit = {},
 ) {
     val c = ZTheme.colors
     val on = connection.status == ConnectionStatus.CONNECTED || connection.status == ConnectionStatus.CONNECTING
@@ -137,8 +139,22 @@ fun HomeStatus(
         // Issue #1 (S25 Ultra): the raw reason, one line by default; tap to expand. Only while the failure shows.
         val detail = connection.error?.takeIf { connection.status == ConnectionStatus.FAILED }?.let { failureDetail(it, redact) }
         if (detail != null) FailureDetail(detail)
+        // §27.e ②: the kernel is the user's choice, so there is no silent fallback; one tap switches to mihomo.
+        if (connection.status == ConnectionStatus.FAILED && offersMihomo(connection.error?.code)) {
+            Spacer(Modifier.height(4.dp))
+            ZText(
+                stringResource(R.string.kernel_use_mihomo),
+                Modifier.zPressable(label = stringResource(R.string.kernel_use_mihomo)) { onUseMihomo() }.padding(vertical = 6.dp),
+                style = ZTheme.type.bodyStrong.copy(fontSize = 14.sp, lineHeight = 20.sp),
+                color = c.accentText,
+            )
+        }
     }
 }
+
+/** Contract §27.e ② / §27.f: failures the selected kernel causes, where switching to mihomo is the way out. */
+internal fun offersMihomo(code: com.zephyr.engine.ErrorCode?): Boolean =
+    code == com.zephyr.engine.ErrorCode.KERNEL_UNSUPPORTED || code == com.zephyr.engine.ErrorCode.KERNEL_UNAVAILABLE
 
 /** Expandable "why it failed" line under the failure hint (issue #1): ZephyrError.message after core redaction (§22.b). */
 @Composable
@@ -222,5 +238,7 @@ internal fun failureText(code: com.zephyr.engine.ErrorCode?): Int = when (code) 
     com.zephyr.engine.ErrorCode.SUBSCRIPTION_NOT_FOUND -> R.string.home_failure_no_subscription
     com.zephyr.engine.ErrorCode.VPN_PERMISSION_DENIED -> R.string.home_failure_vpn_permission
     com.zephyr.engine.ErrorCode.NETWORK_UNAVAILABLE -> R.string.home_failure_network
+    com.zephyr.engine.ErrorCode.KERNEL_UNSUPPORTED -> R.string.kernel_failure_unsupported // §27.e ②
+    com.zephyr.engine.ErrorCode.KERNEL_UNAVAILABLE -> R.string.kernel_failure_unavailable // §27.f
     else -> R.string.home_failure_core
 }

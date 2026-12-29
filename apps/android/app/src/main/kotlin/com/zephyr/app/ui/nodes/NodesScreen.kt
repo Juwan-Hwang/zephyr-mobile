@@ -87,6 +87,7 @@ fun NodesScreen(
     val result = ui.result
     val rowCount = result?.rowCount?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0
     val list = rememberLazyListState()
+    val unsupported = remember(result) { vm.kernelUnsupported() } // §27.e ①: re-read with each query result
     val scope = rememberCoroutineScope()
     LaunchedEffect(ui.scrollReset) { if (ui.scrollReset > 0) list.scrollToItem(0) }
 
@@ -155,7 +156,7 @@ fun NodesScreen(
                         contentPadding = PaddingValues(bottom = 40.dp),
                     ) {
                         items(flat.rows, key = { it.id }) { n ->
-                            NodeRowView(n, result?.highlights.orEmpty(), vm.latency[n.id], vm.testing[n.id] == true, onClick = { selected = n })
+                            NodeRowView(n, result?.highlights.orEmpty(), vm.latency[n.id], vm.testing[n.id] == true, onClick = { selected = n }, unsupported = n.name in unsupported)
                         }
                     }
                 } else {
@@ -175,7 +176,7 @@ fun NodesScreen(
                                 is NodeRow.Header -> SectionHeaderRow(r.section)
                                 is NodeRow.Node -> {
                                     val n = vm.node(r.ordinal)
-                                    NodeRowView(n, result?.highlights.orEmpty(), vm.latency[n?.id ?: -1L], n != null && vm.testing[n.id] == true, onClick = { selected = n })
+                                    NodeRowView(n, result?.highlights.orEmpty(), vm.latency[n?.id ?: -1L], n != null && vm.testing[n.id] == true, onClick = { selected = n }, unsupported = n != null && n.name in unsupported)
                                 }
                                 null -> Unit
                             }

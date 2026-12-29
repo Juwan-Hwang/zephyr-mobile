@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Contract §27.e / §27.f: kernel errors, unsupported nodes, 「改用 mihomo」. Android proposal, not in glossary yet. -->
+<resources>
+    <string name="kernel_failure_unsupported">Some nodes need mihomo</string>
+    <string name="kernel_failure_unavailable">This device doesn’t support the selected core</string>
+    <string name="kernel_use_mihomo">Connect with mihomo</string>
+    <string name="kernel_node_unsupported">Not supported by this core</string>
+</resources>

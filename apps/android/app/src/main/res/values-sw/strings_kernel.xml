@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Contract §27.e / §27.f: kernel errors, unsupported nodes, 「改用 mihomo」. Android proposal, not in glossary yet. -->
+<resources>
+    <string name="kernel_failure_unsupported">Baadhi ya nodi zinahitaji mihomo</string>
+    <string name="kernel_failure_unavailable">Kifaa hiki hakitumii kiini kilichochaguliwa</string>
+    <string name="kernel_use_mihomo">Unganisha kwa mihomo</string>
+    <string name="kernel_node_unsupported">Haitumiki kwenye kiini hiki</string>
+</resources>

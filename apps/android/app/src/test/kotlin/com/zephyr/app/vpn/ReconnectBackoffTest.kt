@@ -32,6 +32,9 @@ class ReconnectBackoffTest {
         assertEquals(ReconnectBackoff.Outcome(true, null), ReconnectBackoff.onFailure(geo, 1))
         assertEquals(ReconnectBackoff.Outcome(true, null), ReconnectBackoff.onFailure(ZephyrError(ErrorCode.SUBSCRIPTION_NOT_FOUND), 1))
         assertEquals(ReconnectBackoff.Outcome(true, null), ReconnectBackoff.onFailure(ZephyrError(ErrorCode.SUBSCRIPTION_INVALID), 1))
+        // §27.f: a kernel the build / subscription cannot run does not get better by retrying
+        assertEquals(ReconnectBackoff.Outcome(true, null), ReconnectBackoff.onFailure(ZephyrError(ErrorCode.KERNEL_UNSUPPORTED), 1))
+        assertEquals(ReconnectBackoff.Outcome(true, null), ReconnectBackoff.onFailure(ZephyrError(ErrorCode.KERNEL_UNAVAILABLE), 1))
     }
 
     @Test fun otherErrorsKeepOnDemandArmedWithoutScheduledRetry() {

@@ -79,7 +79,7 @@ fun HomeScreen(vm: HomeViewModel, actions: HomeActions) {
     val p = vm.picker
     HomeContent(
         conn, scenes, subs, ui, { live.value }, actions,
-        HomeCallbacks({ vm.setMode(it) }, { s, n -> vm.pick(s, n) }, { vm.confirmPending() }, { vm.cancelPending() }, { vm.undo() }, prefetchSlots = { vm.prefetchSlots(it) }, prefetchFunnel = { vm.prefetchFunnel(it) }, redact = vm::redactDiagnostic),
+        HomeCallbacks({ vm.setMode(it) }, { s, n -> vm.pick(s, n) }, { vm.confirmPending() }, { vm.cancelPending() }, { vm.undo() }, prefetchSlots = { vm.prefetchSlots(it) }, prefetchFunnel = { vm.prefetchFunnel(it) }, redact = vm::redactDiagnostic, useMihomo = { vm.useMihomo { actions.onToggle(true) } }),
         retesting, scan, profileNodes,
         picker = picker,
         pickerCb = PickerCallbacks(p::open, p::close, p::pick, p::test, p::chooseGroup, p::setQuery, p::setSort),
@@ -108,6 +108,8 @@ data class HomeCallbacks(
     val prefetchFunnel: (Scene) -> Unit = {},
     /** Contract §22.b: redaction for Home's 错误详情 (engine → core `redactDiagnostic`). */
     val redact: (String) -> String = com.zephyr.engine.Diagnostics::fallbackRedact,
+    /** Contract §27.e ②: "改用 mihomo 连接". */
+    val useMihomo: () -> Unit = {},
 )
 
 @Composable
@@ -140,7 +142,7 @@ fun HomeContent(
             item("top") { Spacer(Modifier.height(12.dp)); HomeTopBar(conn.status, actions.onSettings) }
             item("status") {
                 Spacer(Modifier.height(24.dp))
-                HomeStatus(conn, live().now, scenes.size, actions.onToggle, cb.setMode, cb.redact)
+                HomeStatus(conn, live().now, scenes.size, actions.onToggle, cb.setMode, cb.redact, cb.useMihomo)
             }
             // #208: choosing a node is the most common action, so it sits right under the mode, connected or not.
             if (subs.isNotEmpty() && conn.mode != ProxyMode.DIRECT) item("node") {

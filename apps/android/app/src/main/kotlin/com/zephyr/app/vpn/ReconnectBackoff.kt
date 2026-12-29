@@ -31,6 +31,8 @@ object ReconnectBackoff {
     /** [failures] = consecutive failed attempts including this one (≥ 1). */
     fun onFailure(e: ZephyrError, failures: Int): Outcome = when {
         e.code == ErrorCode.SUBSCRIPTION_NOT_FOUND || e.code == ErrorCode.SUBSCRIPTION_INVALID -> Outcome(disarm = true, retryInMs = null)
+        // §27.f: the kernel choice itself fails; retrying cannot help, the user switches to mihomo (Home offers it).
+        e.code == ErrorCode.KERNEL_UNSUPPORTED || e.code == ErrorCode.KERNEL_UNAVAILABLE -> Outcome(disarm = true, retryInMs = null)
         isGeodataMissing(e) -> Outcome(disarm = true, retryInMs = null)
         e.code == ErrorCode.CORE_CRASHED ->
             if (failures >= MAX_FAILURES) Outcome(disarm = true, retryInMs = null)

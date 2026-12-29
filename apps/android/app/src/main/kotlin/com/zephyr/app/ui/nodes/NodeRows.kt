@@ -13,6 +13,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.res.stringResource
+import com.zephyr.app.R
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
@@ -40,7 +43,11 @@ private fun isXl(): Boolean = LocalDensity.current.fontScale >= 1.3f
  * widens latency to 66 — the name gets the room instead of being clipped.
  */
 @Composable
-fun NodeRowView(n: NodeSummary?, highlights: List<String>, testedLatency: Int?, testing: Boolean, onClick: (() -> Unit)? = null) {
+fun NodeRowView(
+    n: NodeSummary?, highlights: List<String>, testedLatency: Int?, testing: Boolean, onClick: (() -> Unit)? = null,
+    /** Contract §27.e ①: the selected kernel cannot run this node: dimmed, "当前内核不支持" instead of latency. */
+    unsupported: Boolean = false,
+) {
     val c = ZTheme.colors
     val xl = isXl()
     val sp = ZTheme.spacing
@@ -53,9 +60,13 @@ fun NodeRowView(n: NodeSummary?, highlights: List<String>, testedLatency: Int?, 
             return@Row
         }
         val name = remember(n.name, highlights, c) { highlighted(n.name, highlights, c.accentText, c.text3) }
-        ZText(name, Modifier.weight(1f), style = ZTheme.type.body, maxLines = 1)
+        ZText(name, Modifier.weight(1f).then(if (unsupported) Modifier.alpha(UNSUPPORTED_ALPHA) else Modifier), style = ZTheme.type.body, maxLines = 1)
         Spacer(Modifier.width(14.dp))
-        ZLatency(testedLatency ?: n.latencyMs, testing, Modifier.width(if (xl) 66.dp else 64.dp), style = ZTheme.type.mono.copy(textAlign = androidx.compose.ui.text.style.TextAlign.End))
+        if (unsupported) {
+            ZText(stringResource(R.string.kernel_node_unsupported), Modifier.padding(end = 22.dp), style = ZTheme.type.caption, color = c.text3, maxLines = 1)
+        } else {
+            ZLatency(testedLatency ?: n.latencyMs, testing, Modifier.width(if (xl) 66.dp else 64.dp), style = ZTheme.type.mono.copy(textAlign = androidx.compose.ui.text.style.TextAlign.End))
+        }
     }
     Box(Modifier.fillMaxWidth().padding(start = 22.dp).height(1.dp).background(c.hairline))
 }
@@ -70,6 +81,9 @@ fun SectionHeaderRow(s: RegionSection) {
         ZText(ZFormat.grouped(s.count), style = ZTheme.type.mono, color = c.text3)
     }
 }
+
+/** Disabled-content alpha (Material: 38 %). */
+private const val UNSUPPORTED_ALPHA = 0.38f
 
 private val MULT = Regex(" (×[\\d.]+)$")
 

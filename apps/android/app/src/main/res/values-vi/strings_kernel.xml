@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Contract §27.e / §27.f: kernel errors, unsupported nodes, 「改用 mihomo」. Android proposal, not in glossary yet. -->
+<resources>
+    <string name="kernel_failure_unsupported">Một số nút cần mihomo</string>
+    <string name="kernel_failure_unavailable">Thiết bị này không hỗ trợ lõi đã chọn</string>
+    <string name="kernel_use_mihomo">Kết nối bằng mihomo</string>
+    <string name="kernel_node_unsupported">Lõi này không hỗ trợ</string>
+</resources>

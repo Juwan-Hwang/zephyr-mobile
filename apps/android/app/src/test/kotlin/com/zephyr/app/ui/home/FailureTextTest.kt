@@ -17,6 +17,16 @@ class FailureTextTest {
         assertEquals(R.string.home_failure_core, failureText(null as ZephyrError?))
     }
 
+    /** Contract §27.e ② / §27.f: kernel failures get their own hint and the "改用 mihomo 连接" action. */
+    @Test fun kernelFailuresOfferMihomo() {
+        assertEquals(R.string.kernel_failure_unsupported, failureText(ZephyrError(ErrorCode.KERNEL_UNSUPPORTED, "kernel_unsupported: group 视频 empty")))
+        assertEquals(R.string.kernel_failure_unavailable, failureText(ZephyrError(ErrorCode.KERNEL_UNAVAILABLE, "kernel_unavailable: renderer not vendored")))
+        assertTrue(offersMihomo(ErrorCode.KERNEL_UNSUPPORTED))
+        assertTrue(offersMihomo(ErrorCode.KERNEL_UNAVAILABLE))
+        assertEquals(false, offersMihomo(ErrorCode.CORE_CRASHED))
+        assertEquals(false, offersMihomo(null))
+    }
+
     /** Contract §22.b: the detail is only the redactor's output (core redactDiagnostic); the platform no longer folds or cuts. */
     @Test fun detailGoesThroughTheRedactor() {
         val seen = mutableListOf<String>()
