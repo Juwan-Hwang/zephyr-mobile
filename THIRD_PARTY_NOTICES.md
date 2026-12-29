@@ -427,3 +427,7 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 In addition, no derivative work may use the name or imply association
 with this application without prior consent.
 ```
+
+## 解锁检测服务 Logo（contract/unlock-logos/）
+
+这些图标是各自所有者的商标（OpenAI、Anthropic、Google、Netflix、Disney 等，逐个文件的来源与条款见 `contract/unlock-logos/SOURCES.md`）。Zephyr 只用它们标明正在检测的服务（名义性使用），与这些所有者没有关联，也未获其认可。这些文件**不受本仓库 MIT 许可覆盖**。文件取自桌面 Zephyr `apps/desktop/src/ui/unlock/logos/`（44e89020）。

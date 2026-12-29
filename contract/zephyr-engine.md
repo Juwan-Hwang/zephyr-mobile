@@ -1117,7 +1117,7 @@ int   zm_probe_listener_close(const char* id)                            // 1 = 
 - **Android**：监听在 VPN 进程（出站沿用自身包排除 / protect），经现有 IPC 拿到 `{port,user,pass,id}`；`UnlockRunner` 在 App 进程。
 - **鸿蒙**：core-ohos 依赖 core-mobile 时 `default-features = false`，**`unlock` 默认不编进 libcore_ohos**。CI ohos 作业已验证 `--no-default-features --features unlock` 可交叉编译到 aarch64-unknown-linux-ohos（aws-lc-sys 走 CMake；须设 `CMAKE_TOOLCHAIN_FILE_aarch64_unknown_linux_ohos=$OHOS_NDK_HOME/build/cmake/ohos.toolchain.cmake`，因为 aws-lc-sys 默认按 `$OHOS_NDK_HOME/native/...` 找，而本仓库的 OHOS_NDK_HOME 已指向 native 目录）。D 需要时在 core-ohos 打开 `features = ["unlock"]`、在 core-ohos/build.sh 加上述变量，并在真机验证。出站已由 `zm_set_socket_hook` 覆盖。
 - UI：verdict 用状态文字 + 颜色（不只靠颜色，§18）；`basis` 为 officialList / inferred 时标「推断」；`ruleStale` 弱化并提示「规则可能已过期」；`evidence` 放在折叠的详情里（不脱敏，均为公开服务的地址与状态码，不含凭据）。
-- Logo：桌面 `crates/unlock` 附带的品牌图标是各品牌商标，**不受 Zephyr MIT 许可覆盖**；复制时连同 SOURCES.md 一起带上，THIRD_PARTY_NOTICES 注明「名义性使用、无关联」，遵守其展示规则。上架前由用户决定是否使用，否则用中性字母图标。
+- Logo：桌面 `crates/unlock` 附带的品牌图标是各品牌商标，**不受 Zephyr MIT 许可覆盖**；复制时连同 SOURCES.md 一起带上，THIRD_PARTY_NOTICES 注明「名义性使用、无关联」，遵守其展示规则。所有者 2026-12-29 决定与桌面一致直接使用：文件、`SOURCES.md` 与服务映射在 `contract/unlock-logos/`，加载失败回退到字母图标。
 
 ### 24.e 构建
 - core-mobile 新增可选 feature `unlock`（依赖 zephyr-unlock、reqwest 0.13（rustls + aws-lc-rs + socks）、tokio current-thread 运行时、webpki-root-certs），**默认开启**：`default = ["uniffi", "unlock"]`，iOS xcframework 与 Android .so 都带上，体积约 +3–5 MB。
@@ -1251,7 +1251,7 @@ enum KernelKind { mihomo, singbox }          // 序列化名；core 读入时把
 record KernelSelection { kind: KernelKind }  // 默认 mihomo
 ```
 - 设置项 `kernel`（§16.c 追加一行）：默认 `mihomo`；选项 = `availableKernels()`（27.b）；改动后生效方式 **需重连**（切内核 = 停当前内核 → 用新配置起另一个，不做热切换）。
-- 持久化：core 的设置存储（与 §16.c 其它字段同处，iOS 在 App Group，扩展只读），键 `kernel`。读到当前构建没有的内核（例如从 Android 备份恢复到 iOS）时**按 mihomo 处理并保留原值**，UI 显示"此设备不支持 sing-box，已使用 mihomo"（glossary 新键 `kernel.unavailable_fallback`，文案由用户选定）。
+- 持久化：core 的设置存储（与 §16.c 其它字段同处，iOS 在 App Group，扩展只读），键 `kernel`。读到当前构建没有的内核（例如从 Android 备份恢复到 iOS）时**按 mihomo 处理并保留原值**，UI 显示"此设备不支持 sing-box，已使用 mihomo"（glossary 新键 `kernel.unavailable_fallback`，文案见 `contract/i18n/copy-3.0.md`）。
 - 暂不做按订阅覆盖内核（桌面 `KernelSelection::for_profile`）；需要时只追加 `Subscription.kernel: KernelKind?`。
 - 桌面的 `Flavor`（release / alpha）移动端不暴露，固定 release。
 
@@ -1350,7 +1350,7 @@ availableKernels() / kernelCaps(kind)                                 // 27.b（
   - 鸿蒙：脚本对 `ohos` + sing-box 直接报错；3.0 只上 mihomo。
 - CI：`mobile.yml` 的 `android-singbox` 作业（非阻塞）：合并变体补丁检查、linux 冒烟（`tools/build-mihomo.sh smoke-singbox`：同进程两内核 init、起停、重载、互斥）、arm64 .so 只有 mihomo vs 合并的体积与 gzip 增量写进 job summary，压缩增量超过 16 MiB 预算告警。默认的 core / android / ohos / ios 作业不设 `ZEPHYR_KERNELS`，不受影响。
 - 许可：sing-box `v1.14.10` 为 GPL-3.0-or-later，另附名称使用限制条款（"no derivative work may use the name or imply association with this application without prior consent"）。已登记在 `THIRD_PARTY_NOTICES.md` / `THIRD_PARTY_LICENSES.txt`（`tools/gen-third-party.sh` 从 `mihomo-mobile/kernels/singbox.mod` 取版本、从 `mihomo-mobile/kernels/singbox.LICENSE` 取原文），标明**只适用于 `--with-singbox` 合并变体**，默认构建不链接。
-  - **发版前置：项目所有者的许可决定。** 合并变体随 App 分发时，App 要承担 sing-box 的 GPL 义务（与现有 mihomo 的 GPL-3.0 分发口径一致：提供对应源码、附许可全文；iOS App Store 分发与 GPL 的关系需一并考虑），且 App 名称、宣传文案不得使用 sing-box 名称或暗示与其有关联（UI 里内核选项如何称呼也受此约束）。在所有者给出决定之前，合并变体只用于 CI / 本地验证，不进任何发布渠道；合并变体额外引入的 Go 依赖（`kernels/singbox.sum`）也要在发版前逐个登记。
+  - **发版前置：项目所有者的许可决定。** 合并变体随 App 分发时，App 要承担 sing-box 的 GPL 义务（与现有 mihomo 的 GPL-3.0 分发口径一致：提供对应源码、附许可全文；iOS App Store 分发与 GPL 的关系需一并考虑），且 App 名称、宣传文案不得使用 sing-box 名称或暗示与其有关联（UI 里内核选项如何称呼也受此约束）。所有者 2026-12-29 决定许可证保持 MIT：合并变体只用于 CI / 本地验证，不进任何发布渠道；合并变体额外引入的 Go 依赖（`kernels/singbox.sum`）也要在发版前逐个登记。
 
 ### 27.h 三端列
 | | iOS（B） | Android（C） | 鸿蒙（D） |
