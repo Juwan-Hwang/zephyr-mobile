@@ -4,7 +4,7 @@
 //! 不做业务逻辑：core-mobile 的每个 UniFFI 导出一对一转发，只做类型转换。
 //! - `generated.rs`：由 `gen-bindings.mjs` 从 core-mobile 源码生成（Record / Enum 转换与全部方法）；
 //! - `support.rs`：手写的错误、数值、BigInt、后台线程与进度回调辅助；
-//! - 本文件：两个 UniFFI Object（MobileCore、MihomoClient）的 napi 类与构造函数，及 core-ohos 自身的 version / greeting。
+//! - 本文件：UniFFI Object（MobileCore、MihomoClient，feature unlock 下还有 UnlockRunner）的 napi 类与构造函数，及 core-ohos 自身的 version / greeting。
 
 use std::sync::Arc;
 
@@ -56,6 +56,23 @@ impl JsMihomoClient {
     #[napi(constructor)]
     pub fn new(socket_path: String) -> Self {
         Self { inner: Mihomo::new(socket_path) }
+    }
+}
+
+/// 包装 core-mobile 的 `UnlockRunner`（契约 §24.b，一次解锁检测）；方法在 `generated.rs`。只在 feature `unlock` 下编译。
+#[cfg(feature = "unlock")]
+#[napi(js_name = "UnlockRunner")]
+pub struct JsUnlockRunner {
+    pub(crate) inner: Arc<zephyr_mobile_core::unlock::UnlockRunner>,
+}
+
+#[cfg(feature = "unlock")]
+#[napi]
+impl JsUnlockRunner {
+    #[napi(constructor)]
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Self {
+        Self { inner: zephyr_mobile_core::unlock::UnlockRunner::new() }
     }
 }
 

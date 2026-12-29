@@ -33,6 +33,14 @@ export type TraceTarget = 'unchanged' | 'direct' | 'scene';
 
 export type TunStackKind = 'system' | 'gvisor' | 'mixed';
 
+export type UnlockBasis = 'service_response' | 'official_list' | 'inferred' | 'none';
+
+export type UnlockCategory = 'ai' | 'streaming';
+
+export type UnlockSurface = 'web' | 'app' | 'api' | 'cli' | 'ide' | 'stream';
+
+export type UnlockVerdict = 'available' | 'restricted' | 'partial' | 'undetermined';
+
 export interface BuildReport {
   total: number;
   skipped: number;
@@ -495,6 +503,37 @@ export interface TunConfig {
   fileDescriptor?: number;
 }
 
+export interface UnlockEvidence {
+  request: string;
+  observed: string;
+}
+
+/** 一项检测的结果。字段与桌面 `CheckResult` 的 JSON 一一对应（snake_case → camelCase）， 不带英文 `note`（平台按 `noteKey` 翻译，键与桌面 i18n 相同）与 `verification`。 */
+export interface UnlockResult {
+  id: string;
+  name: string;
+  category: UnlockCategory;
+  surface: UnlockSurface;
+  verdict: UnlockVerdict;
+  basis: UnlockBasis;
+  /** ISO 3166-1 alpha-2 */
+  region?: string;
+  reason?: string;
+  noteKey?: string;
+  evidence: UnlockEvidence[];
+  elapsedMs: number;
+  /** `YYYY-MM-DD` */
+  verifiedAt: string;
+  ruleStale: boolean;
+}
+
+export interface UnlockSpec {
+  id: string;
+  name: string;
+  category: UnlockCategory;
+  surface: UnlockSurface;
+}
+
 /** core-ohos 自身版本（Cargo 包版本）。 */
 export function version(): string;
 /** zephyr-core 链接探针（同 coreGreeting）。 */
@@ -517,6 +556,9 @@ export function parseImportPayload(payload: string): ImportPayload;
 
 /** 本构建是否带脚本引擎（feature `script`）。false 时平台隐藏「覆写脚本」入口（如鸿蒙默认构建）。 */
 export function overrideScriptSupported(): boolean;
+
+/** 全部检测项，按展示顺序。 */
+export function unlockCatalog(): UnlockSpec[];
 
 export class MobileCore {
   /** dataDir：应用沙箱 filesDir 下的目录；失败抛 Error。 */
@@ -648,6 +690,12 @@ export class MobileCore {
   overrideScriptStatus(subscriptionId: string): OverrideScriptRun | null;
   /** 试运行：对 `sample_yaml`（订阅正文，可为 base64 / JSON，先按导入规则规整）执行脚本，不落盘。 脚本失败体现在返回值（`ok = false` + `error`），不抛错；正文本身无效才抛 `SubscriptionInvalid`。 成功时 `output_yaml` 是生效正文，`diff` 相对规整后的样本。 */
   testOverrideScript(source: string, sampleYaml: string): Promise<OverrideScriptRun>;
+  /** 单节点代理定义（JSON 数组，一项，name = id 十六进制；与 latencyTestBatch 同格式），交给 zm_probe_listener_open。 节点不存在或订阅里找不到定义 → not_found。 */
+  unlockProbeDefinition(nodeId: bigint): string;
+  /** 记下某节点的一次检测结果（覆盖旧的；与旧结果合并由平台决定，只跑了部分 id 时平台先合并再记）。 落盘到数据目录，最多保留 256 个节点。 */
+  recordUnlock(nodeId: bigint, results: UnlockResult[], nowMillis: number): void;
+  /** 某节点最近一次检测结果；从未检测或超过 max_age_millis（≤0 = 不限）→ 空数组。 */
+  unlockResults(nodeId: bigint, maxAgeMillis: number): UnlockResult[];
 }
 
 export class MihomoClient {
@@ -673,4 +721,12 @@ export class MihomoClient {
   setMode(mode: string): Promise<void>;
   /** 热改 mihomo 日志级别（debug / info / warning / error / silent，不区分大小写），不重载配置。 未知级别 → Invalid。日志页选 debug 时临时调高，离开时恢复 info（契约 §16.h）。 */
   setLogLevel(level: string): Promise<void>;
+}
+
+export class UnlockRunner {
+  /** 一次解锁检测（契约 §24.b）；取消是粘性的，下次检测新建。只在 .so 带 unlock feature 时存在。 */
+  constructor();
+  /** proxy_url：`socks5h://user:pass@127.0.0.1:port`（zm_probe_listener_open 的返回拼成；socks5h 让域名在节点出口解析）。 ids：要跑的检测 id（`unlockCatalog` 的 id），空 = 全部；未知 id 忽略。per_check_ms：每项时限，0 = 45000，限制在 1000–120000。 结果按目录顺序。同一个 runner 同时只能跑一次（否则 invalid）。 */
+  run(proxyUrl: string, ids: string[], perCheckMs: number): Promise<UnlockResult[]>;
+  cancel(): void;
 }
