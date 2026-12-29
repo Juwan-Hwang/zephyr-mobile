@@ -18,6 +18,7 @@ import { statfs } from '@kit.CoreFileKit';
 import { CoreBindings, coreDirOf } from './CoreBindings';
 import { FetchedBody, FetchOptions, FetchProxy, FetchTransport, SubscriptionFetch } from './SubscriptionFetch';
 import { LiveNames, PendingReload } from './LiveNames';
+import { ScriptSamples } from './ScriptSamples';
 import { PingResult, PingTarget, TcpPinger } from './TcpPinger';
 import {
   KernelLogLine, KernelLogTail, LiveStore, RateSample, TrafficHistory, UsageLedger, UsageState
@@ -121,6 +122,8 @@ export class NativeEngine implements ZephyrEngine {
 
   private readonly filesDir: string;
   private liveStore: LiveStore;
+  /** §26.b 试运行样本：每订阅最近一次拉取 / 导入的原始正文。 */
+  private samples: ScriptSamples;
   private history: TrafficHistory = new TrafficHistory(300);
   private logTail: KernelLogTail;
   private hooks: RuntimeHooks | undefined = undefined;
@@ -159,6 +162,7 @@ export class NativeEngine implements ZephyrEngine {
     this.controllerSocket = filesDir + '/mihomo/ctl.sock';
     this.filesDir = filesDir;
     this.liveStore = new LiveStore(filesDir);
+    this.samples = new ScriptSamples(filesDir);
     this.logTail = new KernelLogTail(filesDir);
     this.wireStreams();
     const initial: ConnectionState = { status: ConnectionStatus.DISCONNECTED, mode: ProxyMode.RULE };
@@ -1806,6 +1810,7 @@ export class NativeEngine implements ZephyrEngine {
     const fetched: FetchedSubscription = { body: got.body, userinfo: got.userinfo, nowMillis: this.clock() };
     const s = await this.callAsync(CoreCall.IMPORT_SUBSCRIPTION,
       (c: MobileCore) => c.importSubscription(n, url, fetched, hours, undefined));
+    this.samples.write(s.id, got.body); // §26.b 试运行样本
     return NativeEngine.sub(s);
   }
 
@@ -1912,6 +1917,7 @@ export class NativeEngine implements ZephyrEngine {
     const fetched: FetchedSubscription = { body: got.body, userinfo: got.userinfo, nowMillis: this.clock() };
     const d = await this.callAsync(CoreCall.UPDATE_SUBSCRIPTION,
       (c: MobileCore) => c.updateSubscription(id, fetched, undefined));
+    this.samples.write(id, got.body); // §26.b 试运行样本
     this.afterLibraryChange();
     return NativeEngine.diff(d);
   }
@@ -2002,6 +2008,7 @@ export class NativeEngine implements ZephyrEngine {
   async deleteSubscription(id: string): Promise<void> {
     const before = this.subs.value.length > 0 ? this.subs.value[0].id : undefined;
     await this.callAsync(CoreCall.OTHER, (c: MobileCore) => c.deleteSubscription(id));
+    this.samples.delete(id);
     this.afterLibraryChange();
     if (before !== id) {
       return;
@@ -2314,6 +2321,28 @@ export class NativeEngine implements ZephyrEngine {
     return NativeEngine.scriptRun(run);
   }
 
+  /**
+   * §26.b / §26.g `testOverrideScript`：对订阅的原始正文试运行 source，不落盘。样本 = 导入 / 更新时记下的正文
+   * （ScriptSamples）；没有就拉取一次（走同样的 §17.d 拉取规则）并记下；本地配置没有来源 → subscription_invalid。
+   * 脚本失败体现在返回值（ok = false），不抛；只有拿不到样本 / 样本无效才抛。
+   */
+  async testOverrideScript(subscriptionId: string, source: string): Promise<OverrideScriptRun> {
+    this.requireCore();
+    let sample = this.samples.read(subscriptionId);
+    if (sample === undefined) {
+      const got = await this.fetch(this.fetchUrl(subscriptionId));
+      sample = got.body;
+      this.samples.write(subscriptionId, sample);
+    }
+    const body = sample;
+    const run = await this.callAsync(CoreCall.TEST_OVERRIDE_SCRIPT,
+      (c: MobileCore) => c.testOverrideScript(source, body));
+    if (run.message !== undefined && run.message !== null) {
+      this.appLog(LogLevel.INFO, 'override script test: ' + this.redactDiagnostic(run.message));
+    }
+    return NativeEngine.scriptRun(run);
+  }
+
   /** core-ohos OverrideScriptRun → 平台模型（未知类别按 undefined，UI 回落通用文案）。 */
   static scriptRun(r: CoreOverrideScriptRun): OverrideScriptRun {
     const out: OverrideScriptRun = {
@@ -2328,6 +2357,9 @@ export class NativeEngine implements ZephyrEngine {
       durationMs: r.durationMs,
       nodeCount: r.nodeCount
     };
+    if (r.diff !== undefined && r.diff !== null) {
+      out.diff = NativeEngine.diff(r.diff);
+    }
     return out;
   }
 

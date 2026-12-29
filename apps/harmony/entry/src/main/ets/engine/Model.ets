@@ -551,6 +551,15 @@ export enum OverrideSaveFailure {
   GENERIC = 'generic'
 }
 
+/** 试运行没能开始时的提示种类（OverrideScripts.testFailure，同 Android testErrorText）。 */
+export enum OverrideTestFailure {
+  /** 拿不到样本（拉取失败 / 本地配置没有缓存正文 / 订阅不在了）→ subs_script_test_no_sample。 */
+  NO_SAMPLE = 'no_sample',
+  /** override_invalid 且读得出类别 → subs_script_test_failed(类别)。 */
+  KIND = 'kind',
+  GENERIC = 'generic'
+}
+
 /** 契约 §26.a `OverrideScriptErrorKind`（序列化名）。 */
 export enum OverrideScriptErrorKind {
   SYNTAX = 'syntax',
@@ -579,6 +588,8 @@ export interface OverrideScriptRun {
   ignoredKeys: string[];
   durationMs: number;
   nodeCount: number;
+  /** §26.g：相对脚本输入（原始正文）的节点增减 / 规则变化；只有试运行与成功物化时有。 */
+  diff?: SubscriptionDiff;
 }
 
 const OVERRIDE_KINDS: OverrideScriptErrorKind[] = [
@@ -594,6 +605,8 @@ export class OverrideScripts {
   static readonly PLACEHOLDER: string = 'function main(config) {\n  return config\n}';
   /** 跳过卡片里最多显示的 warn / error 行数。 */
   static readonly LOG_LINES: number = 5;
+  /** 试运行卡片里最多显示的日志行数（同 Android TEST_LOG_LINES）。 */
+  static readonly TEST_LOG_LINES: number = 20;
 
   static kind(raw: string | undefined | null): OverrideScriptErrorKind | undefined {
     if (raw === undefined || raw === null) {
@@ -636,6 +649,48 @@ export class OverrideScripts {
       return OverrideScripts.kindFromMessage(message) !== undefined ? OverrideSaveFailure.KIND : OverrideSaveFailure.GENERIC;
     }
     return code === ErrorCode.CORE_CRASHED ? OverrideSaveFailure.RELOAD : OverrideSaveFailure.GENERIC;
+  }
+
+  /** warn / error 行（试运行卡片标红）。 */
+  static isProblem(l: OverrideScriptLog): boolean {
+    return l.level === 'error' || l.level === 'warn';
+  }
+
+  /** 试运行卡片：最近的 TEST_LOG_LINES 行（全部级别，按原顺序）。 */
+  static testLines(run: OverrideScriptRun): OverrideScriptLog[] {
+    return run.logs.slice(Math.max(0, run.logs.length - OverrideScripts.TEST_LOG_LINES));
+  }
+
+  /** 试运行失败卡片的类别：引擎没给（或不认识）时按 runtime（同 Android）。 */
+  static testKind(run: OverrideScriptRun): OverrideScriptErrorKind {
+    return run.error ?? OverrideScriptErrorKind.RUNTIME;
+  }
+
+  /** 试运行卡片的增减行：只在通过且有 diff 时显示。 */
+  static testDiff(run: OverrideScriptRun): SubscriptionDiff | undefined {
+    return run.ok ? run.diff : undefined;
+  }
+
+  /**
+   * 试运行没能开始时说什么（同 Android testErrorText）：拿不到样本 → NO_SAMPLE；override_invalid 读得出类别 → KIND；其余通用。
+   */
+  static testFailure(code: ErrorCode, message: string): OverrideTestFailure {
+    switch (code) {
+      case ErrorCode.SUBSCRIPTION_INVALID:
+      case ErrorCode.SUBSCRIPTION_FETCH_FAILED:
+      case ErrorCode.NETWORK_UNAVAILABLE:
+      case ErrorCode.SUBSCRIPTION_NOT_FOUND:
+        return OverrideTestFailure.NO_SAMPLE;
+      case ErrorCode.OVERRIDE_INVALID:
+        return OverrideScripts.kindFromMessage(message) !== undefined ? OverrideTestFailure.KIND : OverrideTestFailure.GENERIC;
+      default:
+        return OverrideTestFailure.GENERIC;
+    }
+  }
+
+  /** 保存按钮：空白 = 直接清除（不试运行）；其余先试运行，通过才保存（同 Android onAction）。 */
+  static saveNeedsTest(source: string): boolean {
+    return OverrideScripts.normalized(source) !== undefined;
   }
 
   /** 保存用的源码：空白 = 清除（undefined）。 */

@@ -1,12 +1,16 @@
 // 契约 §26 订阅覆写脚本：纯逻辑（类别解析 / 保存失败提示 / 跳过卡片行）、错误映射（§26.e）、Mock 不支持、
 // NativeEngine 用替身核心跑 setOverrideScript（成功 / 清除 / 失败不重载 / 运行中重载失败 → undoOverrideScript 回滚）。
+// §26.g 试运行：testFailure / testLines / testKind / testDiff / saveNeedsTest，NativeEngine.testOverrideScript 的样本
+// （导入 / 更新时记下、没有就拉一次并记下、本地配置 → subscription_invalid、删除订阅清掉），脚本失败不抛，Mock 不支持。
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const { NativeEngine } = await import('../.out/rt/engine/native/NativeEngine.ts');
 const { MockEngine } = await import('../.out/rt/engine/MockEngine.ts');
 const { CoreErrors, CoreCall } = await import('../.out/rt/engine/CoreErrors.ts');
-const { OverrideScripts, OverrideSaveFailure, ErrorCode } = await import('../.out/rt/engine/Model.ts');
+const { OverrideScripts, OverrideSaveFailure, OverrideTestFailure, ErrorCode } = await import('../.out/rt/engine/Model.ts');
+const { ScriptSamples } = await import('../.out/rt/engine/native/ScriptSamples.ts');
+import { existsSync, readFileSync } from 'node:fs';
 let bad = 0;
 const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } };
 const code = async (p) => { try { await p; return 'resolved'; } catch (e) { return e.code ?? String(e); } };
@@ -28,6 +32,26 @@ const lines = OverrideScripts.problemLines({ ok: false, logs, ignoredKeys: [], d
 ok(lines.length === 5 && lines[4].message === 'e' && lines[0].message === 'w1', 'problem lines: last 5 warn/error ' + lines.map((l) => l.message));
 ok(OverrideScripts.PLACEHOLDER.startsWith('function main(config)'), 'placeholder');
 
+// ── §26.g 试运行纯逻辑（同 Android testErrorText / TestRunCard）─────────────
+for (const c of [ErrorCode.SUBSCRIPTION_INVALID, ErrorCode.SUBSCRIPTION_FETCH_FAILED, ErrorCode.NETWORK_UNAVAILABLE, ErrorCode.SUBSCRIPTION_NOT_FOUND]) {
+  ok(OverrideScripts.testFailure(c, '') === OverrideTestFailure.NO_SAMPLE, 'test: no sample for ' + c);
+}
+ok(OverrideScripts.testFailure(ErrorCode.OVERRIDE_INVALID, 'override_invalid: unsupported: no script engine') === OverrideTestFailure.KIND, 'test: kind');
+ok(OverrideScripts.testFailure(ErrorCode.OVERRIDE_INVALID, 'override_invalid') === OverrideTestFailure.GENERIC, 'test: kind unreadable');
+ok(OverrideScripts.testFailure(ErrorCode.CORE_CRASHED, 'x') === OverrideTestFailure.GENERIC, 'test: other');
+const many = []; for (let i = 0; i < 25; i++) many.push({ level: i === 24 ? 'error' : 'info', message: 'l' + i });
+const tl = OverrideScripts.testLines({ ok: true, logs: many, ignoredKeys: [], durationMs: 0, nodeCount: 0 });
+ok(tl.length === 20 && tl[0].message === 'l5' && tl[19].message === 'l24', 'test lines: last 20, all levels');
+ok(OverrideScripts.isProblem({ level: 'warn', message: '' }) && OverrideScripts.isProblem({ level: 'error', message: '' })
+  && !OverrideScripts.isProblem({ level: 'info', message: '' }), 'problem levels');
+ok(OverrideScripts.testKind({ ok: false, logs: [], ignoredKeys: [], durationMs: 0, nodeCount: 0 }) === 'runtime'
+  && OverrideScripts.testKind({ ok: false, error: 'timeout', logs: [], ignoredKeys: [], durationMs: 0, nodeCount: 0 }) === 'timeout', 'test kind fallback runtime');
+const dd = { addedNodes: 1, removedNodes: 2, ruleChanges: 3, overridesKept: true, scenesRetested: false };
+ok(OverrideScripts.testDiff({ ok: true, diff: dd, logs: [], ignoredKeys: [], durationMs: 0, nodeCount: 0 }) === dd
+  && OverrideScripts.testDiff({ ok: false, diff: dd, logs: [], ignoredKeys: [], durationMs: 0, nodeCount: 0 }) === undefined, 'diff only when ok');
+ok(OverrideScripts.saveNeedsTest('function main(c){return c}') && !OverrideScripts.saveNeedsTest('  \n') && !OverrideScripts.saveNeedsTest(''), 'save: test unless blank');
+ok(ScriptSamples.fileName('a/b:c') === 'a_b_c.yaml' && ScriptSamples.fileName('s1') === 's1.yaml', 'sample file name sanitised');
+
 // ── §26.e 错误映射 ────────────────────────────────────────────────────────
 const map = (m, call) => CoreErrors.from(new Error(m), call).code;
 ok(map('Invalid: override_invalid: syntax: x', CoreCall.SET_OVERRIDE_SCRIPT) === 'override_invalid', 'set Invalid override_invalid');
@@ -43,15 +67,29 @@ ok(map('Invalid: override_invalid: syntax: x', CoreCall.OTHER) === 'internal', '
   ok(m.overrideScriptSupported() === false, 'mock unsupported');
   ok(await m.overrideScript('nebula') === undefined && await m.overrideScriptStatus('nebula') === undefined, 'mock none');
   ok(await code(m.setOverrideScript('nebula', 'x')) === 'override_invalid', 'mock set → override_invalid');
+  ok(await code(m.testOverrideScript('nebula', 'x')) === 'override_invalid', 'mock test → override_invalid');
 }
 
 // ── NativeEngine + 替身核心 ───────────────────────────────────────────────
 function fakeCore() {
-  const st = { script: null, status: null, prev: null, calls: [], fail: undefined };
+  const st = { script: null, status: null, prev: null, calls: [], fail: undefined, tests: [], testFail: undefined,
+    subs: [{ id: 's1', name: 'one', url: 'https://1.1.1.1/a', nodeCount: 1, autoUpdateHours: 6, updatedAt: 0 },
+      { id: 'local', name: 'file', url: undefined, nodeCount: 1, autoUpdateHours: 0, updatedAt: 0 }] };
   return {
     st,
     setLatencyTtlHours() {},
-    subscriptions() { return [{ id: 's1', name: 'one', url: 'https://1.1.1.1/a', nodeCount: 1, autoUpdateHours: 6, updatedAt: 0 }]; },
+    subscriptions() { return st.subs.map((x) => ({ ...x })); },
+    subscriptionFetchUrl(id) { const x = st.subs.find((v) => v.id === id); if (!x) throw new Error('SubscriptionNotFound: ' + id); return x.url ?? null; },
+    async updateSubscription(id, fetched) { st.calls.push('update ' + id); return { addedNodes: 0, removedNodes: 0, ruleChanges: 0, overridesKept: true, scenesRetested: false }; },
+    async importSubscription(name, url, fetched) { const x = { id: 's3', name, url, nodeCount: 1, autoUpdateHours: 6, updatedAt: 0 }; st.subs.push(x); return x; },
+    async deleteSubscription(id) { st.subs = st.subs.filter((v) => v.id !== id); },
+    async testOverrideScript(src, sample) {
+      st.tests.push({ src, sample });
+      if (st.testFail) throw new Error(st.testFail);
+      if (src.includes('throw')) return { ok: false, error: 'runtime', message: 'Error: x', logs: [{ level: 'error', message: 'x' }], ignoredKeys: [], durationMs: 2, nodeCount: 0 };
+      return { ok: true, logs: [{ level: 'info', message: 'hi' }], ignoredKeys: ['dns'], durationMs: 4, nodeCount: 9, message: 'ok',
+        diff: { addedNodes: 2, removedNodes: 1, ruleChanges: 5, overridesKept: true, scenesRetested: false }, outputYaml: 'proxies: []' };
+    },
     scenes() { return []; },
     globalNode() { return null; },
     overrideScript(id) { if (id !== 's1') throw new Error('SubscriptionNotFound: ' + id); return st.script; },
@@ -69,7 +107,7 @@ function fakeCore() {
 }
 function hooks() {
   return { startingNow: false, reloads: [], amends: [], fail: undefined,
-    starting() { return this.startingNow; }, amend(s, mode) { this.amends.push(mode); },
+    starting() { return this.startingNow; }, tunnelUp() { return this.startingNow; }, amend(s, mode) { this.amends.push(mode); },
     async reload(only) { this.reloads.push(only); if (this.fail) throw this.fail; return true; },
     setSessionOverrides() {}, async stop() {} };
 }
@@ -81,9 +119,12 @@ const bindings = (supported) => ({
 });
 const dir = mkdtempSync(join(tmpdir(), 'zscript-'));
 try {
+  const fetches = [];
+  const transport = async (url) => { fetches.push(url); return { responseCode: 200, result: 'BODY ' + url, header: {} }; };
   const make = (supported = true) => {
     const core = fakeCore(); const h = hooks();
     const e = NativeEngine.withCore(bindings(supported), core, dir);
+    e.setFetchTransport(transport);
     e.setUrlTesterLoader(async () => ({ version: () => 'v' }));
     e.setRuntimeHooks(h);
     return { core, h, e };
@@ -121,6 +162,42 @@ try {
     h.startingNow = true;
     await e.setOverrideScript('s1', 'a');
     ok(h.reloads.length === 0, 'starting → queued, not reloaded now');
+  }
+  // ── §26.g testOverrideScript：样本 ─────────────────────────────────────────
+  {
+    const { core, h, e } = make();
+    fetches.length = 0;
+    const r = await e.testOverrideScript('s1', 'function main(c){return c}');
+    ok(fetches.length === 1 && core.st.tests[0].sample === 'BODY https://1.1.1.1/a' && core.st.tests[0].src === 'function main(c){return c}', 'no sample → fetched once ' + fetches);
+    ok(r.ok && r.nodeCount === 9 && r.diff.addedNodes === 2 && r.diff.removedNodes === 1 && r.diff.ruleChanges === 5 && r.ignoredKeys[0] === 'dns' && r.durationMs === 4, 'test run mapped (diff included)');
+    ok(readFileSync(join(dir, 'script-samples', 's1.yaml'), 'utf8') === 'BODY https://1.1.1.1/a', 'fetched sample kept');
+    await e.testOverrideScript('s1', 'x');
+    ok(fetches.length === 1 && core.st.tests[1].sample === 'BODY https://1.1.1.1/a', 'second run uses cached sample');
+    ok(h.reloads.length === 0 && core.st.calls.filter((c) => c.startsWith('set')).length === 0, 'test run saves nothing, no reload');
+    const f = await e.testOverrideScript('s1', 'throw 1');
+    ok(f.ok === false && f.error === 'runtime' && f.diff === undefined && f.logs[0].level === 'error', 'failing script → ok=false, not thrown');
+    ok(await code(e.testOverrideScript('local', 'x')) === 'subscription_invalid', 'local profile without sample → subscription_invalid');
+    ok(OverrideScripts.testFailure(ErrorCode.SUBSCRIPTION_INVALID, '') === OverrideTestFailure.NO_SAMPLE, 'local → no-sample text');
+    core.st.testFail = 'SubscriptionInvalid: not yaml';
+    ok(await code(e.testOverrideScript('s1', 'x')) === 'subscription_invalid', 'invalid sample → subscription_invalid');
+    core.st.testFail = undefined;
+    // 更新：记下新正文
+    await e.updateSubscription('s1');
+    ok(readFileSync(join(dir, 'script-samples', 's1.yaml'), 'utf8') === 'BODY https://1.1.1.1/a' && fetches.length === 2, 'update rewrites sample');
+    // 导入：记下正文
+    await e.importItem('url', { name: 'n', url: 'https://1.1.1.1/c', autoUpdateHours: 6 });
+    ok(readFileSync(join(dir, 'script-samples', 's3.yaml'), 'utf8') === 'BODY https://1.1.1.1/c', 'import writes sample');
+    await e.deleteSubscription('s3');
+    ok(!existsSync(join(dir, 'script-samples', 's3.yaml')), 'delete removes sample');
+  }
+  {
+    // 已连接、没有回环 mixed 端口：没有缓存样本时不直连，报 subscription_fetch_failed（UI：无法载入订阅）
+    rmSync(join(dir, 'script-samples'), { recursive: true, force: true });
+    const { e } = make();
+    fetches.length = 0;
+    await e.connect();
+    const c = await code(e.testOverrideScript('s1', 'x'));
+    ok(c === 'subscription_fetch_failed' && fetches.length === 0, 'connected without mixed port → no direct sample fetch ' + c);
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });
