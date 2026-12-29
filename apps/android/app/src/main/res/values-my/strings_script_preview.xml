@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Contract §26.g: test run before save. Android proposal, not in glossary yet. -->
+<resources>
+    <string name="subs_script_test">စမ်းသပ်ရန်</string>
+    <string name="subs_script_test_ok">စမ်းသပ်မှု အောင်မြင်သည်</string>
+    <string name="subs_script_test_failed">စမ်းသပ်မှု မအောင်မြင်ပါ- %1$s</string>
+    <string name="subs_script_test_no_sample">စာရင်းသွင်းမှုကို ဖွင့်၍ မရပါ</string>
+    <string name="subs_script_test_diff">နုဒ် +%1$s −%2$s၊ စည်းမျဉ်း ပြောင်းလဲမှု %3$s</string>
+    <string name="subs_script_test_ignored">မသက်ရောက်ပါ- %1$s</string>
+    <string name="subs_script_test_logs">Script မှတ်တမ်း</string>
+</resources>

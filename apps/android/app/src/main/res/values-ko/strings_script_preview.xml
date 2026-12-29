@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Contract §26.g: test run before save. Android proposal, not in glossary yet. -->
+<resources>
+    <string name="subs_script_test">테스트 실행</string>
+    <string name="subs_script_test_ok">테스트 통과</string>
+    <string name="subs_script_test_failed">테스트 실패: %1$s</string>
+    <string name="subs_script_test_no_sample">구독을 불러올 수 없음</string>
+    <string name="subs_script_test_diff">노드 +%1$s −%2$s, 규칙 변경 %3$s</string>
+    <string name="subs_script_test_ignored">적용되지 않은 설정: %1$s</string>
+    <string name="subs_script_test_logs">스크립트 로그</string>
+</resources>

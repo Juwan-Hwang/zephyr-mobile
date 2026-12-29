@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.zephyr.app.R
 import com.zephyr.app.di.AppGraph
 import com.zephyr.app.ui.common.UiText
+import com.zephyr.app.ui.common.toPluralCount
 import com.zephyr.app.ui.common.uiText
 import com.zephyr.design.components.ZButton
 import com.zephyr.design.components.ZButtonKind
@@ -78,9 +79,11 @@ internal fun BoxScope.OverrideScriptSheet(
     var loaded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<UiText?>(null) }
+    /** §26.g: the latest test run of the editor's text; cleared on edit. */
+    var tested by remember { mutableStateOf<OverrideScriptRun?>(null) }
     LaunchedEffect(sub?.id) {
         val id = sub?.id ?: return@LaunchedEffect
-        loaded = false; error = null
+        loaded = false; error = null; tested = null
         val src = runCatching { engine.overrideScript(id) }.getOrNull().orEmpty()
         text = src; original = src; loaded = true
     }
@@ -102,6 +105,22 @@ internal fun BoxScope.OverrideScriptSheet(
             busy = false
         }
     }
+    /**
+     * §26.b / §26.g "先试运行再保存": `testOverrideScript` on the subscription's raw body, nothing saved. Shows the
+     * result; [then] runs only when the script passed (保存 continues with `setOverrideScript`).
+     */
+    fun test(then: (() -> Unit)? = null) {
+        val id = shown?.id ?: return
+        if (busy) return
+        busy = true; error = null
+        val source = text
+        scope.launch {
+            val r = runCatching { engine.testOverrideScript(id, source) }
+            busy = false
+            r.onSuccess { run -> tested = run; if (run.ok) then?.invoke() }
+                .onFailure { e -> android.util.Log.w("Zephyr", "testOverrideScript failed: ${e.message}"); tested = null; error = testErrorText(e) }
+        }
+    }
     val dirty = loaded && text != original
     val res = androidx.compose.ui.platform.LocalResources.current
 
@@ -109,7 +128,8 @@ internal fun BoxScope.OverrideScriptSheet(
         sub != null, onDismiss, stringResource(R.string.subs_script_title),
         trailing = stringResource(R.string.common_cancel),
         action = stringResource(R.string.subs_script_save),
-        onAction = if (dirty && !busy) ({ save(text) }) else null,
+        // Clearing needs no test run; any other text is test-run first and saved only when it passes.
+        onAction = if (dirty && !busy) ({ if (text.isBlank()) save("") else test { save(text) } }) else null,
     ) {
         Column(Modifier.padding(horizontal = 16.dp)) {
             shown?.let { ZText(it.name, Modifier.padding(horizontal = 6.dp), style = ZTheme.type.footnote, color = c.text3, maxLines = 1) }
@@ -128,7 +148,7 @@ internal fun BoxScope.OverrideScriptSheet(
                     if (text.isEmpty()) ZText(PLACEHOLDER, Modifier.clearAndSetSemantics {}, style = style, color = c.text3)
                     BasicTextField(
                         value = text,
-                        onValueChange = { text = it; error = null },
+                        onValueChange = { text = it; error = null; tested = null },
                         enabled = loaded && !busy,
                         textStyle = style,
                         cursorBrush = SolidColor(c.accent),
@@ -142,7 +162,10 @@ internal fun BoxScope.OverrideScriptSheet(
             error?.let { e ->
                 ZText(e.resolve(res), Modifier.padding(horizontal = 6.dp, vertical = 10.dp), style = ZTheme.type.footnote, color = c.dangerText)
             }
+            tested?.let { run -> Spacer(Modifier.height(10.dp)); TestRunCard(run) }
             ZText(stringResource(R.string.subs_script_hint), Modifier.padding(horizontal = 6.dp, vertical = 10.dp), style = ZTheme.type.footnote, color = c.text3)
+            ZButton(stringResource(R.string.subs_script_test), { test() }, Modifier.fillMaxWidth(), kind = ZButtonKind.Secondary, enabled = loaded && !busy && text.isNotBlank())
+            Spacer(Modifier.height(10.dp))
             if (original.isNotEmpty()) {
                 ZButton(stringResource(R.string.subs_script_clear), { save("") }, Modifier.fillMaxWidth(), kind = ZButtonKind.Danger, enabled = !busy)
             }
@@ -172,6 +195,59 @@ private fun SkippedCard(status: OverrideScriptRun) {
     }
 }
 
+/**
+ * §26.g: one test run — passed (node count, time) or failed (error kind), node / rule changes against the raw body, the
+ * top-level keys Zephyr put back (`ignoredKeys`, §26.d) and the script's own log lines.
+ */
+@Composable
+private fun TestRunCard(run: OverrideScriptRun) {
+    val c = ZTheme.colors
+    val tint = if (run.ok) c.connected else c.danger
+    Column(Modifier.fillMaxWidth().clip(ZTheme.shapes.surface).background(tint.copy(alpha = 0.10f)).padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(7.dp).background(tint, CircleShape)); Spacer(Modifier.width(8.dp))
+            val head = if (run.ok) {
+                stringResource(R.string.subs_script_test_ok) + " · " +
+                    androidx.compose.ui.res.pluralStringResource(R.plurals.common_node_count, run.nodeCount.toPluralCount(), com.zephyr.design.format.ZFormat.grouped(run.nodeCount)) +
+                    " · ${run.durationMs} ms"
+            } else stringResource(R.string.subs_script_test_failed, stringResource(run.error?.let(::kindText) ?: R.string.subs_script_err_runtime))
+            ZText(head, style = ZTheme.type.callout, color = if (run.ok) c.text1 else c.dangerText)
+        }
+        run.diff?.takeIf { run.ok }?.let { d ->
+            Spacer(Modifier.height(4.dp))
+            ZText(stringResource(R.string.subs_script_test_diff, d.addedNodes.toString(), d.removedNodes.toString(), d.ruleChanges.toString()), style = ZTheme.type.footnote, color = c.text2)
+        }
+        if (run.ignoredKeys.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            ZText(stringResource(R.string.subs_script_test_ignored, run.ignoredKeys.joinToString(", ")), style = ZTheme.type.footnote, color = c.text2)
+        }
+        val lines = run.logs.takeLast(TEST_LOG_LINES)
+        if (lines.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            ZText(stringResource(R.string.subs_script_test_logs), style = ZTheme.type.footnote, color = c.text3)
+            androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+                Column {
+                    lines.forEach { l ->
+                        ZText(
+                            "[${l.level}] ${l.message}", style = ZTheme.type.monoSmall,
+                            color = if (l.level == "error" || l.level == "warn") c.dangerText else c.text2, maxLines = 3,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A test run that could not start: no sample (fetch failed, local profile without a cached body) or another error. */
+internal fun testErrorText(e: Throwable): UiText = when ((e as? ZephyrException)?.code) {
+    ErrorCode.SUBSCRIPTION_INVALID, ErrorCode.SUBSCRIPTION_FETCH_FAILED, ErrorCode.NETWORK_UNAVAILABLE, ErrorCode.SUBSCRIPTION_NOT_FOUND ->
+        uiText(R.string.subs_script_test_no_sample)
+    ErrorCode.OVERRIDE_INVALID -> OverrideScriptErrorKind.fromMessage((e as ZephyrException).error.message)
+        ?.let { uiText(R.string.subs_script_test_failed, uiText(kindText(it))) } ?: uiText(R.string.subs_script_save_failed)
+    else -> uiText(R.string.subs_script_save_failed)
+}
+
 /** What the save failure says: the script's error kind, `未能应用更改` for a failed reload, otherwise a plain failure. */
 internal fun saveErrorText(e: Throwable): UiText {
     val z = e as? ZephyrException
@@ -198,4 +274,5 @@ internal fun kindText(k: OverrideScriptErrorKind): Int = when (k) {
 }
 
 private const val LOG_LINES = 5
+private const val TEST_LOG_LINES = 20
 private const val PLACEHOLDER = "function main(config) {\n  return config\n}"

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Contract §26.g: test run before save. Android proposal, not in glossary yet. -->
+<resources>
+    <string name="subs_script_test">تشغيل تجريبي</string>
+    <string name="subs_script_test_ok">نجح الاختبار</string>
+    <string name="subs_script_test_failed">فشل الاختبار: %1$s</string>
+    <string name="subs_script_test_no_sample">تعذّر تحميل الاشتراك</string>
+    <string name="subs_script_test_diff">العقد +%1$s −%2$s، تغييرات القواعد: %3$s</string>
+    <string name="subs_script_test_ignored">لم يُطبَّق: %1$s</string>
+    <string name="subs_script_test_logs">سجل البرنامج النصي</string>
+</resources>

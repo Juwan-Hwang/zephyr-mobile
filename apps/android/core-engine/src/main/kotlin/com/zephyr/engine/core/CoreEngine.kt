@@ -305,6 +305,7 @@ class CoreEngine(
         val n = name ?: got.fileName?.takeIf { it.isNotBlank() } ?: defaultName(url ?: body, url != null)
         val hours = autoHours ?: runCatching { fallback.settings().first().autoUpdateHours }.getOrDefault(12)
         val s = wrapImport { c.importSubscription(n, url, FetchedSubscription(got.body, got.userInfo, clock()), hours, null) }
+        scriptSamples?.write(s.id, got.body) // §26.b test-run sample
         invalidateLibrary()
         return sub(s)
     }
@@ -342,6 +343,7 @@ class CoreEngine(
         val url = wrap { c.subscriptionFetchUrl(id) } ?: throw ZephyrException(ErrorCode.SUBSCRIPTION_INVALID, "local profile")
         val got = fetchOrThrow(url)
         val d = wrap(ErrorMapping.Call.UPDATE_SUBSCRIPTION) { c.updateSubscription(id, FetchedSubscription(got.body, got.userInfo, clock()), null) }
+        scriptSamples?.write(id, got.body) // §26.b test-run sample
         invalidateLibrary(); refreshSubs(); refreshRuleProvidersLater(); diff(d)
     }
 
@@ -381,6 +383,7 @@ class CoreEngine(
     override suspend fun deleteSubscription(id: String) {
         val c = core ?: return if (mockData) fallback.deleteSubscription(id) else throw noCore()
         withContext(io) { wrap { c.deleteSubscription(id) } }
+        scriptSamples?.delete(id)
         invalidateLibrary()
         refreshSubs()
     }
@@ -428,6 +431,25 @@ class CoreEngine(
         return run?.let(::scriptRun)
     }
 
+    /** §26.b test-run samples (raw bodies), next to core's data. */
+    private val scriptSamples: ScriptSamples? = dataDir?.let { ScriptSamples(java.io.File(it, "script-samples")) }
+
+    /**
+     * §26.b `testOverrideScript`: runs [source] on the subscription's raw body without saving. Sample: the body cached at
+     * import / update ([ScriptSamples]); when there is none, the subscription is fetched once (a local profile imported
+     * before the cache existed has no source → `subscription_invalid`). A failing script is in the result, not thrown.
+     */
+    override suspend fun testOverrideScript(subscriptionId: String, source: String): OverrideScriptRun {
+        val c = core ?: return fallback.testOverrideScript(subscriptionId, source)
+        return withContext(io) {
+            val sample = scriptSamples?.read(subscriptionId) ?: run {
+                val url = wrap { c.subscriptionFetchUrl(subscriptionId) } ?: throw ZephyrException(ErrorCode.SUBSCRIPTION_INVALID, "local profile: no sample")
+                fetchOrThrow(url).body.also { scriptSamples?.write(subscriptionId, it) }
+            }
+            scriptRun(wrap(ErrorMapping.Call.TEST_OVERRIDE_SCRIPT) { c.testOverrideScript(source, sample) })
+        }
+    }
+
     /** The node library and subscription rules (layer 2) were rebuilt from the new effective body. */
     private suspend fun afterScriptChange() {
         invalidateLibrary()
@@ -444,6 +466,7 @@ class CoreEngine(
         ignoredKeys = r.ignoredKeys,
         durationMs = r.durationMs.toLong(),
         nodeCount = r.nodeCount,
+        diff = r.diff?.let(::diff),
     )
 
     override suspend fun setActiveSubscription(id: String): List<Subscription> {
