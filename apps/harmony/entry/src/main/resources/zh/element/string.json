@@ -741,6 +741,22 @@
       "value": "今日 %1$s"
     },
     {
+      "name": "kernel_failure_unavailable",
+      "value": "此设备不支持所选内核"
+    },
+    {
+      "name": "kernel_failure_unsupported",
+      "value": "部分节点需要 mihomo"
+    },
+    {
+      "name": "kernel_node_unsupported",
+      "value": "当前内核不支持"
+    },
+    {
+      "name": "kernel_use_mihomo",
+      "value": "改用 mihomo 连接"
+    },
+    {
       "name": "library_groups",
       "value": "策略组"
     },
@@ -1487,6 +1503,34 @@
     {
       "name": "subs_script_skipped_short",
       "value": "脚本已跳过"
+    },
+    {
+      "name": "subs_script_test",
+      "value": "试运行"
+    },
+    {
+      "name": "subs_script_test_diff",
+      "value": "节点 +%1$s −%2$s，规则变化 %3$s"
+    },
+    {
+      "name": "subs_script_test_failed",
+      "value": "试运行失败：%1$s"
+    },
+    {
+      "name": "subs_script_test_ignored",
+      "value": "未生效的设置：%1$s"
+    },
+    {
+      "name": "subs_script_test_logs",
+      "value": "脚本日志"
+    },
+    {
+      "name": "subs_script_test_no_sample",
+      "value": "无法获取订阅内容"
+    },
+    {
+      "name": "subs_script_test_ok",
+      "value": "试运行通过"
     },
     {
       "name": "subs_script_title",

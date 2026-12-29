@@ -593,6 +593,22 @@
       "value": "今日 %1$s"
     },
     {
+      "name": "kernel_failure_unavailable",
+      "value": "このデバイスは選択したコアに対応していません"
+    },
+    {
+      "name": "kernel_failure_unsupported",
+      "value": "一部のノードには mihomo が必要です"
+    },
+    {
+      "name": "kernel_node_unsupported",
+      "value": "このコアでは使用できません"
+    },
+    {
+      "name": "kernel_use_mihomo",
+      "value": "mihomo で接続"
+    },
+    {
       "name": "library_groups",
       "value": "ポリシーグループ"
     },
@@ -1335,6 +1351,34 @@
     {
       "name": "subs_script_skipped_short",
       "value": "スクリプトをスキップ"
+    },
+    {
+      "name": "subs_script_test",
+      "value": "テスト実行"
+    },
+    {
+      "name": "subs_script_test_diff",
+      "value": "ノード +%1$s −%2$s、ルール変更 %3$s"
+    },
+    {
+      "name": "subs_script_test_failed",
+      "value": "テスト失敗：%1$s"
+    },
+    {
+      "name": "subs_script_test_ignored",
+      "value": "適用されない設定：%1$s"
+    },
+    {
+      "name": "subs_script_test_logs",
+      "value": "スクリプトログ"
+    },
+    {
+      "name": "subs_script_test_no_sample",
+      "value": "サブスクリプションを読み込めません"
+    },
+    {
+      "name": "subs_script_test_ok",
+      "value": "テスト成功"
     },
     {
       "name": "subs_script_title",
