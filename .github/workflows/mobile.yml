@@ -424,6 +424,13 @@ jobs:
         working-directory: apps/android
         # zephyr.versionCode：P1-1 规则，build number = run_number；app/build.gradle.kts 读取前不生效。
         run: ./gradlew --no-daemon -Pzephyr.rust=true -Pzephyr.strict16k=true -Pzephyr.versionCode=${{ github.run_number }} assembleRelease bundleRelease
+      - name: Release 按 ABI 分包（单独一次 assembleRelease；AGP 不允许 splits 与 bundle 同次构建）
+        if: ${{ !inputs.record_android_snapshots }}
+        working-directory: apps/android
+        run: |
+          ./gradlew --no-daemon -Pzephyr.rust=true -Pzephyr.strict16k=true -Pzephyr.splitAbi=true -Pzephyr.versionCode=${{ github.run_number }} assembleRelease
+          ls app/build/outputs/apk/release/
+          for abi in arm64-v8a x86_64 universal; do ls app/build/outputs/apk/release/*-$abi-*.apk >/dev/null || { echo "missing $abi apk"; exit 1; }; done
       - name: 上传 debug APK（给 android-16k 任务复用，不重编）
         if: ${{ !inputs.record_android_snapshots }}
         uses: actions/upload-artifact@v4
