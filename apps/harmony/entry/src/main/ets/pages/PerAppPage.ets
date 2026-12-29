@@ -48,7 +48,12 @@ export struct PerAppPage {
       this.apps = c.apps.slice();
     }));
     this.subs.push(svc.engine.connectionState().subscribe((c: ConnectionState) => {
-      this.connected = c.status === ConnectionStatus.CONNECTED || c.status === ConnectionStatus.CONNECTING;
+      const now = c.status === ConnectionStatus.CONNECTED || c.status === ConnectionStatus.CONNECTING;
+      if (now && !this.connected) {
+        // 新连接按已保存的名单建：之前的“重新连接后生效”不再适用（CodeAnt #400）。
+        this.dirty = false;
+      }
+      this.connected = now;
     }));
   }
 

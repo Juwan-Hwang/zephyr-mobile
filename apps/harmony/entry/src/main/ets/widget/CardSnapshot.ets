@@ -91,10 +91,11 @@ export class CardSnapshots {
   /**
    * M3：VPN 扩展确认隧道在跑、而快照还是“未连接 / 连接中”（看门狗在 UI 进程被回收时重拉了隧道，UI 没来得及重写）：
    * 扩展推卡片前改成已连接（文案由扩展按当前语言取好传入；模式 / 出口未知，详情行留空，UI 回前台后重写完整快照）。
-   * 已是已连接，或 UI 正在连接 / 断开（busy，由 UI 收尾）→ 原样返回。
+   * 已是已连接 → 原样返回。“连接中”（busy，含 UI 写的重连中）同样改：隧道已在跑（CodeAnt #400：UI 被回收后会一直卡在连接中）。
+   * 用户断开时的竞态由调用方挡（意图已 inactive / 换代就不改）。
    */
   static running(s: CardSnapshot, connected: string, disconnect: string): CardSnapshot {
-    if (s.on || s.busy) {
+    if (s.on && !s.busy) {
       return s;
     }
     const c = CardSnapshots.decode(CardSnapshots.encode(s));

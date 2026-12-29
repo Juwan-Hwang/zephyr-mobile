@@ -51,7 +51,9 @@ export class ConnectionCoordinator {
     if (vpn !== undefined) {
       this.vpnSub = vpn.state().subscribe((s: VpnState) => this.onVpnState(s));
       this.settingsSub = engine.settings().subscribe((s: Settings) => {
-        if (this.lastOnDemand !== undefined && this.lastOnDemand !== s.onDemand) {
+        // 首次回放也同步（CodeAnt #400）：升级前写的意图没有 onDemand（按开处理），设置里是关时冷启动就要改过来。
+        // setOnDemand 在值相同 / 没在连时什么都不做。
+        if (this.lastOnDemand === undefined || this.lastOnDemand !== s.onDemand) {
           vpn.setOnDemand(s.onDemand);
           if (!s.onDemand) {
             this.cancelReconnect();

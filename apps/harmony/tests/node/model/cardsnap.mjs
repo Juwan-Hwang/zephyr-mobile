@@ -19,6 +19,7 @@ const off=new CardSnapshot(); off.detail='未连接'; off.toggleLabel='连接'; 
 const run=CardSnapshots.running(off,'已连接','断开连接');
 ok(run!==off&&run.on&&!run.busy&&run.title==='已连接'&&run.detail===''&&run.toggleLabel==='断开连接'&&run.today==='今日 1 MB'&&!off.on,'running fixes stale off, copy');
 ok(CardSnapshots.running(back,'x','y')===back,'already on: same object');
-const busy=new CardSnapshot(); busy.busy=true; ok(CardSnapshots.running(busy,'x','y')===busy,'busy left to UI');
+const busy=new CardSnapshot(); busy.busy=true; const rb=CardSnapshots.running(busy,'x','y'); ok(rb!==busy&&rb.on&&!rb.busy,'stuck connecting (UI recycled) fixed too');
+const onBusy=new CardSnapshot(); onBusy.on=true; onBusy.busy=true; ok(!CardSnapshots.running(onBusy,'x','y').busy,'on+busy cleared');
 ok(CardSnapshots.running(off,'','').title==='Zephyr','empty labels keep old');
 console.log(bad?'FAILED '+bad:'cardsnap OK'); process.exit(bad?1:0);
