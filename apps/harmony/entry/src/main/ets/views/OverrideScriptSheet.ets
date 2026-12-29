@@ -1,0 +1,274 @@
+/*
+ * 契约 §26：单个订阅的覆写脚本（对照 Android ui/subs/OverrideScriptSheet）。等宽编辑器；保存 = setOverrideScript（空 = 清除）。
+ * 脚本失败什么都不改：弹层留着原文，说明是哪类错误（override_invalid 的类别在这里本地化，引擎原文只进日志）。
+ * 最近一次更新跳过了脚本（overrideScriptStatus.ok = false）时，弹层先用红色卡片说明，并列出脚本最近的 warn / error 行。
+ * 代码在任何语言（含 RTL）下都从左到右排。
+ */
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { AppServices } from '../app/AppServices';
+import { ZTheme } from '../common/Theme';
+import { ZBtn } from '../common/ZButtonMods';
+import {
+  OverrideSaveFailure, OverrideScriptErrorKind, OverrideScriptLog, OverrideScriptRun, OverrideScripts, Subscription
+} from '../engine/Model';
+import { ZephyrError } from '../engine/ZephyrEngine';
+
+const DOMAIN: number = 0x0000;
+const TAG: string = 'ZephyrScript';
+
+export const SCRIPT_EDITOR_ID: string = 'subs_script_editor';
+export const SCRIPT_SAVE_ID: string = 'subs_script_save';
+export const SCRIPT_CLEAR_ID: string = 'subs_script_clear';
+
+/** §26.a 类别 → 文案（同 Android kindText）。 */
+export function scriptKindText(k: OverrideScriptErrorKind): Resource {
+  switch (k) {
+    case OverrideScriptErrorKind.SYNTAX:
+      return $r('app.string.subs_script_err_syntax');
+    case OverrideScriptErrorKind.RUNTIME:
+      return $r('app.string.subs_script_err_runtime');
+    case OverrideScriptErrorKind.TIMEOUT:
+      return $r('app.string.subs_script_err_timeout');
+    case OverrideScriptErrorKind.MEMORY:
+      return $r('app.string.subs_script_err_memory');
+    case OverrideScriptErrorKind.BAD_RETURN:
+      return $r('app.string.subs_script_err_bad_return');
+    case OverrideScriptErrorKind.REJECTED:
+      return $r('app.string.subs_script_err_rejected');
+    case OverrideScriptErrorKind.TOO_LARGE:
+      return $r('app.string.subs_script_err_too_large');
+    case OverrideScriptErrorKind.INVALID_OUTPUT:
+      return $r('app.string.subs_script_err_invalid_output');
+    default:
+      return $r('app.string.subs_script_err_unsupported');
+  }
+}
+
+@ComponentV2
+export struct OverrideScriptSheet {
+  /** 打开时的订阅（弹层关闭动画期间保留上一个由父组件负责）。 */
+  @Param sub: Subscription | undefined = undefined;
+  /** 最近一次物化的执行记录（undefined = 没有脚本）。 */
+  @Param status: OverrideScriptRun | undefined = undefined;
+  @Event onDismiss: () => void = () => {};
+  /** 保存 / 清除成功：父组件提示并刷新状态。 */
+  @Event onChanged: (cleared: boolean) => void = (cleared: boolean) => {};
+
+  @Local text: string = '';
+  @Local original: string = '';
+  @Local loaded: boolean = false;
+  @Local busy: boolean = false;
+  @Local error: string = '';
+  @Local theme: ZTheme = ZTheme.shared();
+
+  aboutToAppear(): void {
+    this.load();
+  }
+
+  private load(): void {
+    const s = this.sub;
+    if (s === undefined) {
+      return;
+    }
+    this.loaded = false;
+    this.error = '';
+    AppServices.get().engine.overrideScript(s.id).then((src: string | undefined) => {
+      this.text = src ?? '';
+      this.original = src ?? '';
+      this.loaded = true;
+    }).catch(() => {
+      this.text = '';
+      this.original = '';
+      this.loaded = true;
+    });
+  }
+
+  private str(r: Resource): string {
+    try {
+      return this.getUIContext().getHostContext()!.resourceManager.getStringSync(r.id);
+    } catch (e) {
+      return '';
+    }
+  }
+
+  private errorText(e: Object): string {
+    const z = ZephyrError.from(e);
+    switch (OverrideScripts.saveFailure(z.code, z.message)) {
+      case OverrideSaveFailure.KIND: {
+        const kind = this.str(scriptKindText(OverrideScripts.kindFromMessage(z.message)!));
+        try {
+          return this.getUIContext().getHostContext()!.resourceManager
+            .getStringSync($r('app.string.subs_script_save_failed_reason').id, kind);
+        } catch (err) {
+          return kind;
+        }
+      }
+      case OverrideSaveFailure.RELOAD:
+        return this.str($r('app.string.local_proxy_apply_failed'));
+      default:
+        return this.str($r('app.string.subs_script_save_failed'));
+    }
+  }
+
+  private dirty(): boolean {
+    return this.loaded && this.text !== this.original;
+  }
+
+  private save(source: string): void {
+    const s = this.sub;
+    if (s === undefined || this.busy) {
+      return;
+    }
+    this.busy = true;
+    this.error = '';
+    AppServices.get().engine.setOverrideScript(s.id, source).then(() => {
+      this.original = source;
+      this.busy = false;
+      this.onChanged(OverrideScripts.normalized(source) === undefined);
+      this.onDismiss();
+    }).catch((e: Object) => {
+      hilog.warn(DOMAIN, TAG, 'setOverrideScript failed: %{public}s', ZephyrError.from(e).message);
+      this.error = this.errorText(e);
+      this.busy = false;
+    });
+  }
+
+  @Builder
+  header() {
+    Row() {
+      Text($r('app.string.common_cancel'))
+        .fontSize(16)
+        .fontColor($r('app.color.screen_t2'))
+        .constraintSize({ minWidth: 48, minHeight: 48 })
+        .padding(12)
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .onClick(() => this.onDismiss())
+      Text($r('app.string.subs_script_title'))
+        .fontSize(17)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.screen_t1'))
+        .textAlign(TextAlign.Center)
+        .maxLines(1)
+        .layoutWeight(1)
+      Text($r('app.string.subs_script_save'))
+        .id(SCRIPT_SAVE_ID)
+        .fontSize(16)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.dirty() && !this.busy ? this.theme.accentColor() : $r('app.color.screen_t4'))
+        .constraintSize({ minWidth: 48, minHeight: 48 })
+        .padding(12)
+        .textAlign(TextAlign.Center)
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .enabled(this.dirty() && !this.busy)
+        .onClick(() => this.save(this.text))
+    }
+    .width('100%')
+    .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+  }
+
+  /** §26.b：最近一次更新跳过了脚本（其余照常更新）：类别 + 脚本自己最近的 warn / error 行。 */
+  @Builder
+  skippedCard(st: OverrideScriptRun) {
+    Column({ space: 4 }) {
+      Row({ space: 8 }) {
+        Circle().width(7).height(7).fill($r('app.color.screen_red'))
+        Text($r('app.string.subs_script_skipped'))
+          .fontSize(16)
+          .fontColor($r('app.color.screen_red_text'))
+      }
+      if (st.error !== undefined) {
+        Text(scriptKindText(st.error))
+          .fontSize(13)
+          .fontColor($r('app.color.screen_t2'))
+      }
+      if (OverrideScripts.problemLines(st).length > 0) {
+        Text($r('app.string.subs_script_last_error'))
+          .fontSize(13)
+          .fontColor($r('app.color.screen_t3'))
+          .margin({ top: 4 })
+        ForEach(OverrideScripts.problemLines(st), (l: OverrideScriptLog) => {
+          Text(l.message)
+            .fontSize(12)
+            .fontFamily('monospace')
+            .fontColor($r('app.color.screen_t2'))
+            .maxLines(3)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .direction(Direction.Ltr)
+        }, (l: OverrideScriptLog, i: number) => String(i))
+      }
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .padding(14)
+    .borderRadius(16)
+    .backgroundColor('#1AFF3B30')
+  }
+
+  build() {
+    Column({ space: 0 }) {
+      this.header()
+      Scroll() {
+        Column({ space: 10 }) {
+          if (this.sub !== undefined) {
+            Text(this.sub.name)
+              .fontSize(13)
+              .fontColor($r('app.color.screen_t3'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .padding({ left: 6, right: 6 })
+          }
+          if (this.status !== undefined && !this.status.ok) {
+            this.skippedCard(this.status)
+          }
+          TextArea({ text: this.text, placeholder: OverrideScripts.PLACEHOLDER })
+            .id(SCRIPT_EDITOR_ID)
+            .fontFamily('monospace')
+            .fontSize(13)
+            .fontColor($r('app.color.screen_t1'))
+            .placeholderColor($r('app.color.screen_t3'))
+            .placeholderFont({ size: 13, family: 'monospace' })
+            .caretColor(this.theme.accentColor())
+            .backgroundColor($r('app.color.screen_s2'))
+            .borderRadius(16)
+            .padding(14)
+            .constraintSize({ minHeight: 240 })
+            .width('100%')
+            .direction(Direction.Ltr)
+            .enableAutoFill(false)
+            .enabled(this.loaded && !this.busy)
+            .accessibilityText($r('app.string.subs_script_title'))
+            .onChange((v: string) => {
+              this.text = v;
+              this.error = '';
+            })
+          if (this.error.length > 0) {
+            Text(this.error)
+              .fontSize(13)
+              .fontColor($r('app.color.screen_red_text'))
+              .padding({ left: 6, right: 6 })
+          }
+          Text($r('app.string.subs_script_hint'))
+            .fontSize(13)
+            .fontColor($r('app.color.screen_t3'))
+            .padding({ left: 6, right: 6 })
+          if (this.original.length > 0) {
+            Button($r('app.string.subs_script_clear'))
+              .id(SCRIPT_CLEAR_ID)
+              .attributeModifier(ZBtn.danger())
+              .width('100%')
+              .enabled(!this.busy)
+              .onClick(() => this.save(''))
+          }
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+        .padding({ left: 16, right: 16, top: 4, bottom: 24 })
+      }
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+      .align(Alignment.Top)
+    }
+    .width('100%')
+    .height('100%')
+  }
+}

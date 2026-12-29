@@ -42,7 +42,11 @@ export enum CoreCall {
   TEST_GROUP = 'testGroup',
   /** 启动时读的两个（遇 Corrupt 平台先 rebuildFromSubscriptions 一次，仍失败才报 internal）。 */
   NODE_INDEX = 'nodeIndex',
-  RULE_STATS = 'ruleStats'
+  RULE_STATS = 'ruleStats',
+  /** §26.e：`Invalid` 且消息含 `override_invalid:` → override_invalid。 */
+  SET_OVERRIDE_SCRIPT = 'setOverrideScript',
+  /** §26.e：`testOverrideScript` 的样本无效 → subscription_invalid（SubscriptionInvalid 本来就映射到它）。 */
+  TEST_OVERRIDE_SCRIPT = 'testOverrideScript'
 }
 
 const KINDS: CoreErrorKind[] = [
@@ -87,6 +91,9 @@ export class CoreErrors {
         if (call === CoreCall.TEST_RULE || call === CoreCall.OVERRIDE_HOST || call === CoreCall.CONNECTION_TRACE ||
           call === CoreCall.SET_SCENE_NODE_FILTER) {
           return ErrorCode.RULE_INPUT_INVALID;
+        }
+        if (call === CoreCall.SET_OVERRIDE_SCRIPT && message.indexOf('override_invalid:') >= 0) {
+          return ErrorCode.OVERRIDE_INVALID;
         }
         return ErrorCode.INTERNAL;
       case CoreErrorKind.CORRUPT:

@@ -1,7 +1,8 @@
 import {
   CommandSuggestion, ConnectionInfo, ConnectionState, ConnectionStatus, ConnectionTrace, defaultSettings, ErrorCode,
   ExitChange, ImportItem, ImportPayload, ImportSource, LATENCY_TIMEOUT, LatencyUpdate, LogLevel, LogLine, NetworkKind,
-  NodeDetail, NodeFilterPreview, NodeFunnel, NodeId, NodeIndex, NodePage, NodeQueryResult, NodeSummary, PolicyGroup, ProxyMode, RuleStats,
+  NodeDetail, NodeFilterPreview, NodeFunnel, NodeId, NodeIndex, NodePage, NodeQueryResult, NodeSummary, OverrideScriptRun,
+  PolicyGroup, ProxyMode, RuleStats,
   RuleTrace, ScanProgress, Scene, SceneException, SceneFailoverNotice, SceneKind, SceneSource, Settings, StorageInfo, Subscription,
   SubscriptionDiff, SubscriptionsSummary, TraceOverride, TraceTarget, TrafficSample, UsageSummary, copySettings
 } from './Model';
@@ -957,6 +958,23 @@ export class MockEngine implements ZephyrEngine {
 
   redactDiagnostic(text: string): string {
     return Diagnostics.fallbackRedact(text);
+  }
+
+  // §26：演示引擎没有脚本运行时，入口隐藏（同 Android ZephyrEngine 默认实现）。
+  overrideScriptSupported(): boolean {
+    return false;
+  }
+
+  async overrideScript(subscriptionId: string): Promise<string | undefined> {
+    return undefined;
+  }
+
+  async overrideScriptStatus(subscriptionId: string): Promise<OverrideScriptRun | undefined> {
+    return undefined;
+  }
+
+  async setOverrideScript(subscriptionId: string, source: string | undefined): Promise<OverrideScriptRun | undefined> {
+    throw new ZephyrError(ErrorCode.OVERRIDE_INVALID, 'override_invalid: unsupported: no script engine');
   }
 
   private logRuntimeNotes(id: string): void {
