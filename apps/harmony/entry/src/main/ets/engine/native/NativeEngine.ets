@@ -1234,12 +1234,14 @@ export class NativeEngine implements ZephyrEngine {
 
   /**
    * 回滚场景（§16.b③）：有原节点 → 写回节点，再写回原来源（applySceneChange 会把来源改成 manual，HeyDeer #367）。
-   * 首次选择（原来没有节点）核心没有“清空选择”的接口：只能写回来源，新节点仍留在核心里（待 core 补 API，见 #367 回复）。
+   * 首次选择（原来没有节点）→ clearSceneSelection 清回未选（#380），再写回原来源。
    */
   private restoreScene(sceneId: string, prev: bigint | null | undefined, old: CoreScene | undefined): void {
     const c = this.requireCore();
     if (prev !== undefined && prev !== null) {
       c.applySceneChange(sceneId, prev, this.clock());
+    } else {
+      c.clearSceneSelection(sceneId);
     }
     if (old !== undefined) {
       // Quiet：setSceneSource(Auto) 会立刻换到最优节点，回滚不该触发（#359）
