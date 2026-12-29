@@ -36,6 +36,14 @@
 - index.d.ts 里 86 个函数 / 类 / 方法名都出现在 .so 的字符串表里；`tsc --strict` 通过。
 - `node tools/check-contract-exports.mjs`：`contract covers all 84 UniFFI exports and 60 types; core-ohos 132 napi exports consistent with index.d.ts`。
 
+### feature script / unlock（契约 §26.f / §24.e，2026-12-29）
+
+默认不带（CI 的 ohos 作业不保证 libclang / cmake / rustc ≥ 1.91）。打开：
+`ZEPHYR_OHOS_FEATURES=script,unlock CARGO_TARGET_DIR=/tmp/core-ohos-target apps/harmony/native/core-ohos/build.sh`。
+- `script`：rquickjs-sys 走 bindgen，要 libclang（`LIBCLANG_PATH`，沙箱用 `$OHOS_TOOLS/llvm19-root`；`libclang-19.so.19` 须在其 `usr/lib/aarch64-linux-gnu/`）；clash-prism-script 要 rustc ≥ 1.91，脚本在默认工具链更旧时切 `RUSTUP_TOOLCHAIN=1.92.0`。
+- `unlock`：aws-lc-sys 对 ohos 只能走 CMake 构建器。要真 cmake 二进制（pip 包的 `bin/cmake` 是 Python 包装，脚本改用 `cmake/data/bin`）和 ninja；工具链文件由 `CMAKE_TOOLCHAIN_FILE_aarch64_unknown_linux_ohos` 给（OHOS_NDK_HOME 不能去掉，napi-build-ohos 要它）。混合 NDK 没有 `build/cmake` 时，脚本在 `native/build/ohos-native` 拼一份（复制 SDK 的 `build/cmake`，llvm / sysroot 链到混合 NDK）。
+- 两者都开时 `libcore_ohos.so` 约 12.6 MB（不开约 4.3 MB）；check-ohos-so PASS。ArkTS 侧按 typeof 判断，.so 不带时 `overrideScriptSupported()` / `unlockAvailable()` 为 false，入口整体隐藏。
+
 ## 主机测试
 
 `CARGO_TARGET_DIR=/tmp/core-ohos-host apps/harmony/native/core-ohos/host-test.sh`：同一份 napi 代码编成主机 `.node`，Node.js 22 加载，`node --test` 跑 6 组：d.ts 声明的名字全部导出；顶层函数；mock 建库 → 查询 → bigint id → 延迟 → 场景 → 错误前缀；进度回调阶段字符串与取消；订阅导入 → `setActiveSubscription` → `runtimeConfigNotes` → `runtimeConfig`（含枚举入参校验）→ 删除；`MihomoClient` 连不上时 Promise 拒绝。结果 6/6 通过（连跑 3 次）。
