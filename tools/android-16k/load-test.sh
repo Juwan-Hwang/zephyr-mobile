@@ -25,6 +25,18 @@ apk=${1:?apk}; probe=${2:?probe}
 PKG=${PKG:-com.juwanh.zephyr}
 fail=0; err() { echo "::error::$*"; fail=1; }
 adb wait-for-device
+# 模拟器偶发 system_server 重启（cmd: Failure calling service activity: Broken pipe）。
+# 每次和框架打交道前先等开机完成且 activity / package 服务可用。
+wait_framework() {
+  for _ in $(seq 1 90); do
+    if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] \
+       && adb shell service check activity 2>/dev/null | grep -q ": found" \
+       && adb shell service check package 2>/dev/null | grep -q ": found"; then return 0; fi
+    sleep 2
+  done
+  echo "::warning::等 180 秒框架仍未就绪"
+}
+wait_framework
 
 ps=$(adb shell getconf PAGE_SIZE | tr -d '\r')
 abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
@@ -63,11 +75,28 @@ adb logcat -c || true
 comp=$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$PKG" | tr -d '\r' | tail -1)
 echo "launcher: $comp"
 case $comp in "$PKG"/*) ;; *) err "解析不到 $PKG 的启动 Activity";; esac
-adb shell am start -W -n "$comp" | tr -d '\r' | tee /tmp/am.txt || true
-grep -q "^Status: ok" /tmp/am.txt || err "启动 Activity 失败"
-sleep 15
-pid=$(adb shell pidof "$PKG" | tr -d '\r' || true)
-if [ -z "$pid" ]; then
+# 启动 + 15 秒存活检查；框架重启（Broken pipe / system_server 重拉会连带杀掉 App）属模拟器问题，最多重试 3 次
+pid=""; launched=0
+for attempt in 1 2 3; do
+  wait_framework
+  adb shell am start -W -n "$comp" 2>&1 | tr -d '\r' | tee /tmp/am.txt || true
+  if ! grep -q "^Status: ok" /tmp/am.txt; then
+    echo "::warning::第 $attempt 次启动未返回 Status: ok，等框架后重试"; sleep 5; continue
+  fi
+  launched=1
+  boot0=$(adb shell cat /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '\r' || true)
+  ss0=$(adb shell pidof system_server 2>/dev/null | tr -d '\r' || true)
+  sleep 15
+  pid=$(adb shell pidof "$PKG" | tr -d '\r' || true)
+  ss1=$(adb shell pidof system_server 2>/dev/null | tr -d '\r' || true)
+  [ -n "$pid" ] && break
+  if [ "$ss0" != "$ss1" ] || [ "$boot0" != "$(adb shell cat /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '\r')" ]; then
+    echo "::warning::第 $attempt 次：期间 system_server 重启（$ss0 → $ss1），App 被连带结束，属模拟器问题，重试"; adb logcat -c || true; continue
+  fi
+  break
+done
+[ $launched = 1 ] || err "启动 Activity 失败（重试 3 次）"
+if [ $launched = 1 ] && [ -z "$pid" ]; then
   # 被 lowmemorykiller 杀属模拟器内存问题：.so 已在上面逐个 dlopen 通过，下面的 logcat 检查仍会抓加载错误，这里只告警不判失败
   if adb logcat -d | grep -E "lowmemorykiller: Kill '$PKG'"; then
     echo "::warning::进程是被 lowmemorykiller 杀的（模拟器内存不足，属基础设施问题，不是 .so 加载失败），不判失败"
