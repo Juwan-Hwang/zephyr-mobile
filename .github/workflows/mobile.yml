@@ -192,9 +192,8 @@ jobs:
           export CXX_aarch64_unknown_linux_ohos=$OHOS_LLVM_BIN/aarch64-unknown-linux-ohos-clang++
           export AR_aarch64_unknown_linux_ohos=$OHOS_LLVM_BIN/llvm-ar
           cargo build --lib --target aarch64-unknown-linux-ohos --no-default-features
-      - name: core-mobile + unlock → aarch64-unknown-linux-ohos（契约 §24.e：探测 aws-lc-sys 交叉编译；core-ohos 默认不开 unlock，本步不阻塞）
+      - name: core-mobile + unlock → aarch64-unknown-linux-ohos（契约 §24.d：aws-lc-sys 交叉编译；core-ohos 默认不开 unlock）
         working-directory: core-mobile
-        continue-on-error: true
         run: |
           export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_LINKER=$OHOS_LLVM_BIN/aarch64-unknown-linux-ohos-clang
           export CC_aarch64_unknown_linux_ohos=$OHOS_LLVM_BIN/aarch64-unknown-linux-ohos-clang

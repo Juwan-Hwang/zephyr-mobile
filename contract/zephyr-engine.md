@@ -1112,7 +1112,7 @@ int   zm_probe_listener_close(const char* id)                            // 1 = 
 - **iOS**：监听开在 NE 里（libzmihomo 只链进 PacketTunnel；只做转发，内存小，同 §14.z④），App 经 provider message 控制：
   `probeOpen(defFile)` → `{port,user,pass,id}`（定义写 App Group 文件，避免大消息）；`probeClose(id)`。Rust 探测在 App 进程（`ZephyrCore` 静态库，PacketTunnel 不链接 core-mobile，见 24.e）。隧道未连接时先不提供解锁检测（同 §14.w），按钮禁用并提示「连接后可检测」；第二期再考虑把 libzmihomo 链进 App。
 - **Android**：监听在 VPN 进程（出站沿用自身包排除 / protect），经现有 IPC 拿到 `{port,user,pass,id}`；`UnlockRunner` 在 App 进程。
-- **鸿蒙**：core-ohos 依赖 core-mobile 时 `default-features = false`，**`unlock` 默认不编进 libcore_ohos**；aws-lc-sys 对 aarch64-unknown-linux-ohos 的交叉编译尚未验证。D 需要时在 core-ohos 打开 `features = ["unlock"]` 并在 OHOS 工具链上验证；编不过则请桌面端给 zephyr-unlock 加 `default-features = false`（改 Zephyr 仓库，需用户同意）。出站已由 `zm_set_socket_hook` 覆盖。
+- **鸿蒙**：core-ohos 依赖 core-mobile 时 `default-features = false`，**`unlock` 默认不编进 libcore_ohos**。CI ohos 作业已验证 `--no-default-features --features unlock` 可交叉编译到 aarch64-unknown-linux-ohos（aws-lc-sys 走 CMake；须设 `CMAKE_TOOLCHAIN_FILE_aarch64_unknown_linux_ohos=$OHOS_NDK_HOME/build/cmake/ohos.toolchain.cmake`，因为 aws-lc-sys 默认按 `$OHOS_NDK_HOME/native/...` 找，而本仓库的 OHOS_NDK_HOME 已指向 native 目录）。D 需要时在 core-ohos 打开 `features = ["unlock"]`、在 core-ohos/build.sh 加上述变量，并在真机验证。出站已由 `zm_set_socket_hook` 覆盖。
 - UI：verdict 用状态文字 + 颜色（不只靠颜色，§18）；`basis` 为 officialList / inferred 时标「推断」；`ruleStale` 弱化并提示「规则可能已过期」；`evidence` 放在折叠的详情里（不脱敏，均为公开服务的地址与状态码，不含凭据）。
 - Logo：桌面 `crates/unlock` 附带的品牌图标是各品牌商标，**不受 Zephyr MIT 许可覆盖**；复制时连同 SOURCES.md 一起带上，THIRD_PARTY_NOTICES 注明「名义性使用、无关联」，遵守其展示规则。上架前由用户决定是否使用，否则用中性字母图标。
 
