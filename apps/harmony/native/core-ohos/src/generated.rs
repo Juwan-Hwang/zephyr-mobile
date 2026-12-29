@@ -1754,7 +1754,7 @@ pub fn override_script_supported() -> Result<bool> {
     Ok(r)
 }
 
-// ── MobileCore（73 个方法）──
+// ── MobileCore（74 个方法）──
 #[napi]
 impl JsMobileCore {
     /// 由全部订阅重建节点库，返回与旧库的差异（"+1,204 节点 −318 节点"）。
@@ -2233,6 +2233,15 @@ impl JsMobileCore {
         let source = scene_source_from_js(&source)?;
         let r = self.inner.set_scene_source_quiet(scene_id, source).map_err(to_napi)?;
         Ok(r)
+    }
+
+    /// 清空场景选择，回到"未选"（回滚用：首次选择失败时没有原节点可恢复，`applySceneChange` 不接受空）。
+    /// 选中节点、热备与出口回填一并清空；来源不动（平台另用 `setSceneSourceQuiet` 恢复）。返回原选中节点。
+    /// 原来有选择时重新生成覆写层（该场景不再接管应用域名）；平台已连接时按需重写配置并 reloadConfig。
+    #[napi]
+    pub fn clear_scene_selection(&self, scene_id: String) -> Result<Option<BigInt>> {
+        let r = self.inner.clear_scene_selection(scene_id).map_err(to_napi)?;
+        Ok(r.map(|v| BigInt::from(v)))
     }
 
     /// §15.h 预览节点过滤："22 个中 14 个支持 4K"；当前节点不满足时给出最快的满足候选与出口变化。

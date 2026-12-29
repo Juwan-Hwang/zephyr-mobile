@@ -399,6 +399,7 @@ record SceneFailover { failed: NodeRow, failureCount: UInt32, apply: SceneApply 
 - 鸿蒙关闭 mihomo 回环检测：它用 netlink 列网卡，OHOS 上报 `netlinkrib: permission denied`。mihomo 在库加载（Go init）时读环境变量，所以 native 层须在 dlopen `libzmihomo.so` **之前** `setenv("DISABLE_LOOPBACK_DETECTOR", "1", 1)`；防回环改由 `zm_set_socket_hook` 逐 socket 绑物理网络负责。
 - 全局出口（§1 setGlobalNode）：核心 `previewGlobalChange(nodeId) -> ExitChange`（sceneId=null，影响全部应用）、`setGlobalNode(nodeId) -> SceneApply`（group 恒为 "GLOBAL"；节点此前不在配置里时 needsReload）、`globalNode()`、`clearGlobalNode() -> NodeId?`（回滚用：首次设置失败时没有原节点可恢复，清空并返回原出口）。平台：needsReload 先重写配置并 reloadConfig，然后**总是** selectInGroup("GLOBAL", member)。
 - 场景来源回滚：`setSceneSourceQuiet(sceneId, source)` 只记录来源，不触发 Auto 换点（`setSceneSource(Auto)` 会立即换到最优节点，不能用来回滚）。
+- 场景选择回滚（2026-12-29 追加，答 D #367）：`clearSceneSelection(sceneId) -> NodeId?` 把场景清回"未选"（选中节点、热备、出口回填清空，来源不动），返回原选中节点；场景不存在报 Invalid / NotFound（同 `applySceneChange`）。首次 `applySceneChange` 失败（`previous == null`）时用它回滚，再 `setSceneSourceQuiet(原来源)`；已连接时平台重写配置并 reloadConfig。
 - 今日用量（§2 usageToday，iOS）：扩展按 mihomo 累计计数写 App Group/core/usage.json（UsageLedger：24 小时桶、在线毫秒，计数器归零按重启处理，跨天清零），App 只读；regionsToday = 当前各场景/全局出口的不同地区数；fastestLatencyMs = 24 h 内最快节点。
 - 命令搜索（§9）：平台用真实引擎实现同一套规则（testRule / queryNodes / fastestNodes），不再依赖 mock。
 - 订阅规则层：核心在导入/更新/删除订阅后自动把生效订阅（列表第一个，与运行配置同源）的 rules 编译为第 2 层"订阅规则"（rules/001.zr），MATCH 去向作为最终策略；第 1 层"Zephyr 覆写"恒存在（可为空），层序号稳定。此前订阅规则未进入 testRule / ruleStats，属缺陷。
