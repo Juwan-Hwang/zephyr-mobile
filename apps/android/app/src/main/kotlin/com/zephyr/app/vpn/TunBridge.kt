@@ -188,6 +188,7 @@ interface TunBridge {
         }
 
         private fun release() {
+            com.zephyr.engine.core.ActiveController.singbox = null // §27.d: its controller is gone with it
             Mihomo.singboxStop() // no-op when not running; callbacks stay valid until it returns (§30.a)
             Mihomo.setSingboxPlatform(null)?.let { android.util.Log.w("Zephyr", "zs_set_platform(NULL): $it") }
             pusher?.stop(); pusher = null
