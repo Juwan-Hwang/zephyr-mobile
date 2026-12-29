@@ -1725,6 +1725,142 @@
       "value": "Torlar"
     },
     {
+      "name": "unlock_available",
+      "value": "Elýeterli"
+    },
+    {
+      "name": "unlock_failed",
+      "value": "Barlag şowsuz"
+    },
+    {
+      "name": "unlock_group_ai",
+      "value": "AI"
+    },
+    {
+      "name": "unlock_group_streaming",
+      "value": "Akym"
+    },
+    {
+      "name": "unlock_hide_details",
+      "value": "Jikme-jiklikleri ýap"
+    },
+    {
+      "name": "unlock_inferred",
+      "value": "Çaklama"
+    },
+    {
+      "name": "unlock_none",
+      "value": "Entek barlanmady"
+    },
+    {
+      "name": "unlock_note_antigravity_account",
+      "value": "Antigravity Google hasabynyň ýurduny (policies.google.com/terms) hem, tor ýerleşişini hem barlaýar; bu ýerde diňe tor ýerleşişi barlanýar."
+    },
+    {
+      "name": "unlock_note_api_outside_list",
+      "value": "API soragy goýberdi, emma gyra serweriniň ýurdy resmi sanawda ýok."
+    },
+    {
+      "name": "unlock_note_api_outside_list_ban",
+      "value": "API soragy goýberdi, emma gyra serweriniň ýurdy resmi sanawda ýok; sanaw ýerine ýetirilende hasaplar togtadylyp bilner."
+    },
+    {
+      "name": "unlock_note_claude_code_install",
+      "value": "Gurnama salgysy Claude-yň ýükleme hostuna ugrukdyrýar; ony ulanmak Claude API-niň netijesine bagly."
+    },
+    {
+      "name": "unlock_note_codex_inherits_api",
+      "value": "OpenAI API ýoly barlanýar (API açarly Codex); ChatGPT bilen girilende Codex chatgpt.com arkaly işleýär, ony ChatGPT setiri barlaýar."
+    },
+    {
+      "name": "unlock_note_cursor_vendors",
+      "value": "Cursor modelleri model öndürijileriniň sanawlaryna görä gizleýär; takyk jogap üçin girilenden soňky modeller sanawy gerek."
+    },
+    {
+      "name": "unlock_note_gemini_api_no_key",
+      "value": "Açarsyz API sebit habar bermeýär; Google-yň ýurdy API sanawy bilen deňeşdirildi. Öz açaryňyz bilen generateContent-e bir gezek ýüzlenmek soňky jogaby berýär."
+    },
+    {
+      "name": "unlock_note_gemini_google_country",
+      "value": "Sebit — Google-yň özüniň Gemini sahypasynda belläp beren ýurdy; hasabyň ýurdy aýratyn kesgitlenýär."
+    },
+    {
+      "name": "unlock_note_github_trade",
+      "value": "GitHub IP we töleg ýazgylary boýunça karar berýär; anonim ýagdaýda diňe söwda çäklendirmeleri sanawy bilen deňeşdirip bolýar, Krym ýaly sebitleri ýurt kody bilen tapawutlandyryp bolmaýar."
+    },
+    {
+      "name": "unlock_note_grok_inferred",
+      "value": "grok.com jogap bermedi, şonuň üçin netije xAI ahyrky nokadynyň ret etmändigine esaslanýar; bu nokadyň ret ediş jogaby (403 teksti) ret edilen sebitden entek görülmedi, Gonkong we Makao çykyşlary hem 401 gaýtardy (tassyklanmadyk)."
+    },
+    {
+      "name": "unlock_note_ios_datacenter",
+      "value": "Ahyrky nokat bu çykyşy maglumat merkeziniň salgysy (type=dc) hökmünde kesgitledi; programmanyň ony ret edýändigi tassyklanmadyk."
+    },
+    {
+      "name": "unlock_note_tiktok_store",
+      "value": "store_region — TikTok-yň dükan sebiti; girilmedik ýagdaýda salgynyň ýerleşýän ýerinden tapawutlanyp biler."
+    },
+    {
+      "name": "unlock_note_xai_refusal",
+      "value": "xAI ahyrky nokady sebit boýunça ret ediş tekstini gaýtardy."
+    },
+    {
+      "name": "unlock_partial",
+      "value": "Bölekleýin elýeterli"
+    },
+    {
+      "name": "unlock_reason_blocked",
+      "value": "Petiklendi"
+    },
+    {
+      "name": "unlock_reason_network",
+      "value": "Birigip bolmady"
+    },
+    {
+      "name": "unlock_reason_originals",
+      "value": "Diňe öz önümleri"
+    },
+    {
+      "name": "unlock_reason_timeout",
+      "value": "Wagt gutardy"
+    },
+    {
+      "name": "unlock_rerun",
+      "value": "Gaýtadan barla"
+    },
+    {
+      "name": "unlock_restricted",
+      "value": "Elýeterli däl"
+    },
+    {
+      "name": "unlock_rule_stale",
+      "value": "Düzgün köne bolmagy mümkin"
+    },
+    {
+      "name": "unlock_run",
+      "value": "Barla"
+    },
+    {
+      "name": "unlock_running",
+      "value": "Barlanýar…"
+    },
+    {
+      "name": "unlock_show_details",
+      "value": "Jikme-jiklikleri görkez"
+    },
+    {
+      "name": "unlock_stop",
+      "value": "Togta"
+    },
+    {
+      "name": "unlock_title",
+      "value": "Elýeterlilik barlagy"
+    },
+    {
+      "name": "unlock_undetermined",
+      "value": "Kesgitlenmedi"
+    },
+    {
       "name": "widget_description",
       "value": "Birikme ýagdaýy, tizlik we ssenariýler"
     },

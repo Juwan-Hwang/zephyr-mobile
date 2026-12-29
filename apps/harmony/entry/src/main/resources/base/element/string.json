@@ -1881,6 +1881,142 @@
       "value": "Networks"
     },
     {
+      "name": "unlock_available",
+      "value": "Available"
+    },
+    {
+      "name": "unlock_failed",
+      "value": "Check failed"
+    },
+    {
+      "name": "unlock_group_ai",
+      "value": "AI"
+    },
+    {
+      "name": "unlock_group_streaming",
+      "value": "Streaming"
+    },
+    {
+      "name": "unlock_hide_details",
+      "value": "Hide details"
+    },
+    {
+      "name": "unlock_inferred",
+      "value": "Inferred"
+    },
+    {
+      "name": "unlock_none",
+      "value": "Not checked yet"
+    },
+    {
+      "name": "unlock_note_antigravity_account",
+      "value": "Antigravity checks both the Google account's country (policies.google.com/terms) and the network location; only the network location is tested here."
+    },
+    {
+      "name": "unlock_note_api_outside_list",
+      "value": "The API let the request through, but the edge country is not on the official list."
+    },
+    {
+      "name": "unlock_note_api_outside_list_ban",
+      "value": "The API let the request through, but the edge country is not on the official list; accounts can be suspended when the list is enforced."
+    },
+    {
+      "name": "unlock_note_claude_code_install",
+      "value": "The install URL redirects to Claude's download host; using it goes through the Claude API's verdict."
+    },
+    {
+      "name": "unlock_note_codex_inherits_api",
+      "value": "Reads the OpenAI API route (Codex with an API key); signed in with ChatGPT, Codex goes through chatgpt.com, which the ChatGPT row checks."
+    },
+    {
+      "name": "unlock_note_cursor_vendors",
+      "value": "Cursor hides models by the model vendors' lists; the exact answer needs the model list after signing in."
+    },
+    {
+      "name": "unlock_note_gemini_api_no_key",
+      "value": "Without a key the API reports no region; Google's country was compared with the API list. One generateContent call with your own key gives the final answer."
+    },
+    {
+      "name": "unlock_note_gemini_google_country",
+      "value": "The region is the country Google itself assigned on the Gemini page; the account's country is decided separately."
+    },
+    {
+      "name": "unlock_note_github_trade",
+      "value": "GitHub decides by IP and billing records; anonymously only the trade-controls list can be compared, and regions such as Crimea cannot be told apart by country code."
+    },
+    {
+      "name": "unlock_note_grok_inferred",
+      "value": "grok.com gave no answer, so the verdict rests on the xAI endpoint not refusing; that endpoint's refusal branch (403 text) has not been seen from a refused region yet, and Hong Kong and Macau exits also returned 401 (unverified)."
+    },
+    {
+      "name": "unlock_note_ios_datacenter",
+      "value": "The endpoint classed this exit as a data-centre address (type=dc); whether the app refuses it is unverified."
+    },
+    {
+      "name": "unlock_note_tiktok_store",
+      "value": "store_region is TikTok's store region; signed out it can differ from where the address is."
+    },
+    {
+      "name": "unlock_note_xai_refusal",
+      "value": "The xAI endpoint returned its region-refusal text."
+    },
+    {
+      "name": "unlock_partial",
+      "value": "Partly available"
+    },
+    {
+      "name": "unlock_reason_blocked",
+      "value": "Blocked"
+    },
+    {
+      "name": "unlock_reason_network",
+      "value": "Couldn't connect"
+    },
+    {
+      "name": "unlock_reason_originals",
+      "value": "Originals only"
+    },
+    {
+      "name": "unlock_reason_timeout",
+      "value": "Timed out"
+    },
+    {
+      "name": "unlock_rerun",
+      "value": "Check again"
+    },
+    {
+      "name": "unlock_restricted",
+      "value": "Unavailable"
+    },
+    {
+      "name": "unlock_rule_stale",
+      "value": "Rule may be outdated"
+    },
+    {
+      "name": "unlock_run",
+      "value": "Check"
+    },
+    {
+      "name": "unlock_running",
+      "value": "Checking…"
+    },
+    {
+      "name": "unlock_show_details",
+      "value": "Show details"
+    },
+    {
+      "name": "unlock_stop",
+      "value": "Stop"
+    },
+    {
+      "name": "unlock_title",
+      "value": "Unlock check"
+    },
+    {
+      "name": "unlock_undetermined",
+      "value": "Unknown"
+    },
+    {
       "name": "widget_description",
       "value": "Connection status, speed, and scenes"
     },

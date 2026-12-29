@@ -1725,6 +1725,142 @@
       "value": "الشبكات"
     },
     {
+      "name": "unlock_available",
+      "value": "متاحة"
+    },
+    {
+      "name": "unlock_failed",
+      "value": "فشل الفحص"
+    },
+    {
+      "name": "unlock_group_ai",
+      "value": "الذكاء الاصطناعي"
+    },
+    {
+      "name": "unlock_group_streaming",
+      "value": "البث"
+    },
+    {
+      "name": "unlock_hide_details",
+      "value": "إخفاء التفاصيل"
+    },
+    {
+      "name": "unlock_inferred",
+      "value": "استنتاج"
+    },
+    {
+      "name": "unlock_none",
+      "value": "لم يُفحص بعد"
+    },
+    {
+      "name": "unlock_note_antigravity_account",
+      "value": "يتحقق Antigravity من بلد حساب Google ‏(policies.google.com/terms) ومن موقع الشبكة معًا؛ هنا يُفحص موقع الشبكة فقط."
+    },
+    {
+      "name": "unlock_note_api_outside_list",
+      "value": "سمحت واجهة API بالطلب، لكن بلد خادم الحافة ليس في القائمة الرسمية."
+    },
+    {
+      "name": "unlock_note_api_outside_list_ban",
+      "value": "سمحت واجهة API بالطلب، لكن بلد خادم الحافة ليس في القائمة الرسمية؛ قد تُعلَّق الحسابات عند تطبيق القائمة."
+    },
+    {
+      "name": "unlock_note_claude_code_install",
+      "value": "يعيد رابط التثبيت التوجيه إلى مضيف التنزيل الخاص بـ Claude؛ أما الاستخدام فيتبع نتيجة Claude API."
+    },
+    {
+      "name": "unlock_note_codex_inherits_api",
+      "value": "تم فحص مسار واجهة OpenAI البرمجية (Codex بمفتاح API)؛ عند تسجيل الدخول بحساب ChatGPT يمر Codex عبر chatgpt.com، ويفحصه صف ChatGPT."
+    },
+    {
+      "name": "unlock_note_cursor_vendors",
+      "value": "يخفي Cursor النماذج بحسب قوائم مزوّدي النماذج؛ الجواب الدقيق يتطلب قائمة النماذج بعد تسجيل الدخول."
+    },
+    {
+      "name": "unlock_note_gemini_api_no_key",
+      "value": "بدون مفتاح لا تذكر واجهة API منطقة؛ قورن بلد Google بقائمة الواجهة. استدعاء واحد لـ generateContent بمفتاحك يعطي الجواب النهائي."
+    },
+    {
+      "name": "unlock_note_gemini_google_country",
+      "value": "المنطقة هي البلد الذي حدّدته Google نفسها في صفحة Gemini؛ يُحدَّد بلد الحساب على حدة."
+    },
+    {
+      "name": "unlock_note_github_trade",
+      "value": "يقرر GitHub بحسب عنوان IP وسجلات الفوترة؛ دون تسجيل الدخول لا يمكن إلا المقارنة بقائمة القيود التجارية، ولا يمكن تمييز مناطق مثل القرم برمز البلد."
+    },
+    {
+      "name": "unlock_note_grok_inferred",
+      "value": "لم يردّ grok.com، لذا تستند النتيجة إلى أن نقطة نهاية xAI لم ترفض؛ لم يُرصد بعد فرع الرفض لديها (نص 403) من منطقة مرفوضة، كما أعادت نقاط الخروج في هونغ كونغ وماكاو 401 أيضًا (غير مؤكد)."
+    },
+    {
+      "name": "unlock_note_ios_datacenter",
+      "value": "صنّفت نقطة النهاية هذا الخروج على أنه عنوان مركز بيانات (type=dc)؛ لم يتأكد بعد ما إذا كان التطبيق يرفضه."
+    },
+    {
+      "name": "unlock_note_tiktok_store",
+      "value": "store_region هي منطقة متجر TikTok؛ دون تسجيل الدخول قد تختلف عن مكان العنوان."
+    },
+    {
+      "name": "unlock_note_xai_refusal",
+      "value": "أعادت نقطة نهاية xAI نصّ الرفض الخاص بالمنطقة."
+    },
+    {
+      "name": "unlock_partial",
+      "value": "متاحة جزئيًا"
+    },
+    {
+      "name": "unlock_reason_blocked",
+      "value": "محظورة"
+    },
+    {
+      "name": "unlock_reason_network",
+      "value": "تعذّر الاتصال"
+    },
+    {
+      "name": "unlock_reason_originals",
+      "value": "الأعمال الأصلية فقط"
+    },
+    {
+      "name": "unlock_reason_timeout",
+      "value": "انتهت المهلة"
+    },
+    {
+      "name": "unlock_rerun",
+      "value": "إعادة الفحص"
+    },
+    {
+      "name": "unlock_restricted",
+      "value": "غير متاحة"
+    },
+    {
+      "name": "unlock_rule_stale",
+      "value": "قد تكون القاعدة قديمة"
+    },
+    {
+      "name": "unlock_run",
+      "value": "فحص"
+    },
+    {
+      "name": "unlock_running",
+      "value": "جارٍ الفحص…"
+    },
+    {
+      "name": "unlock_show_details",
+      "value": "إظهار التفاصيل"
+    },
+    {
+      "name": "unlock_stop",
+      "value": "إيقاف"
+    },
+    {
+      "name": "unlock_title",
+      "value": "فحص إتاحة الخدمات"
+    },
+    {
+      "name": "unlock_undetermined",
+      "value": "غير محسومة"
+    },
+    {
       "name": "widget_description",
       "value": "حالة الاتصال والسرعة والمشاهد"
     },

@@ -1725,6 +1725,142 @@
       "value": "Ağlar"
     },
     {
+      "name": "unlock_available",
+      "value": "Kullanılabilir"
+    },
+    {
+      "name": "unlock_failed",
+      "value": "Denetim başarısız"
+    },
+    {
+      "name": "unlock_group_ai",
+      "value": "Yapay zekâ"
+    },
+    {
+      "name": "unlock_group_streaming",
+      "value": "Yayın"
+    },
+    {
+      "name": "unlock_hide_details",
+      "value": "Ayrıntıları gizle"
+    },
+    {
+      "name": "unlock_inferred",
+      "value": "Çıkarım"
+    },
+    {
+      "name": "unlock_none",
+      "value": "Henüz denetlenmedi"
+    },
+    {
+      "name": "unlock_note_antigravity_account",
+      "value": "Antigravity hem Google hesabının ülkesini (policies.google.com/terms) hem de ağ konumunu denetler; burada yalnızca ağ konumu test edilir."
+    },
+    {
+      "name": "unlock_note_api_outside_list",
+      "value": "API isteği geçirdi, ancak uç sunucunun ülkesi resmî listede yok."
+    },
+    {
+      "name": "unlock_note_api_outside_list_ban",
+      "value": "API isteği geçirdi, ancak uç sunucunun ülkesi resmî listede yok; liste uygulandığında hesaplar askıya alınabilir."
+    },
+    {
+      "name": "unlock_note_claude_code_install",
+      "value": "Kurulum adresi Claude'un indirme sunucusuna yönlendiriyor; kullanım Claude API'nin sonucuna bağlıdır."
+    },
+    {
+      "name": "unlock_note_codex_inherits_api",
+      "value": "OpenAI API yolu denetlenir (API anahtarlı Codex); ChatGPT ile oturum açıldığında Codex chatgpt.com üzerinden gider, bunu ChatGPT satırı denetler."
+    },
+    {
+      "name": "unlock_note_cursor_vendors",
+      "value": "Cursor, modelleri model sağlayıcılarının listelerine göre gizler; kesin yanıt için oturum açtıktan sonraki model listesi gerekir."
+    },
+    {
+      "name": "unlock_note_gemini_api_no_key",
+      "value": "Anahtar olmadan API bölge bildirmez; Google'ın ülkesi API listesiyle karşılaştırıldı. Kendi anahtarınızla tek bir generateContent çağrısı kesin yanıtı verir."
+    },
+    {
+      "name": "unlock_note_gemini_google_country",
+      "value": "Bölge, Google'ın Gemini sayfasında kendisinin atadığı ülkedir; hesabın ülkesi ayrıca belirlenir."
+    },
+    {
+      "name": "unlock_note_github_trade",
+      "value": "GitHub IP'ye ve fatura kayıtlarına göre karar verir; anonim olarak yalnızca ticari kısıtlamalar listesiyle karşılaştırılabilir ve Kırım gibi bölgeler ülke koduyla ayırt edilemez."
+    },
+    {
+      "name": "unlock_note_grok_inferred",
+      "value": "grok.com yanıt vermediği için sonuç, xAI uç noktasının reddetmemesine dayanıyor; bu uç noktanın ret yanıtı (403 metni) henüz reddedilen bir bölgeden görülmedi ve Hong Kong ile Makao çıkışları da 401 döndürdü (doğrulanmadı)."
+    },
+    {
+      "name": "unlock_note_ios_datacenter",
+      "value": "Uç nokta bu çıkışı veri merkezi adresi (type=dc) olarak sınıflandırdı; uygulamanın bunu reddedip reddetmediği doğrulanmadı."
+    },
+    {
+      "name": "unlock_note_tiktok_store",
+      "value": "store_region, TikTok'un mağaza bölgesidir; oturum açılmadan adresin bulunduğu yerden farklı olabilir."
+    },
+    {
+      "name": "unlock_note_xai_refusal",
+      "value": "xAI uç noktası bölge reddi metnini döndürdü."
+    },
+    {
+      "name": "unlock_partial",
+      "value": "Kısmen kullanılabilir"
+    },
+    {
+      "name": "unlock_reason_blocked",
+      "value": "Engellendi"
+    },
+    {
+      "name": "unlock_reason_network",
+      "value": "Bağlanılamadı"
+    },
+    {
+      "name": "unlock_reason_originals",
+      "value": "Yalnızca orijinaller"
+    },
+    {
+      "name": "unlock_reason_timeout",
+      "value": "Zaman aşımı"
+    },
+    {
+      "name": "unlock_rerun",
+      "value": "Yeniden denetle"
+    },
+    {
+      "name": "unlock_restricted",
+      "value": "Kullanılamıyor"
+    },
+    {
+      "name": "unlock_rule_stale",
+      "value": "Kural güncel olmayabilir"
+    },
+    {
+      "name": "unlock_run",
+      "value": "Denetle"
+    },
+    {
+      "name": "unlock_running",
+      "value": "Denetleniyor…"
+    },
+    {
+      "name": "unlock_show_details",
+      "value": "Ayrıntıları göster"
+    },
+    {
+      "name": "unlock_stop",
+      "value": "Durdur"
+    },
+    {
+      "name": "unlock_title",
+      "value": "Erişim denetimi"
+    },
+    {
+      "name": "unlock_undetermined",
+      "value": "Belirlenemedi"
+    },
+    {
       "name": "widget_description",
       "value": "Bağlantı durumu, hız ve senaryolar"
     },
