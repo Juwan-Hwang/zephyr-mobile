@@ -81,7 +81,7 @@ for attempt in 1 2 3; do
   wait_framework
   adb shell am start -W -n "$comp" 2>&1 | tr -d '\r' | tee /tmp/am.txt || true
   if ! grep -q "^Status: ok" /tmp/am.txt; then
-    echo "::warning::第 $attempt 次启动未返回 Status: ok，等框架后重试"; sleep 5; continue
+    echo "::warning::第 ${attempt} 次启动未返回 Status: ok，等框架后重试"; sleep 5; continue
   fi
   launched=1
   boot0=$(adb shell cat /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '\r' || true)
@@ -91,7 +91,7 @@ for attempt in 1 2 3; do
   ss1=$(adb shell pidof system_server 2>/dev/null | tr -d '\r' || true)
   [ -n "$pid" ] && break
   if [ "$ss0" != "$ss1" ] || [ "$boot0" != "$(adb shell cat /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '\r')" ]; then
-    echo "::warning::第 $attempt 次：期间 system_server 重启（$ss0 → $ss1），App 被连带结束，属模拟器问题，重试"; adb logcat -c || true; continue
+    echo "::warning::第 ${attempt} 次：期间 system_server 重启（${ss0} → ${ss1}），App 被连带结束，属模拟器问题，重试"; adb logcat -c || true; continue
   fi
   break
 done
