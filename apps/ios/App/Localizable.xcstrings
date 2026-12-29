@@ -49404,37 +49404,427 @@
       }
     },
     "检测 AI 与流媒体解锁" : {
-      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md §24，copy-3.0 键 unlock_entry_title（桌面 unlockEntryIdle）。en 按 HIG 标题大小写。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فحص الذكاء الاصطناعي والبث"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check AI & streaming"
+            "value" : "Check AI & Streaming"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobar IA y streaming"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بررسی هوش مصنوعی و پخش آنلاین"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI・ストリーミングをチェック"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI·스트리밍 검사"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI နှင့် စထရီမင်း စစ်ဆေးရန်"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверить ИИ и стриминг"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kagua AI na utiririshaji"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI we akym hyzmatlaryny barla"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yapay zekâ ve yayın hizmetlerini denetle"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI اور اسٹریمنگ جانچیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kiểm tra AI và phát trực tuyến"
           }
         }
       }
     },
     "%lld 项服务" : {
-      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md §24，copy-3.0 键 unlock_entry_count（桌面 unlockEntryIdleHint）。复数变体；other 取桌面原文。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld خدمة"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld خدمة"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld خدمة"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld خدمات"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld خدمة"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld خدمة"
+                }
+              }
+            }
+          }
+        },
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld services"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld service"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld services"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld servicio"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld servicios"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld servicios"
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld سرویس"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld سرویس"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld サービス"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "서비스 %lld개"
+                }
+              }
+            }
+          }
+        },
+        "my" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "ဝန်ဆောင်မှု %lld ခု"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Сервисов: %lld"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Сервисов: %lld"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Сервисов: %lld"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Сервисов: %lld"
+                }
+              }
+            }
+          }
+        },
+        "sw" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Huduma %lld"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Huduma %lld"
+                }
+              }
+            }
+          }
+        },
+        "tk" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld hyzmat"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld hyzmat"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld hizmet"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld hizmet"
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld سروس"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld سروسز"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld dịch vụ"
+                }
+              }
+            }
           }
         }
       }
     },
     "连接后可检测" : {
-      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md §24，copy-3.0 键 unlock_needs_connection（新）。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اتصل لإجراء الفحص"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connect to check"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conéctate para comprobar"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "برای بررسی متصل شوید"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続するとチェックできます"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연결 후 검사할 수 있습니다"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "စစ်ဆေးရန် ချိတ်ဆက်ပါ"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключитесь, чтобы проверить"
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unganisha ili ukague"
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barlamak üçin birikiň"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denetlemek için bağlanın"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جانچنے کے لیے کنیکٹ کریں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kết nối để kiểm tra"
           }
         }
       }
@@ -50448,13 +50838,85 @@
       }
     },
     "人机验证、WAF 拦截、限流和网络错误都不说明地区。稍后再试，或换个节点检测。" : {
-      "comment" : "契约 §24 解锁检测（节点详情）。占位文案：取自桌面 i18n unlock*，待用户选定后进 glossary。",
+      "comment" : "契约 §24 解锁检测（节点详情）。定稿 contract/i18n/copy-3.0.md §24，copy-3.0 键 unlock_pending_note（桌面 unlockPendingExplain）。",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا تدل اختبارات التحقق من البوتات ولا حظر WAF ولا حدود المعدّل ولا أخطاء الشبكة على شيء بخصوص المنطقة. أعد الفحص لاحقًا أو من عقدة أخرى."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bot challenges, WAF blocks, rate limits and network errors say nothing about region. Check again later or from another node."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las verificaciones antibots, los bloqueos de WAF, los límites de frecuencia y los errores de red no dicen nada sobre la región. Vuelve a comprobarlo más tarde o desde otro nodo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "چالش‌های ضدربات، مسدودسازی WAF، محدودیت نرخ و خطاهای شبکه چیزی دربارهٔ منطقه نمی‌گویند. بعداً یا با نود دیگری دوباره بررسی کنید."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ボット認証、WAF による遮断、レート制限、ネットワークエラーは地域について何も示しません。後でもう一度、または別のノードでチェックしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "봇 확인, WAF 차단, 속도 제한, 네트워크 오류는 지역에 대해 아무것도 알려 주지 않습니다. 나중에 다시 하거나 다른 노드에서 검사하세요."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ဘော့ စိစစ်မှု၊ WAF ပိတ်ဆို့မှု၊ နှုန်းကန့်သတ်ချက်နှင့် ကွန်ရက်အမှားများသည် ဒေသနှင့်ပတ်သက်၍ ဘာမှ မဖော်ပြပါ။ နောက်မှ သို့မဟုတ် အခြားနုတ်မှ ထပ်မံ စစ်ဆေးပါ။"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверки на бота, блокировки WAF, ограничения частоты и сетевые ошибки ничего не говорят о регионе. Проверьте позже или через другой узел."
+          }
+        },
+        "sw" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uthibitisho wa roboti, vizuizi vya WAF, vikomo vya kasi na hitilafu za mtandao havisemi lolote kuhusu eneo. Kagua tena baadaye au kupitia nodi nyingine."
+          }
+        },
+        "tk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot barlaglary, WAF petikleri, tizlik çäkleri we tor ýalňyşlyklary sebit barada hiç zat aýtmaýar. Soňrak ýa-da başga düwünden gaýtadan barlaň."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot doğrulamaları, WAF engelleri, hız sınırları ve ağ hataları bölge hakkında hiçbir şey söylemez. Daha sonra ya da başka bir düğümden yeniden denetleyin."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بوٹ تصدیق، WAF رکاوٹ، شرح کی حد اور نیٹ ورک کی خرابیاں علاقے کے بارے میں کچھ نہیں بتاتیں۔ بعد میں یا کسی دوسرے نوڈ سے دوبارہ جانچیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xác minh chống bot, chặn WAF, giới hạn tần suất và lỗi mạng không cho biết gì về khu vực. Hãy kiểm tra lại sau hoặc từ một nút khác."
           }
         }
       }
