@@ -27,6 +27,19 @@ class OverrideScriptSheetTest {
         assertEquals(UiText.Res(R.string.local_proxy_apply_failed), saveErrorText(ZephyrException(ErrorCode.CORE_CRASHED, "zm_reload")))
     }
 
+    /** §26.g: a test run that could not start says why in plain words; a script error names its kind. */
+    @Test fun testRunErrors() {
+        val noSample = UiText.Res(R.string.subs_script_test_no_sample)
+        assertEquals(noSample, testErrorText(ZephyrException(ErrorCode.SUBSCRIPTION_INVALID, "local profile: no sample")))
+        assertEquals(noSample, testErrorText(ZephyrException(ErrorCode.SUBSCRIPTION_FETCH_FAILED, "503")))
+        assertEquals(noSample, testErrorText(ZephyrException(ErrorCode.NETWORK_UNAVAILABLE, "offline")))
+        assertEquals(
+            UiText.Res(R.string.subs_script_test_failed, listOf(UiText.Res(R.string.subs_script_err_unsupported))),
+            testErrorText(ZephyrException(ErrorCode.OVERRIDE_INVALID, "override_invalid: unsupported: no script engine")),
+        )
+        assertEquals(UiText.Res(R.string.subs_script_save_failed), testErrorText(IllegalStateException("x")))
+    }
+
     @Test fun everyKindHasText() {
         assertEquals(OverrideScriptErrorKind.entries.size, OverrideScriptErrorKind.entries.map(::kindText).toSet().size)
     }

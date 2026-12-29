@@ -347,6 +347,8 @@ data class OverrideScriptRun(
     val ignoredKeys: List<String> = emptyList(),
     val durationMs: Long = 0,
     val nodeCount: Long = 0,
+    /** §26.a: node / rule changes (test run: against the sample; save: against the previous effective body). */
+    val diff: SubscriptionDiff? = null,
 )
 
 @Serializable

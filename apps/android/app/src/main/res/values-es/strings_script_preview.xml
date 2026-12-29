@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Contract §26.g: test run before save. Android proposal, not in glossary yet. -->
+<resources>
+    <string name="subs_script_test">Probar</string>
+    <string name="subs_script_test_ok">Prueba superada</string>
+    <string name="subs_script_test_failed">La prueba falló: %1$s</string>
+    <string name="subs_script_test_no_sample">No se pudo cargar la suscripción</string>
+    <string name="subs_script_test_diff">Nodos +%1$s −%2$s, cambios de reglas: %3$s</string>
+    <string name="subs_script_test_ignored">No aplicado: %1$s</string>
+    <string name="subs_script_test_logs">Registro del script</string>
+</resources>

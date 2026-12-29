@@ -156,6 +156,13 @@ interface ZephyrEngine {
     suspend fun setOverrideScript(subscriptionId: String, source: String?): OverrideScriptRun? =
         throw ZephyrException(ErrorCode.OVERRIDE_INVALID, "override_invalid: unsupported: no script engine")
     /**
+     * §26.b `testOverrideScript`: runs [source] on the subscription's current raw body without saving anything. The
+     * editor calls it before every save ("先试运行再保存") and shows logs, restored keys and node / rule changes. A failing
+     * script comes back as `ok = false`; only a missing sample (fetch failed, local profile) throws.
+     */
+    suspend fun testOverrideScript(subscriptionId: String, source: String): OverrideScriptRun =
+        throw ZephyrException(ErrorCode.OVERRIDE_INVALID, "override_invalid: unsupported: no script engine")
+    /**
      * Contract §22.b (U27 revised): text for the collapsed 错误详情 — whitespace folded, http(s) URLs redacted,
      * cut to 240 characters. The native engine calls core `redactDiagnostic`; this default ([Diagnostics.fallbackRedact])
      * is only for engines without the core (mock, screenshots, core not loaded).

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Contract §26.g: test run before save. Android proposal, not in glossary yet. -->
+<resources>
+    <string name="subs_script_test">Chạy thử</string>
+    <string name="subs_script_test_ok">Chạy thử thành công</string>
+    <string name="subs_script_test_failed">Chạy thử thất bại: %1$s</string>
+    <string name="subs_script_test_no_sample">Không tải được gói đăng ký</string>
+    <string name="subs_script_test_diff">Nút +%1$s −%2$s, thay đổi quy tắc: %3$s</string>
+    <string name="subs_script_test_ignored">Không áp dụng: %1$s</string>
+    <string name="subs_script_test_logs">Nhật ký script</string>
+</resources>
