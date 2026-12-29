@@ -14,10 +14,12 @@
 //	char*   zm_logs(int64_t since, const char* min_level, int limit)   // 见 logs.go；返回 JSON
 //	void    zm_set_socket_hook(zm_socket_hook_fn fn, void* ctx)  // typedef int (*zm_socket_hook_fn)(void* ctx, int fd, const char* network)  // 见 sockethook.go；NULL 卸载；非 0 拒连（fail-closed）
 //	void    zm_set_geodata_timeout(int64_t ms)   // 见 geodata.go：缺地理数据时启动前下载的总时限，默认 15000；0 = 只用本地文件
+//	char*   zm_probe_listener_open(const char* proxy_json, int64_t idle_ms)  // 见 probe.go（契约 §24）：单节点 SOCKS5 监听，返回 JSON
+//	int     zm_probe_listener_close(const char* id)
 //	char*   zm_version(void)
 //	void    zm_free(char*)
 //
-// sing-box 的 zs_* 与之并列（zsingbox.go，契约 §27）；同一时刻只跑一个内核，sing-box 运行时 zm_start / zm_reload 返回 "kernel_busy: …"。
+// sing-box 的 zs_* 与之并列（zsingbox.go 契约 §27、zsplatform.go 契约 §30 的 zs_set_platform / zs_update_*）；同一时刻只跑一个内核，sing-box 运行时 zm_start / zm_reload 返回 "kernel_busy: …"。
 //
 // 策略组、延迟测试、连接、日志：走 mihomo 自带 REST（external-controller-unix，App Group/私有目录下的 unix socket），
 // 不在此重复实现；CoreEngine 把 REST 映射到 contract/zephyr-engine.md 的接口。

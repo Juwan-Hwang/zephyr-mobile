@@ -108,6 +108,25 @@ patched_src() {
     echo "${mod} ${ver}：已打 $(basename "$patch")"
   done < "$ROOT/mihomo-mobile/patches/series"
 }
+expected_exports() { grep -h '^//export ' "$ROOT"/mihomo-mobile/*.go | awk '{print $2}' | sort -u; }
+check_so_exports() { # nm 工具 .so...：每个 //export 符号都要在动态符号表里（§24 zm_probe_listener_*、§27/§30 zs_* 默认构建为桩也必须导出）
+  local nm=$1 so fail=0 defs s; shift
+  for so in "$@"; do
+    defs=$("$nm" -D --defined-only "$so" | awk '{print $NF}')
+    while read -r s; do grep -qx "$s" <<<"$defs" || { echo "错误：$so 缺少导出 $s" >&2; fail=1; }; done < <(expected_exports)
+    [[ $fail == 0 ]] && echo "OK：$so 导出齐全（$(expected_exports | wc -l) 个）"
+  done
+  return $fail
+}
+check_header() { # libzmihomo.h：每个 //export 都有声明，回调 typedef 都在（iOS 经 module.modulemap 直接用这份头）
+  local h=$1 fail=0 s
+  while read -r s; do grep -Eq "[^A-Za-z0-9_]$s\(" "$h" || { echo "错误：$h 没有声明 $s" >&2; fail=1; }; done < <(expected_exports)
+  for s in zm_socket_hook_fn zs_protect_fn zs_find_owner_fn; do
+    grep -q "typedef.*$s" "$h" || { echo "错误：$h 缺 typedef $s" >&2; fail=1; }
+  done
+  [[ $fail == 0 ]] && echo "OK：$h 声明齐全"
+  return $fail
+}
 case "${1:-}" in
 android)
   NDK=${ANDROID_NDK_HOME:?需要 ANDROID_NDK_HOME}
@@ -127,10 +146,12 @@ android)
     mkdir -p "$OUT/$abi"
     # 16 KB 页对齐（Android 15+ / Play 要求 PT_LOAD p_align ≥ 16384），由外部链接器（NDK clang/lld）生效。
     GOOS=android GOARCH=$GA CC="$TC/$CCB" go build -trimpath -tags "$TAGS" -ldflags "$LDFLAGS -extldflags=-Wl,-z,max-page-size=16384" -buildmode=c-shared -o "$OUT/$abi/libzmihomo.so" .
+    check_header "$OUT/$abi/libzmihomo.h"
     rm -f "$OUT/$abi/libzmihomo.h"
   done
   find "$OUT" -name 'libzmihomo.so' -exec ls -la {} \;
   "$ROOT/tools/build-mihomo.sh" verify-android-so "$OUT"
+  check_so_exports "$TC/llvm-nm" "$OUT"/*/libzmihomo.so
   if [[ $WITH_SINGBOX == 1 ]]; then
     # 合并变体：zs_version 必须是真实现（默认构建里它是返回空串的桩，符号同名，只能看字符串）。
     for so in "$OUT"/*/libzmihomo.so; do
@@ -183,6 +204,7 @@ ohos)
   "$GO" build -trimpath -tags "$TAGS" \
     -ldflags "$LDFLAGS -X github.com/metacubex/mihomo/constant.Version=$MV -extldflags=-Wl,-soname,libzmihomo.so" \
     -buildmode=c-shared -o "$SO" .
+  check_header "$OUT/arm64-v8a/libzmihomo.h"
   rm -f "$OUT/arm64-v8a/libzmihomo.h"
   # 构建后检查：先读进变量再 grep（避免 grep -q 提前退出 + pipefail 误判）。
   fail=0; ls -la "$SO"
@@ -216,6 +238,7 @@ ios)
   # 头文件放子目录，避免与 ZephyrMobileCore.xcframework 的 module.modulemap 在 Products/include 撞车。
   mkdir -p "$OUT/sim" "$OUT/headers/Zmihomo"
   lipo -create "$OUT/sim-arm64/libzmihomo.a" "$OUT/sim-x64/libzmihomo.a" -output "$OUT/sim/libzmihomo.a"
+  check_header "$OUT/ios/libzmihomo.h"
   cp "$OUT/ios/libzmihomo.h" "$OUT/headers/Zmihomo/zmihomo.h"
   printf 'module Zmihomo {\n  header "zmihomo.h"\n  export *\n}\n' > "$OUT/headers/Zmihomo/module.modulemap"
   xcodebuild -create-xcframework -library "$OUT/ios/libzmihomo.a" -headers "$OUT/headers" -library "$OUT/sim/libzmihomo.a" -headers "$OUT/headers" -output "$ROOT/build/ios/Zmihomo.xcframework"
