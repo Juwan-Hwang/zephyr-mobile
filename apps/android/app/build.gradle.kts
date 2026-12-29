@@ -15,11 +15,15 @@ plugins {
 val SHIPPED_ABIS = listOf("arm64-v8a", "x86_64")
 
 /**
- * Split APKs per ABI only when a release APK is being assembled (`assembleRelease`, `packageRelease`), or on request
- * (`-Pzephyr.splitAbi=true`). Debug builds keep one APK: CI installs it on the x86_64 16 KB emulator.
+ * Split APKs per ABI when a release APK is assembled (`assembleRelease`, `packageRelease`) on its own, or on request
+ * (`-Pzephyr.splitAbi=true` / `false`). Debug builds keep one APK: CI installs it on the x86_64 16 KB emulator.
+ * Not together with a bundle task in the same invocation: AGP fails `buildReleasePreBundle` when splits and
+ * shrinkResources meet a bundle build ("Multiple shrunk-resources files", issuetracker.google.com/402800800).
  */
-val splitAbi: Boolean = providers.gradleProperty("zephyr.splitAbi").orNull?.toBoolean()
-    ?: gradle.startParameter.taskNames.any { Regex("(?i)^(assemble|package)\\w*release$").matches(it.substringAfterLast(':')) }
+val splitAbi: Boolean = providers.gradleProperty("zephyr.splitAbi").orNull?.toBoolean() ?: run {
+    val tasks = gradle.startParameter.taskNames.map { it.substringAfterLast(':') }
+    tasks.any { Regex("(?i)^(assemble|package)\\w*release$").matches(it) } && tasks.none { Regex("(?i)^bundle").containsMatchIn(it) }
+}
 
 android {
     namespace = "com.zephyr.app"
@@ -62,7 +66,7 @@ android {
         jniLibs.excludes += listOf("lib/armeabi/**", "lib/armeabi-v7a/**", "lib/x86/**", "lib/mips/**", "lib/mips64/**", "lib/riscv64/**", "lib/loongarch64/**")
     }
     // Contract §27.g: release APKs per ABI (the merged mihomo + sing-box library is ~37 MiB compressed per ABI), plus
-    // a universal APK for testing. AAB is split by Play anyway (splits are ignored for bundles). Debug stays one APK
+    // a universal APK for testing. AAB is split by Play anyway (not built with splits on, see splitAbi). Debug stays one APK
     // with both ABIs (the android-16k CI job installs it on an x86_64 emulator). Outputs: app-arm64-v8a-release.apk,
     // app-x86_64-release.apk, app-universal-release.apk.
     splits {
