@@ -40,7 +40,7 @@
 ### Android
 - [x] C：`applicationId` 改为 `com.juwanh.zephyr`（`namespace` / Kotlin 包名保持 `com.zephyr.app`，只影响代码包名；内部 Intent action 同步改为 `com.juwanh.zephyr.*`，FileProvider authority 取 `${applicationId}.files` 自动跟随）。
 - [ ] 【待用户提供】upload keystore，存为 secrets（建议名：`ANDROID_UPLOAD_KEYSTORE_BASE64`、`ANDROID_UPLOAD_KEYSTORE_PASSWORD`、`ANDROID_UPLOAD_KEY_ALIAS`、`ANDROID_UPLOAD_KEY_PASSWORD`）。
-- [ ] C：`release` 的 `signingConfig` 改为从环境变量 / keystore 读取（现为 debug 签名，`app/build.gradle.kts`），无密钥时 CI 仍能构建未签名包。
+- [x] `release` 的 `signingConfig` 从环境变量读（`ZEPHYR_ANDROID_KEYSTORE` 等四个，缺任一回退 debug 签名）；签名发布流水线 `.github/workflows/release-android.yml`（手动 / `mobile-v*` tag），所需 Secrets 见该文件开头。待所有者配置 upload key。
 - [ ] 启用 Play App Signing，上传 AAB（`bundleRelease`）。
 - 密钥绝不入库；本地发布构建用 `~/.gradle/gradle.properties` 或环境变量。
 
