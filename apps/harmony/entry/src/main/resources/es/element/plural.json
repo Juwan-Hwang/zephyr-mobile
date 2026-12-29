@@ -583,7 +583,7 @@
       "value": [
         {
           "quantity": "one",
-          "value": "%d servicios"
+          "value": "%d servicio"
         },
         {
           "quantity": "many",

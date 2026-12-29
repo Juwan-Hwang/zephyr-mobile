@@ -4,17 +4,18 @@
  * - 结论用状态文字 + 颜色（不只靠颜色，§18）；basis 为 officialList / inferred 标「推断」；ruleStale 弱化并提示「规则可能已过期」；
  *   提示语（noteKey）与证据放在可展开的详情里。
  * - 入口（copy-3.0 §24，A #402，对照 iOS UnlockPanel.actionRow）：标题 unlock_entry_title，副标题未检测 / 已检测写
- *   unlock_entry_count（目录服务数）；未连接时「检测」置灰、副标题 unlock_needs_connection；有待定结果时卡片下脚注 unlock_pending_note。
+ *   unlock_entry_count（目录服务数）；有待定结果时卡片下脚注 unlock_pending_note。
+ * - 不按连接状态置灰（不用 unlock_needs_connection）：§24.d 只有 iOS 的监听在隧道扩展里、未连接不能检测；鸿蒙的监听开在
+ *   App 进程（App 自身不走隧道，§24.c 不依赖 zm_start），未连接也能检测。
  */
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { LengthMetrics } from '@kit.ArkUI';
 import { AppServices } from '../app/AppServices';
 import { ZTheme } from '../common/Theme';
 import {
-  ConnectionState, ConnectionStatus, NodeId, UnlockCategory, UnlockEvidence, UnlockReason, UnlockResult, UnlockRow, Unlocks,
+  NodeId, UnlockCategory, UnlockEvidence, UnlockReason, UnlockResult, UnlockRow, Unlocks,
   UnlockSpec, UnlockTicket, UnlockVerdict
 } from '../engine/Model';
-import { Subscription as StreamSub } from '../engine/Stream';
 import { ZephyrError } from '../engine/ZephyrEngine';
 import { UNLOCK_LOGOS, UnlockLogo } from '../generated/UnlockLogos';
 
@@ -130,17 +131,12 @@ export struct UnlockPanel {
   @Local open: string[] = [];
   @Local theme: ZTheme = ZTheme.shared();
   @Local failedLogos: string[] = [];
-  @Local connected: boolean = false;
 
   private ticket: UnlockTicket | undefined = undefined;
-  private connSub: StreamSub | undefined = undefined;
 
   aboutToAppear(): void {
     const engine = AppServices.get().engine;
     const id = this.nodeId;
-    this.connSub = engine.connectionState().subscribe((c: ConnectionState) => {
-      this.connected = c.status === ConnectionStatus.CONNECTED;
-    });
     engine.unlockCatalog().then((c: UnlockSpec[]) => {
       this.catalog = c;
     }).catch(() => {});
@@ -152,15 +148,11 @@ export struct UnlockPanel {
   }
 
   aboutToDisappear(): void {
-    if (this.connSub !== undefined) {
-      this.connSub.cancel();
-      this.connSub = undefined;
-    }
     this.stop();
   }
 
   private run(): void {
-    if (!Unlocks.canRun(this.connected, this.running())) {
+    if (this.phase === UnlockPhase.RUNNING) {
       return;
     }
     const t = new UnlockTicket();
@@ -204,13 +196,10 @@ export struct UnlockPanel {
     return this.results.length === 0 ? $r('app.string.unlock_run') : $r('app.string.unlock_rerun');
   }
 
-  /** 入口副标题：检测中 / 未连接 / 失败 / 服务数（同 iOS actionRow 的 subtitle；未检测也写服务数，同桌面 unlockEntryIdleHint）。 */
+  /** 入口副标题：检测中 / 失败 / 服务数（同 iOS actionRow 的 subtitle；未检测也写服务数，同桌面 unlockEntryIdleHint）。 */
   private subtitle(): Resource {
     if (this.running()) {
       return $r('app.string.unlock_running');
-    }
-    if (!this.connected) {
-      return $r('app.string.unlock_needs_connection');
     }
     if (this.phase === UnlockPhase.FAILED) {
       return $r('app.string.unlock_failed');
@@ -222,7 +211,7 @@ export struct UnlockPanel {
   }
 
   private subtitleColor(): Resource {
-    return !this.running() && this.connected && this.phase === UnlockPhase.FAILED
+    return !this.running() && this.phase === UnlockPhase.FAILED
       ? $r('app.color.screen_red_text') : $r('app.color.screen_t3');
   }
 
@@ -435,11 +424,10 @@ export struct UnlockPanel {
         Text(this.actionText())
           .id(UNLOCK_ACTION_ID)
           .fontSize(16)
-          .fontColor(this.running() || this.connected ? this.theme.accentColor() : $r('app.color.screen_t3'))
+          .fontColor(this.theme.accentColor())
           .constraintSize({ minHeight: 48 })
           .padding({ left: 12, right: 12, top: 14, bottom: 14 })
           .accessibilityRole(AccessibilityRoleType.BUTTON)
-          .enabled(this.running() || this.connected)
           .onClick(() => {
             if (this.running()) {
               this.stop();

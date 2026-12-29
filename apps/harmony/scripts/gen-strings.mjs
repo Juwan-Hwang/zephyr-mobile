@@ -107,7 +107,7 @@ for (const [suffix, dir] of Object.entries(LOCALES)) {
   for (const [name, value] of Object.entries(own)) strings.push({ name, value });
   // 4. 兜底（harmony-strings.json 的 fallback.<语言>）：copy-3.0 定稿里 Android 还没有的键（§24 解锁入口 4 条，A #402），
   //    Android 有了同名 string / plural 就让位给 Android（不报重名，copy-3.0 覆写照常生效）。值为对象 = 复数；
-  //    只给 other 时按本语言 Android 复数用的数量类别展开（同一句）。en / zh 必须与定稿表一致。
+  //    复数按本语言 Android 复数用的数量类别展开，未给出的类别用 other。en / zh 必须与定稿表一致。
   const fb = (extra.fallback ?? {})[suffix || 'en'] ?? {};
   const taken = new Set([...strings.map((s) => s.name), ...p.plurals.map((x) => x.name)]);
   const quantities = p.plurals.length ? p.plurals[0].value.map((q) => q.quantity) : ['other'];
@@ -119,9 +119,10 @@ for (const [suffix, dir] of Object.entries(LOCALES)) {
       strings.push({ name, value });
     } else {
       if (copy3[suffix] && copy3[suffix][name] !== undefined && copy3[suffix][name] !== value.other) throw new Error(`fallback.${suffix || 'en'}.${name}.other 与 copy-3.0 不一致`);
-      const qs = Object.keys(value).length > 1 ? Object.keys(value) : quantities;
-      if (!qs.includes('other')) throw new Error(`fallback.${suffix || 'en'}.${name} 缺 other`);
-      p.plurals.push({ name, value: qs.map((q) => ({ quantity: q, value: value[q] ?? value.other })) });
+      // 始终按本语言的数量类别展开：给出的类别用给出的句子（如 es one「servicio」、ar few「خدمات」），其余用 other。
+      if (value.other === undefined) throw new Error(`fallback.${suffix || 'en'}.${name} 缺 other`);
+      for (const q of Object.keys(value)) if (!quantities.includes(q)) throw new Error(`fallback.${suffix || 'en'}.${name}：本语言没有复数类别 ${q}`);
+      p.plurals.push({ name, value: quantities.map((q) => ({ quantity: q, value: value[q] ?? value.other })) });
     }
   }
   strings.sort((a, b) => a.name.localeCompare(b.name));

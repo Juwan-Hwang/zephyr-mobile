@@ -132,6 +132,7 @@
     "es": {
       "unlock_entry_title": "Comprobar IA y streaming",
       "unlock_entry_count": {
+        "one": "%d servicio",
         "other": "%d servicios"
       },
       "unlock_needs_connection": "Conéctate para comprobar",
@@ -164,6 +165,7 @@
     "ar": {
       "unlock_entry_title": "فحص الذكاء الاصطناعي والبث",
       "unlock_entry_count": {
+        "few": "%d خدمات",
         "other": "%d خدمة"
       },
       "unlock_needs_connection": "اتصل لإجراء الفحص",
