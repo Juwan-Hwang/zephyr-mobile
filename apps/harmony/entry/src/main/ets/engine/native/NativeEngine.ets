@@ -2,7 +2,8 @@ import {
   CommandSuggestion, ConnectionInfo, ConnectionState, ConnectionStatus, ConnectionTrace, ErrorCode, ExitChange,
   ImportItem, ImportPayload, ImportPayloadKind, ImportSource, LATENCY_TIMEOUT, LatencyUpdate, LayerKind, LogLevel, LogLine,
   NodeDetail, NodeFilterPreview, NodeFunnel, NodeId, NodeIndex, NodePage, NodeQueryResult, NodeSummary, PolicyGroup,
-  OverrideScriptLog, OverrideScriptRun, OverrideScripts, ProxyMode, RegionSection, RuleLayer, RuleStats, RuleTrace, ScanProgress, Scene, SceneException, SceneFailoverNotice,
+  OverrideScriptLog, OverrideScriptRun, OverrideScripts, ProxyMode, ProbeListener, UnlockBasis, UnlockCategory,
+  UnlockEvidence, UnlockResult, UnlockSpec, UnlockTicket, UnlockVerdict, Unlocks, RegionSection, RuleLayer, RuleStats, RuleTrace, ScanProgress, Scene, SceneException, SceneFailoverNotice,
   SceneKind, SceneSource, ServiceHealth, Settings, StorageInfo, Subscription, SubscriptionDiff, SubscriptionsSummary,
   TraceOverride, TraceTarget, TrafficSample, UsageSummary, copySettings, defaultSettings, GroupType, logLevelRank
 } from '../Model';
@@ -31,7 +32,9 @@ import type {
   OverrideScriptRun as CoreOverrideScriptRun, ProxyMode as CoreProxyMode, RegionSection as CoreRegionSection,
   Scene as CoreScene, SceneApply, SceneKind as CoreSceneKind, SceneNodeFilter as CoreSceneNodeFilter,
   SceneSource as CoreSceneSource, Subscription as CoreSubscription, SubscriptionDiff as CoreSubscriptionDiff,
-  TraceTarget as CoreTraceTarget
+  TraceTarget as CoreTraceTarget, UnlockBasis as CoreUnlockBasis, UnlockCategory as CoreUnlockCategory,
+  UnlockEvidence as CoreUnlockEvidence, UnlockResult as CoreUnlockResult, UnlockSpec as CoreUnlockSpec,
+  UnlockSurface as CoreUnlockSurface, UnlockVerdict as CoreUnlockVerdict
 } from 'libcore_ohos.so';
 
 /**
@@ -2032,6 +2035,230 @@ export class NativeEngine implements ZephyrEngine {
 
   async runtimeConfigNotes(subscriptionId: string): Promise<string[]> {
     return this.call(CoreCall.OTHER, (c: MobileCore) => c.runtimeConfigNotes(subscriptionId));
+  }
+
+  // ── §24 解锁检测 ─────────────────────────────────────────────────────────
+  private unlockCatalogCache: UnlockSpec[] | undefined = undefined;
+
+  /** core 带 unlock feature 且本进程能加载带探测监听的 libzmihomo（App 自身不走隧道，监听开在本进程）。 */
+  async unlockAvailable(): Promise<boolean> {
+    if (this.core === undefined || this.unlockSpecs().length === 0) {
+      return false;
+    }
+    try {
+      const m = await this.urlTesterLoader();
+      return m !== undefined && m.probeSupported();
+    } catch (e) {
+      return false;
+    }
+  }
+
+  private unlockSpecs(): UnlockSpec[] {
+    if (this.unlockCatalogCache === undefined) {
+      let list: CoreUnlockSpec[] | undefined = undefined;
+      try {
+        list = this.bindings === undefined ? undefined : this.bindings.unlockCatalog();
+      } catch (e) {
+        list = undefined;
+      }
+      if (list === undefined) {
+        return [];
+      }
+      this.unlockCatalogCache = list.map((x: CoreUnlockSpec): UnlockSpec => {
+        const o: UnlockSpec = { id: x.id, name: x.name, category: NativeEngine.unlockCategory(x.category), surface: x.surface };
+        return o;
+      });
+    }
+    return this.unlockCatalogCache;
+  }
+
+  async unlockCatalog(): Promise<UnlockSpec[]> {
+    return this.unlockSpecs().slice();
+  }
+
+  async unlockResults(id: NodeId): Promise<UnlockResult[]> {
+    const c = this.core;
+    if (c === undefined || id < BigInt(0) || this.unlockSpecs().length === 0) {
+      return [];
+    }
+    return this.savedUnlock(c, id);
+  }
+
+  private savedUnlock(c: MobileCore, id: NodeId): UnlockResult[] {
+    try {
+      return c.unlockResults(id, Unlocks.MAX_AGE_MS).map((r: CoreUnlockResult) => NativeEngine.unlockResult(r));
+    } catch (e) {
+      return [];
+    }
+  }
+
+  /**
+   * §24.c 平台流程：unlockProbeDefinition → 本进程 zm_probe_listener_open → UnlockRunner.run（tokio 阻塞线程池）→
+   * recordUnlock（只跑部分 id 时先并入旧结果）→ finally 关监听。ticket.cancel() 取消 runner（抛 cancelled，不保存）。
+   */
+  async runUnlock(id: NodeId, ids: string[], ticket: UnlockTicket): Promise<UnlockResult[]> {
+    const c = this.requireCore();
+    if (id < BigInt(0)) {
+      throw new ZephyrError(ErrorCode.NODE_NOT_FOUND, 'not a library node');
+    }
+    const b = this.bindings;
+    const m = await this.urlTesterLoader();
+    if (b === undefined || m === undefined || !m.probeSupported()) {
+      throw new ZephyrError(ErrorCode.INTERNAL, 'probe listener unavailable');
+    }
+    const def = this.call(CoreCall.NODE_DETAIL, (core: MobileCore) => core.unlockProbeDefinition(id));
+    if (ticket.cancelled) {
+      throw new ZephyrError(ErrorCode.CANCELLED, 'unlock cancelled');
+    }
+    let answer = '';
+    try {
+      answer = m.probeOpen(def, Unlocks.IDLE_MS);
+    } catch (e) {
+      throw new ZephyrError(ErrorCode.INTERNAL, 'probe listener: ' + ZephyrError.from(e as Object).message);
+    }
+    const why: string[] = [];
+    const l: ProbeListener | undefined = Unlocks.listener(answer, why);
+    if (l === undefined) {
+      throw new ZephyrError(ErrorCode.INTERNAL, 'probe listener: ' + (why.length > 0 ? why[0] : 'failed'));
+    }
+    try {
+      const runner = b.unlockRunner();
+      if (runner === undefined) {
+        throw new ZephyrError(ErrorCode.INTERNAL, 'unlock runner unavailable');
+      }
+      ticket.onCancel(() => runner.cancel());
+      let fresh: CoreUnlockResult[] = [];
+      try {
+        fresh = await runner.run(Unlocks.proxyUrl(l), ids, 0);
+      } catch (e) {
+        throw CoreErrors.from(e as Object, CoreCall.OTHER);
+      }
+      const mapped = fresh.map((r: CoreUnlockResult) => NativeEngine.unlockResult(r));
+      const all = ids.length === 0 ? mapped : Unlocks.merge(this.savedUnlock(c, id), mapped, this.unlockSpecs());
+      const now = this.clock();
+      this.call(CoreCall.OTHER, (core: MobileCore) => core.recordUnlock(id,
+        all.map((r: UnlockResult) => NativeEngine.coreUnlockResult(r)), now));
+      return all;
+    } finally {
+      m.probeClose(l.id);
+    }
+  }
+
+  static unlockCategory(c: CoreUnlockCategory): UnlockCategory {
+    return c === 'streaming' ? UnlockCategory.STREAMING : UnlockCategory.AI;
+  }
+
+  static unlockVerdict(v: CoreUnlockVerdict): UnlockVerdict {
+    switch (v) {
+      case 'available':
+        return UnlockVerdict.AVAILABLE;
+      case 'restricted':
+        return UnlockVerdict.RESTRICTED;
+      case 'partial':
+        return UnlockVerdict.PARTIAL;
+      default:
+        return UnlockVerdict.UNDETERMINED;
+    }
+  }
+
+  static unlockBasis(v: CoreUnlockBasis): UnlockBasis {
+    switch (v) {
+      case 'service_response':
+        return UnlockBasis.SERVICE_RESPONSE;
+      case 'official_list':
+        return UnlockBasis.OFFICIAL_LIST;
+      case 'inferred':
+        return UnlockBasis.INFERRED;
+      default:
+        return UnlockBasis.NONE;
+    }
+  }
+
+  static coreUnlockVerdict(v: UnlockVerdict): CoreUnlockVerdict {
+    switch (v) {
+      case UnlockVerdict.AVAILABLE:
+        return 'available';
+      case UnlockVerdict.RESTRICTED:
+        return 'restricted';
+      case UnlockVerdict.PARTIAL:
+        return 'partial';
+      default:
+        return 'undetermined';
+    }
+  }
+
+  static coreUnlockBasis(v: UnlockBasis): CoreUnlockBasis {
+    switch (v) {
+      case UnlockBasis.SERVICE_RESPONSE:
+        return 'service_response';
+      case UnlockBasis.OFFICIAL_LIST:
+        return 'official_list';
+      case UnlockBasis.INFERRED:
+        return 'inferred';
+      default:
+        return 'none';
+    }
+  }
+
+  static coreUnlockSurface(v: string): CoreUnlockSurface {
+    switch (v) {
+      case 'app':
+        return 'app';
+      case 'api':
+        return 'api';
+      case 'cli':
+        return 'cli';
+      case 'ide':
+        return 'ide';
+      case 'stream':
+        return 'stream';
+      default:
+        return 'web';
+    }
+  }
+
+  static unlockResult(r: CoreUnlockResult): UnlockResult {
+    const o: UnlockResult = {
+      id: r.id,
+      name: r.name,
+      category: NativeEngine.unlockCategory(r.category),
+      surface: r.surface,
+      verdict: NativeEngine.unlockVerdict(r.verdict),
+      basis: NativeEngine.unlockBasis(r.basis),
+      region: r.region,
+      reason: r.reason,
+      noteKey: r.noteKey,
+      evidence: r.evidence.map((e: CoreUnlockEvidence): UnlockEvidence => {
+        const x: UnlockEvidence = { request: e.request, observed: e.observed };
+        return x;
+      }),
+      elapsedMs: r.elapsedMs,
+      verifiedAt: r.verifiedAt,
+      ruleStale: r.ruleStale
+    };
+    return o;
+  }
+
+  static coreUnlockResult(r: UnlockResult): CoreUnlockResult {
+    const o: CoreUnlockResult = {
+      id: r.id,
+      name: r.name,
+      category: r.category === UnlockCategory.STREAMING ? 'streaming' : 'ai',
+      surface: NativeEngine.coreUnlockSurface(r.surface),
+      verdict: NativeEngine.coreUnlockVerdict(r.verdict),
+      basis: NativeEngine.coreUnlockBasis(r.basis),
+      region: r.region,
+      reason: r.reason,
+      noteKey: r.noteKey,
+      evidence: r.evidence.map((e: UnlockEvidence): CoreUnlockEvidence => {
+        const x: CoreUnlockEvidence = { request: e.request, observed: e.observed };
+        return x;
+      }),
+      elapsedMs: Math.max(0, r.elapsedMs),
+      verifiedAt: r.verifiedAt,
+      ruleStale: r.ruleStale
+    };
+    return o;
   }
 
   // ── §26 订阅覆写脚本 ─────────────────────────────────────────────────────

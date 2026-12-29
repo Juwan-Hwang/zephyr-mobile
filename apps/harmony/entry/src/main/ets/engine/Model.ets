@@ -263,6 +263,250 @@ export interface NodeDetail {
   latencyAt?: number;
 }
 
+// ── 5b. 解锁检测（契约 §24）────────────────────────────────────────────────
+export enum UnlockVerdict {
+  AVAILABLE = 'available',
+  RESTRICTED = 'restricted',
+  /** 如 Netflix 仅自制剧。 */
+  PARTIAL = 'partial',
+  /** 挑战页 / WAF / 限流 / 网络错误 / 超时：说明不了地区。 */
+  UNDETERMINED = 'undetermined'
+}
+
+/** 由强到弱；officialList = 服务边缘报的国家对照官方支持列表。 */
+export enum UnlockBasis {
+  SERVICE_RESPONSE = 'service_response',
+  OFFICIAL_LIST = 'official_list',
+  INFERRED = 'inferred',
+  NONE = 'none'
+}
+
+export enum UnlockCategory {
+  AI = 'ai',
+  STREAMING = 'streaming'
+}
+
+export interface UnlockSpec {
+  id: string;
+  name: string;
+  category: UnlockCategory;
+  surface: string;
+}
+
+/** "GET api.openai.com/v1/models" / "401 {…}"，核心已截断；公开服务的地址与状态码，不含凭据。 */
+export interface UnlockEvidence {
+  request: string;
+  observed: string;
+}
+
+export interface UnlockResult {
+  id: string;
+  name: string;
+  category: UnlockCategory;
+  surface: string;
+  verdict: UnlockVerdict;
+  basis: UnlockBasis;
+  /** ISO 3166-1 alpha-2。 */
+  region?: string;
+  /** 服务给的原因，或无判定的原因（timeout / google_sorry）。 */
+  reason?: string;
+  /** 提示语的稳定键（codex_inherits_api 等），按 unlock_note_<键> 翻译。 */
+  noteKey?: string;
+  evidence: UnlockEvidence[];
+  elapsedMs: number;
+  /** 规则最近一次在真实出口上确认的日期 YYYY-MM-DD。 */
+  verifiedAt: string;
+  /** 规则可能已过期：弱化显示。 */
+  ruleStale: boolean;
+}
+
+/** 目录里的一项 + 它的结果（没有为 undefined）。 */
+export interface UnlockRow {
+  id: string;
+  name: string;
+  category: UnlockCategory;
+  result?: UnlockResult;
+}
+
+/** 常见原因的短标签（同 Android unlockReasonRes）；undefined = 只在详情里显示原文。 */
+export enum UnlockReason {
+  ORIGINALS = 'originals',
+  TIMEOUT = 'timeout',
+  BLOCKED = 'blocked',
+  NETWORK = 'network'
+}
+
+/** §24.c zm_probe_listener_open 的成功返回。 */
+export interface ProbeListener {
+  id: string;
+  port: number;
+  user: string;
+  pass: string;
+}
+
+/** 一次检测的取消句柄：关闭弹层 / 换节点时 cancel()，引擎随之取消 UnlockRunner（粘性，一次一用）。 */
+export class UnlockTicket {
+  private done: boolean = false;
+  private hooks: (() => void)[] = [];
+
+  get cancelled(): boolean {
+    return this.done;
+  }
+
+  onCancel(f: () => void): void {
+    if (this.done) {
+      f();
+      return;
+    }
+    this.hooks.push(f);
+  }
+
+  cancel(): void {
+    if (this.done) {
+      return;
+    }
+    this.done = true;
+    const hs = this.hooks;
+    this.hooks = [];
+    for (const h of hs) {
+      try {
+        h();
+      } catch (e) {
+        // 取消路径不抛
+      }
+    }
+  }
+}
+
+const UNLOCK_NOTE_KEYS: string[] = [
+  'codex_inherits_api', 'ios_datacenter', 'api_outside_list_ban', 'api_outside_list', 'claude_code_install',
+  'gemini_google_country', 'gemini_api_no_key', 'antigravity_account', 'github_trade', 'xai_refusal', 'grok_inferred',
+  'cursor_vendors', 'tiktok_store'
+];
+const UNLOCK_BLOCKED: string[] = ['cf_challenge', 'google_sorry', 'waf'];
+
+/** §24 纯逻辑，对照 Android `UnlockResults` / `UnlockMapping` / UnlockPanel 的 unlockRows / unlockReasonRes。 */
+export class Unlocks {
+  /** 监听空闲关闭时限：检测远在此前结束，调用方崩了也不会久留。 */
+  static readonly IDLE_MS: number = 60000;
+  /** 超过这么久的结果不显示（核心仍保留）。 */
+  static readonly MAX_AGE_MS: number = 7 * 24 * 60 * 60 * 1000;
+
+  /** §24.d：弱于服务自己回答的一律标「推断」。 */
+  static inferred(r: UnlockResult): boolean {
+    return r.basis === UnlockBasis.OFFICIAL_LIST || r.basis === UnlockBasis.INFERRED;
+  }
+
+  /** §24.b：recordUnlock 整体覆盖，只跑了部分 id 时先合并：新结果按 id 覆盖旧的，顺序按目录（目录外的保持相对顺序排最后）。 */
+  static merge(previous: UnlockResult[], fresh: UnlockResult[], catalog: UnlockSpec[]): UnlockResult[] {
+    const byId = new Map<string, UnlockResult>();
+    const order: string[] = [];
+    for (const r of previous.concat(fresh)) {
+      if (!byId.has(r.id)) {
+        order.push(r.id);
+      }
+      byId.set(r.id, r);
+    }
+    const rank = new Map<string, number>();
+    catalog.forEach((s: UnlockSpec, i: number) => {
+      rank.set(s.id, i);
+    });
+    const idx = order.map((id: string, i: number): number[] => [rank.get(id) ?? Number.MAX_SAFE_INTEGER, i]);
+    idx.sort((a: number[], b: number[]) => a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1]);
+    return idx.map((p: number[]): UnlockResult => byId.get(order[p[1]])!);
+  }
+
+  /** 目录顺序；目录里已没有的结果（旧核心的 id）排在最后。 */
+  static rows(catalog: UnlockSpec[], results: UnlockResult[]): UnlockRow[] {
+    const byId = new Map<string, UnlockResult>();
+    for (const r of results) {
+      byId.set(r.id, r);
+    }
+    const ids = new Set<string>();
+    const out: UnlockRow[] = [];
+    for (const s of catalog) {
+      ids.add(s.id);
+      const row: UnlockRow = { id: s.id, name: s.name, category: s.category, result: byId.get(s.id) };
+      out.push(row);
+    }
+    for (const r of results) {
+      if (!ids.has(r.id)) {
+        const row: UnlockRow = { id: r.id, name: r.name, category: r.category, result: r };
+        out.push(row);
+      }
+    }
+    return out;
+  }
+
+  static reason(r: UnlockResult): UnlockReason | undefined {
+    if (r.reason === undefined) {
+      return undefined;
+    }
+    const why = r.reason.toLowerCase();
+    if (why === 'originals_only') {
+      return UnlockReason.ORIGINALS;
+    }
+    if (r.verdict !== UnlockVerdict.UNDETERMINED) {
+      return undefined;
+    }
+    if (why.indexOf('timeout') >= 0 || why.indexOf('timed out') >= 0) {
+      return UnlockReason.TIMEOUT;
+    }
+    if (UNLOCK_BLOCKED.indexOf(why) >= 0 || why.indexOf('challenge') >= 0) {
+      return UnlockReason.BLOCKED;
+    }
+    if (why.startsWith('connect') || why.indexOf('connection') >= 0 || why.indexOf('dns') >= 0) {
+      return UnlockReason.NETWORK;
+    }
+    return undefined;
+  }
+
+  /** 有对应译文的 noteKey（新核心的未知键不显示）。 */
+  static knownNote(key: string | undefined): boolean {
+    return key !== undefined && UNLOCK_NOTE_KEYS.indexOf(key) >= 0;
+  }
+
+  /** 行可展开：有提示、有证据，或有没短标签的原因原文。 */
+  static hasDetails(r: UnlockResult): boolean {
+    return Unlocks.knownNote(r.noteKey) || r.evidence.length > 0 || (r.reason !== undefined && Unlocks.reason(r) === undefined);
+  }
+
+  /** `{"id","port","user","pass"}` 或 `{"error":"…"}`（§24.c）；不完整 / 错误 → undefined，error 写进 why[0]。 */
+  static listener(text: string, why?: string[]): ProbeListener | undefined {
+    let o: Record<string, Object> | undefined = undefined;
+    try {
+      o = JSON.parse(text) as Record<string, Object>;
+    } catch (e) {
+      o = undefined;
+    }
+    if (o === undefined || o === null || typeof o !== 'object') {
+      why?.push('bad answer');
+      return undefined;
+    }
+    const err = o['error'];
+    if (typeof err === 'string') {
+      why?.push(err);
+      return undefined;
+    }
+    const id = o['id'];
+    const port = o['port'];
+    const user = o['user'];
+    const pass = o['pass'];
+    if (typeof id !== 'string' || id.length === 0 || typeof port !== 'number' || !Number.isInteger(port) || port < 1 ||
+      port > 65535 || typeof user !== 'string' || typeof pass !== 'string') {
+      why?.push('incomplete answer');
+      return undefined;
+    }
+    const l: ProbeListener = { id: id, port: port, user: user, pass: pass };
+    return l;
+  }
+
+  /** §24.b proxyUrl：socks5h（域名在节点出口解析）。 */
+  static proxyUrl(l: ProbeListener): string {
+    return 'socks5h://' + encodeURIComponent(l.user) + ':' + encodeURIComponent(l.pass) + '@127.0.0.1:' + String(l.port);
+  }
+}
+
 // ── 6. 规则 ──────────────────────────────────────────────────────────────
 export enum LayerKind {
   OVERRIDE = 'override',
