@@ -8,4 +8,5 @@
     <string name="subs_script_test_diff">نوڈز +%1$s −%2$s، رول تبدیلیاں: %3$s</string>
     <string name="subs_script_test_ignored">لاگو نہیں ہوا: %1$s</string>
     <string name="subs_script_test_logs">اسکرپٹ لاگ</string>
+    <string name="subs_script_test_duration">%1$s ms لگے</string>
 </resources>

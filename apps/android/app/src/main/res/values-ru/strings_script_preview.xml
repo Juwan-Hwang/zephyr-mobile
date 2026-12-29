@@ -8,4 +8,5 @@
     <string name="subs_script_test_diff">Узлы +%1$s −%2$s, изменений правил: %3$s</string>
     <string name="subs_script_test_ignored">Не применено: %1$s</string>
     <string name="subs_script_test_logs">Журнал скрипта</string>
+    <string name="subs_script_test_duration">Заняло %1$s мс</string>
 </resources>

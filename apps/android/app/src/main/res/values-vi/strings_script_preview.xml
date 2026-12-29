@@ -8,4 +8,5 @@
     <string name="subs_script_test_diff">Nút +%1$s −%2$s, thay đổi quy tắc: %3$s</string>
     <string name="subs_script_test_ignored">Không áp dụng: %1$s</string>
     <string name="subs_script_test_logs">Nhật ký script</string>
+    <string name="subs_script_test_duration">Mất %1$s ms</string>
 </resources>

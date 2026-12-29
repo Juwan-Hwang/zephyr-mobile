@@ -2,10 +2,11 @@
 <!-- Contract §26.g: test run before save. Android proposal, not in glossary yet. -->
 <resources>
     <string name="subs_script_test">试运行</string>
-    <string name="subs_script_test_ok">试运行通过</string>
+    <string name="subs_script_test_ok">试运行成功</string>
     <string name="subs_script_test_failed">试运行失败：%1$s</string>
-    <string name="subs_script_test_no_sample">无法获取订阅内容</string>
-    <string name="subs_script_test_diff">节点 +%1$s −%2$s，规则变化 %3$s</string>
-    <string name="subs_script_test_ignored">未生效的设置：%1$s</string>
+    <string name="subs_script_test_no_sample">无法载入订阅内容</string>
+    <string name="subs_script_test_diff">节点 +%1$s −%2$s · 规则变更 %3$s</string>
+    <string name="subs_script_test_ignored">以下设置未应用：%1$s</string>
     <string name="subs_script_test_logs">脚本日志</string>
+    <string name="subs_script_test_duration">耗时 %1$s ms</string>
 </resources>

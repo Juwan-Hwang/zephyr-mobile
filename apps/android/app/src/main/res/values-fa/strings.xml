@@ -406,14 +406,14 @@
     <string name="subs_script_title">اسکریپت بازنویسی</string>
     <string name="subs_script_save">ذخیره</string>
     <string name="subs_script_clear">حذف اسکریپت</string>
-    <string name="subs_script_hint">اسکریپت می‌تواند گره‌ها و قوانین را تغییر دهد.</string>
-    <string name="subs_script_saved">اسکریپت ذخیره شد</string>
+    <string name="subs_script_hint">اسکریپت‌ها می‌توانند گره‌ها و قوانین این اشتراک را تغییر دهند.</string>
+    <string name="subs_script_saved">ذخیره شد</string>
     <string name="subs_script_cleared">اسکریپت حذف شد</string>
-    <string name="subs_script_skipped">اسکریپت رد شد. بقیه به‌روز شد.</string>
-    <string name="subs_script_skipped_short">اسکریپت رد شد</string>
-    <string name="subs_script_last_error">خطاهای اخیر</string>
-    <string name="subs_script_save_failed">اسکریپت ذخیره نشد</string>
-    <string name="subs_script_save_failed_reason">اسکریپت ذخیره نشد: %1$s</string>
+    <string name="subs_script_skipped">اجرای قبلی ناموفق بود. اشتراک بدون تغییر استفاده می‌شود.</string>
+    <string name="subs_script_skipped_short">اجرای قبلی ناموفق بود</string>
+    <string name="subs_script_last_error">مشاهده گزارش</string>
+    <string name="subs_script_save_failed">اسکریپت ناموفق بود</string>
+    <string name="subs_script_save_failed_reason">اجرای قبلی ناموفق بود: %1$s</string>
     <string name="subs_script_err_syntax">خطای نحوی</string>
     <string name="subs_script_err_runtime">خطا هنگام اجرا</string>
     <string name="subs_script_err_timeout">اجرا بیش از ۳ ثانیه طول کشید</string>
@@ -452,8 +452,8 @@
     <!-- ── Settings ── -->
     <string name="settings_trusted_wifi">Wi‑Fi بدون پراکسی</string>
     <string name="settings_local_proxy">پورت پروکسی محلی</string>
-    <string name="settings_webrtc_proxy">WebRTC از طریق پروکسی</string>
-    <string name="settings_webrtc_proxy_hint">IP واقعی را از WebRTC پنهان می‌کند. ممکن است برخی تماس‌ها وصل نشوند.</string>
+    <string name="settings_webrtc_proxy">جلوگیری از نشت WebRTC</string>
+    <string name="settings_webrtc_proxy_hint">در حالت قانون، درخواست‌های STUN را از طریق پروکسی می‌فرستد تا وب‌سایت‌ها IP واقعی شما را نبینند. ممکن است برخی تماس‌های صوتی یا تصویری تحت تأثیر قرار بگیرند.</string>
     <string name="settings_section_connection">اتصال</string>
     <string name="settings_on_demand">اتصال در صورت نیاز</string>
     <string name="settings_on_demand_hint">پس از قطع شدن، خودکار دوباره وصل می‌شود</string>
@@ -464,7 +464,7 @@
     <string name="notif_paused_trusted">در «%1$s» قطع شد. پس از خروج دوباره وصل می‌شود.</string>
     <string name="settings_password_required">نیاز به گذرواژه</string>
     <string name="settings_kernel">هسته</string>
-    <string name="settings_kernel_hint">با تغییر، دوباره وصل می‌شود</string>
+    <string name="settings_kernel_hint">تغییر این گزینه اتصال را دوباره برقرار می‌کند.</string>
     <string name="settings_kernel_unavailable">%1$s در این دستگاه پشتیبانی نمی‌شود. از %2$s استفاده می‌شود.</string>
     <string name="trusted_wifi_disconnect">قطع اتصال در این شبکه‌های Wi‑Fi</string>
     <string name="trusted_wifi_footer">در این شبکه‌های Wi‑Fi قطع می‌شود و پس از خروج دوباره وصل می‌شود.</string>
