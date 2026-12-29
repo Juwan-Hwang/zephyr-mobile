@@ -166,7 +166,7 @@ export struct OverrideScriptSheet {
     } catch (e) {
       nodes = Format.grouped(run.nodeCount);
     }
-    return this.str($r('app.string.subs_script_test_ok')) + ' · ' + nodes + ' · ' + run.durationMs.toString() + ' ms';
+    return this.str($r('app.string.subs_script_test_ok')) + ' · ' + nodes + ' · ' + this.fmt($r('app.string.subs_script_test_duration'), run.durationMs.toString());
   }
 
   /**
