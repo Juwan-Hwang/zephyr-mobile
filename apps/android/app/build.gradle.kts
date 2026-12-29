@@ -11,6 +11,16 @@ plugins {
     alias(libs.plugins.paparazzi)
 }
 
+/** ABIs core-mobile and libzmihomo are built for (tools/build-android-libs.sh, tools/build-mihomo.sh). */
+val SHIPPED_ABIS = listOf("arm64-v8a", "x86_64")
+
+/**
+ * Split APKs per ABI only when a release APK is being assembled (`assembleRelease`, `packageRelease`), or on request
+ * (`-Pzephyr.splitAbi=true`). Debug builds keep one APK: CI installs it on the x86_64 16 KB emulator.
+ */
+val splitAbi: Boolean = providers.gradleProperty("zephyr.splitAbi").orNull?.toBoolean()
+    ?: gradle.startParameter.taskNames.any { Regex("(?i)^(assemble|package)\\w*release$").matches(it.substringAfterLast(':')) }
+
 android {
     namespace = "com.zephyr.app"
     compileSdk = 37
@@ -25,7 +35,8 @@ android {
         buildConfigField("double", "CORE_SEED", (providers.gradleProperty("zephyr.coreSeed").orNull ?: "0.0"))
         // core-mobile and mihomo ship only for these ABIs (tools/build-*.sh); dropping JNA's armeabi/mips/x86
         // stubs keeps the APK lean and avoids installing on devices where the engine cannot load.
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        // AGP rejects ndk.abiFilters together with splits.abi, so a split build relies on the jniLibs excludes below.
+        if (!splitAbi) ndk { abiFilters += SHIPPED_ABIS }
         buildConfigField("boolean", "DEMO", (providers.gradleProperty("zephyr.demo").orNull == "true").toString())
     }
     // minSdk 28: calling a newer API without a version check must fail the build, not crash a device.
@@ -45,7 +56,23 @@ android {
     // Ship only the App's own languages (keeps library translations out); keep in sync with res/xml/locales_config.xml.
     androidResources { localeFilters += listOf("en", "zh", "ja", "ko", "ru", "es", "fa", "tk", "my", "ar", "ur", "sw", "tr", "vi") }
     buildFeatures { compose = true; buildConfig = true }
-    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // Same effect as the abiFilters above, also for split builds: only arm64-v8a / x86_64 native code ships.
+        jniLibs.excludes += listOf("lib/armeabi/**", "lib/armeabi-v7a/**", "lib/x86/**", "lib/mips/**", "lib/mips64/**", "lib/riscv64/**", "lib/loongarch64/**")
+    }
+    // Contract §27.g: release APKs per ABI (the merged mihomo + sing-box library is ~37 MiB compressed per ABI), plus
+    // a universal APK for testing. AAB is split by Play anyway (splits are ignored for bundles). Debug stays one APK
+    // with both ABIs (the android-16k CI job installs it on an x86_64 emulator). Outputs: app-arm64-v8a-release.apk,
+    // app-x86_64-release.apk, app-universal-release.apk.
+    splits {
+        abi {
+            isEnable = splitAbi
+            reset()
+            include(*SHIPPED_ABIS.toTypedArray())
+            isUniversalApk = true
+        }
+    }
 }
 
 dependencies {
