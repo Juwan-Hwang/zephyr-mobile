@@ -428,6 +428,54 @@ export interface Settings {
   shareDiagnostics: boolean;
   /** §28.d：WebRTC 防泄漏（规则最前面让 STUN UDP 3478 / 19302 走代理），默认关，运行中热重载。 */
   webrtcLeakProtection: boolean;
+  /**
+   * §27.a：所选内核，按用户（或从别的设备恢复的备份）原样保存。本构建没有的内核按 mihomo 运行（Kernels.effective），
+   * 不改写该值；鸿蒙 3.0 只有 mihomo（§27.b），设置页只在存的值不可用时出一行说明。
+   */
+  kernel: KernelKind;
+}
+
+/** §27.a `KernelKind`：序列化名 mihomo / singbox；读入时把桌面写法 sing-box 视为 singbox。 */
+export enum KernelKind {
+  MIHOMO = 'mihomo',
+  SINGBOX = 'singbox'
+}
+
+/** §27.a / §27.b 内核选择的纯逻辑，对照 Android `Kernels.kt`。 */
+export class Kernels {
+  /** 鸿蒙 3.0 只上 mihomo（§27.b / §27.g：build-mihomo.sh 对 ohos + sing-box 直接报错）。 */
+  static available(): KernelKind[] {
+    return [KernelKind.MIHOMO];
+  }
+
+  static parse(raw: string | undefined): KernelKind | undefined {
+    if (raw === undefined) {
+      return undefined;
+    }
+    const v = raw.trim().toLowerCase();
+    if (v === 'mihomo') {
+      return KernelKind.MIHOMO;
+    }
+    if (v === 'singbox' || v === 'sing-box') {
+      return KernelKind.SINGBOX;
+    }
+    return undefined;
+  }
+
+  /** 连接时实际用的内核：所选的在本构建里有就用它，否则 mihomo。 */
+  static effective(selected: KernelKind, available: KernelKind[]): KernelKind {
+    return available.indexOf(selected) >= 0 ? selected : KernelKind.MIHOMO;
+  }
+
+  /** 所选内核本设备没有、按 mihomo 运行：设置页显示 settings_kernel_unavailable。 */
+  static fellBack(selected: KernelKind, available: KernelKind[]): boolean {
+    return available.indexOf(selected) < 0;
+  }
+
+  /** 产品名，不翻译。 */
+  static displayName(k: KernelKind): string {
+    return k === KernelKind.SINGBOX ? 'sing-box' : 'mihomo';
+  }
 }
 
 /** §16.c 首次安装默认值（Release 与 Mock 相同；演示值如 trustedWifi=["家"] 不进这里）。 */
@@ -454,7 +502,8 @@ export function defaultSettings(): Settings {
     accent: Accent.BLUE,
     appearance: Appearance.SYSTEM,
     shareDiagnostics: false,
-    webrtcLeakProtection: false
+    webrtcLeakProtection: false,
+    kernel: KernelKind.MIHOMO
   };
   return s;
 }
@@ -483,7 +532,8 @@ export function copySettings(s: Settings): Settings {
     accent: s.accent,
     appearance: s.appearance,
     shareDiagnostics: s.shareDiagnostics,
-    webrtcLeakProtection: s.webrtcLeakProtection
+    webrtcLeakProtection: s.webrtcLeakProtection,
+    kernel: s.kernel
   };
   return c;
 }
