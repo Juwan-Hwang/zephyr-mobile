@@ -23,11 +23,26 @@ export class CardPush {
     });
   }
 
-  /** 读文件里的最新快照再推（扩展进程的 60 s 循环）。 */
-  static republish(filesDir: string): void {
+  /**
+   * 读文件里的最新快照再推（扩展进程的 60 s 循环）。fix：扩展按隧道实况修正快照（M3，CardSnapshots.running），
+   * 修正了就顺手写回，卡片进程 onUpdateForm 读到的也一致。
+   */
+  static republish(filesDir: string, fix?: (s: CardSnapshot) => CardSnapshot): void {
     if (CardStore.ids(filesDir).length === 0) {
       return;
     }
-    CardPush.push(filesDir, CardSnapshots.forDisplay(CardStore.snapshot(filesDir), Date.now()));
+    let s = CardStore.snapshot(filesDir);
+    if (fix !== undefined) {
+      const fixed = fix(s);
+      if (fixed !== s) {
+        s = fixed;
+        try {
+          CardStore.saveSnapshot(filesDir, s);
+        } catch (e) {
+          hilog.warn(DOMAIN, TAG, 'save fixed snapshot failed');
+        }
+      }
+    }
+    CardPush.push(filesDir, CardSnapshots.forDisplay(s, Date.now()));
   }
 }

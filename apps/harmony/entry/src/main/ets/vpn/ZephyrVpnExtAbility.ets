@@ -42,6 +42,7 @@ import type { MobileCore, TraceTarget as CoreTraceTarget } from 'libcore_ohos.so
 import { SessionOverridesStore } from './SessionOverrides';
 import { CARD_LIVE_REFRESH_MS } from '../widget/CardSnapshot';
 import { CardPush } from '../widget/CardPush';
+import { CardSnapshot, CardSnapshots } from '../widget/CardSnapshot';
 import { HEARTBEAT_MS } from './Reconnect';
 
 const DOMAIN: number = 0x5A50;
@@ -311,13 +312,24 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
       return;
     }
     const dir = this.context.filesDir;
-    this.cardTimer = setInterval(() => {
+    // M3：隧道在跑就以已连接推卡片（看门狗重拉时 UI 进程可能不在，快照停在“未连接”）；进入 RUNNING 先推一次。
+    const fix = (s: CardSnapshot): CardSnapshot => {
+      // 用户刚断开（意图已 inactive / 换代）时不改，免得把 UI 刚写的“未连接”翻回去。
+      const cur = this.intents === undefined ? undefined : this.intents.read();
+      if (this.stopped || cur === undefined || !cur.active || cur.generation !== this.generation) {
+        return s;
+      }
+      return CardSnapshots.running(s, this.str($r('app.string.common_status_connected')), this.str($r('app.string.term_disconnect')));
+    };
+    const tick = () => {
       try {
-        CardPush.republish(dir);
+        CardPush.republish(dir, fix);
       } catch (e) {
         hilog.warn(DOMAIN, TAG, 'card republish failed');
       }
-    }, CARD_LIVE_REFRESH_MS);
+    };
+    tick();
+    this.cardTimer = setInterval(tick, CARD_LIVE_REFRESH_MS);
   }
 
   /** 心跳：同一 generation 仍在运行就重写 RUNNING（at 更新）；被新意图取代 / 已销毁则停。 */
@@ -338,6 +350,14 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
     if (this.heartbeatTimer >= 0) {
       clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = -1;
+    }
+  }
+
+  private str(r: Resource): string {
+    try {
+      return this.context.resourceManager.getStringSync(r.id);
+    } catch (e) {
+      return '';
     }
   }
 

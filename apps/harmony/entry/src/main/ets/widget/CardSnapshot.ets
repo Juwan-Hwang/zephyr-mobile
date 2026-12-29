@@ -88,6 +88,24 @@ export class CardSnapshots {
     return s;
   }
 
+  /**
+   * M3：VPN 扩展确认隧道在跑、而快照还是“未连接 / 连接中”（看门狗在 UI 进程被回收时重拉了隧道，UI 没来得及重写）：
+   * 扩展推卡片前改成已连接（文案由扩展按当前语言取好传入；模式 / 出口未知，详情行留空，UI 回前台后重写完整快照）。
+   * 已是已连接，或 UI 正在连接 / 断开（busy，由 UI 收尾）→ 原样返回。
+   */
+  static running(s: CardSnapshot, connected: string, disconnect: string): CardSnapshot {
+    if (s.on || s.busy) {
+      return s;
+    }
+    const c = CardSnapshots.decode(CardSnapshots.encode(s));
+    c.on = true;
+    c.busy = false;
+    c.title = connected.length > 0 ? connected : c.title;
+    c.detail = '';
+    c.toggleLabel = disconnect.length > 0 ? disconnect : c.toggleLabel;
+    return c;
+  }
+
   /** 卡片 LocalStorage 的键值（formBindingData）。wide = 2×4 卡（卡片页面不支持 onAreaChange，尺寸由提供方告知）。 */
   static binding(s: CardSnapshot, wide: boolean): Record<string, Object> {
     const r: Record<string, Object> = {

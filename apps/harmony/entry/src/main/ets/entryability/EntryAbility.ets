@@ -67,7 +67,7 @@ export default class EntryAbility extends UIAbility {
         hilog.error(DOMAIN, TAG, 'VpnController init failed: %{public}s', String(e));
       }
       AppServices.install(engine, vpn, settings);
-      this.cardSync = new CardSync(this.context, engine);
+      this.cardSync = new CardSync(this.context, engine, vpn);
       this.cardSync.start();
       if (vpn !== undefined) {
         this.keepAlive = new KeepAlive(this.context, engine, vpn);
