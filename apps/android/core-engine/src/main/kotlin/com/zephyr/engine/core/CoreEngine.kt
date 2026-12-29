@@ -507,6 +507,7 @@ class CoreEngine(
             controllerSocket = controllerSocket, findProcess = true, logLevel = LOG_LEVEL_DEFAULT, // §16.h
             localProxy = com.zephyr.core.mobile.LocalProxy(proxyPort(settings).toUShort(), proxyAuth(settings)),
             webrtcLeakProtection = settings.webrtcLeakProtection, // §28.c
+            kernelHome = kernelHomeFor(controllerSocket), // §25.b/§25.g: GeoSite.dat there → geosite:cn DNS policy
         )
         return withContext(io) {
             wrap { c.runtimeConfig(id, opts) }.also {
@@ -1445,6 +1446,12 @@ class CoreEngine(
          * on a real device with the cores packaged shows the real (possibly empty) store; release never mocks.
          */
         fun useMockData(debug: Boolean, demo: Boolean, nativeLoaded: Boolean): Boolean = demo || (debug && !nativeLoaded)
+
+        /**
+         * Contract §25.f / §25.g: `RuntimeOptions.kernelHome` = the mihomo home (`zm_start`'s home_dir), i.e. the controller
+         * socket's directory, where `prepareGeodata` puts GeoSite.dat before any config is written. Null for a bare name.
+         */
+        fun kernelHomeFor(controllerSocket: String): String? = java.io.File(controllerSocket).parentFile?.path
 
         /** Contract §18.a: `latency.threshold-slow`; does not change `reachable`. */
         const val REACHABLE_THRESHOLD_MS = 200
