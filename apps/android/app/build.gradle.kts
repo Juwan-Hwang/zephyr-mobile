@@ -35,7 +35,8 @@ android {
         targetSdk = 36
         // P1-1：build number = CI run_number（-Pzephyr.versionCode=N）；本地默认 1。
         versionCode = providers.gradleProperty("zephyr.versionCode").orNull?.toInt() ?: 1
-        versionName = "1.0"
+        // 发布流水线可传 -Pzephyr.versionName=<tag 去掉 mobile-v>；本地默认 1.0。
+        versionName = providers.gradleProperty("zephyr.versionName").orNull?.takeIf(String::isNotBlank) ?: "1.0"
         // ./gradlew -Pzephyr.demo=true installDebug → starts in the prototype's connected "2:14:07" state.
         buildConfigField("double", "CORE_SEED", (providers.gradleProperty("zephyr.coreSeed").orNull ?: "0.0"))
         // core-mobile and mihomo ship only for these ABIs (tools/build-*.sh); dropping JNA's armeabi/mips/x86
@@ -52,6 +53,15 @@ android {
     val releaseSigningEnv = listOf("ZEPHYR_ANDROID_KEYSTORE_PASSWORD", "ZEPHYR_ANDROID_KEY_ALIAS", "ZEPHYR_ANDROID_KEY_PASSWORD")
         .associateWith { System.getenv(it)?.takeIf(String::isNotBlank) }
     val hasReleaseSigning = releaseKeystore != null && releaseSigningEnv.values.all { it != null }
+    // 只配了一部分（例如 keystore 路径写错、少一个 Secret）时直接失败，不悄悄退回 debug 签名；只报变量名，不打印值。
+    val signingEnvSet = (listOf("ZEPHYR_ANDROID_KEYSTORE") + releaseSigningEnv.keys).filter { !System.getenv(it).isNullOrBlank() }
+    if (signingEnvSet.isNotEmpty() && !hasReleaseSigning) {
+        val missing = buildList {
+            if (releaseKeystore == null) add("ZEPHYR_ANDROID_KEYSTORE（未设置或不是文件）")
+            releaseSigningEnv.filterValues { it == null }.keys.forEach(::add)
+        }
+        throw GradleException("release 签名配置不完整：缺少 ${missing.joinToString("、")}")
+    }
     if (hasReleaseSigning) {
         signingConfigs.create("release") {
             storeFile = file(releaseKeystore!!)
