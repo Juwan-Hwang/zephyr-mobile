@@ -128,7 +128,7 @@ export struct OverrideScriptSheet {
       case OverrideSaveFailure.RELOAD:
         return this.str($r('app.string.local_proxy_apply_failed'));
       default:
-        return this.str($r('app.string.subs_script_save_failed'));
+        return this.str($r('app.string.hm_script_save_error'));
     }
   }
 
@@ -300,7 +300,7 @@ export struct OverrideScriptSheet {
           .fontColor($r('app.color.screen_t2'))
       }
       if (OverrideScripts.problemLines(st).length > 0) {
-        Text($r('app.string.subs_script_last_error'))
+        Text($r('app.string.hm_script_log_heading'))
           .fontSize(13)
           .fontColor($r('app.color.screen_t3'))
           .margin({ top: 4 })

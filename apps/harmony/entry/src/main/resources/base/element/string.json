@@ -485,6 +485,14 @@
       "value": "Test"
     },
     {
+      "name": "hm_script_log_heading",
+      "value": "Recent warnings and errors"
+    },
+    {
+      "name": "hm_script_save_error",
+      "value": "Couldn’t save the script"
+    },
+    {
       "name": "hm_settings_engine",
       "value": "Engine"
     },
