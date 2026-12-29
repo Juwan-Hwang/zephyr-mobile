@@ -47,6 +47,14 @@ class CoreOhosBindings implements CoreBindings {
   parseImportPayload(payload: string): ImportPayload {
     return core.parseImportPayload(payload);
   }
+
+  overrideScriptSupported(): boolean {
+    try {
+      return typeof core.overrideScriptSupported === 'function' && core.overrideScriptSupported();
+    } catch (e) {
+      return false;
+    }
+  }
 }
 
 /** .so 可用时返回绑定，否则 undefined。 */

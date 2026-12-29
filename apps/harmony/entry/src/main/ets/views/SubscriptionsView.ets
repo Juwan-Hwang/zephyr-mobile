@@ -40,7 +40,8 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ReviewKind, SubscriptionGroups, SubscriptionsModel, SubscriptionWarning, UpdateReview } from '../app/SubscriptionsModel';
 import { ZephyrError } from '../engine/ZephyrEngine';
 import { NativeEngine } from '../engine/native/NativeEngine';
-import { copySettings, Settings } from '../engine/Model';
+import { copySettings, OverrideScriptRun, Settings } from '../engine/Model';
+import { OverrideScriptSheet } from './OverrideScriptSheet';
 import { SettingsCodec } from '../engine/SettingsCodec';
 import { ZSection } from '../components/ZSection';
 import { ZToggleRow } from '../components/ZToggleRow';
@@ -59,6 +60,10 @@ export function subsRowId(id: string): string {
 
 export function subsSwipeUpdateId(id: string): string {
   return 'zephyr.subs.swipe.update.' + id;
+}
+
+export function subsSwipeScriptId(id: string): string {
+  return 'zephyr.subs.swipe.script.' + id;
 }
 
 export function subsSwipeDeleteId(id: string): string {
@@ -97,6 +102,13 @@ export struct SubscriptionsView {
   @Local error: string = '';
   /** §22.a：一次只切一个。 */
   @Local activating: boolean = false;
+  /** §26：本构建带脚本引擎时才有「覆写脚本」入口。 */
+  @Local scriptSupported: boolean = false;
+  /** §26.b：最近一次更新跳过了脚本的订阅（行内红点 +「脚本已跳过」）。 */
+  @Local scriptSkipped: string[] = [];
+  @Local showScript: boolean = false;
+  @Local scriptSub: Subscription | undefined = undefined;
+  @Local scriptStatus: OverrideScriptRun | undefined = undefined;
 
   private listScroller: ListScroller = new ListScroller();
   private errorTimer: number = -1;
@@ -106,10 +118,12 @@ export struct SubscriptionsView {
 
   aboutToAppear(): void {
     const engine = AppServices.get().engine;
+    this.scriptSupported = engine.overrideScriptSupported();
     this.streamSubs.push(engine.subscriptions().subscribe((list: Subscription[]) => {
       this.subs = list;
       this.now = Date.now();
       this.refreshSummary();
+      this.refreshScriptStatus();
     }));
     this.streamSubs.push(ImportInbox.stream().subscribe((r: ImportRequest | undefined) => {
       this.request = r;
@@ -171,6 +185,70 @@ export struct SubscriptionsView {
       s.cancel();
     }
     this.streamSubs = [];
+  }
+
+  /** §26.b：各订阅最近一次物化的脚本状态（只看 ok = false 的）。 */
+  private refreshScriptStatus(): void {
+    if (!this.scriptSupported) {
+      this.scriptSkipped = [];
+      return;
+    }
+    const engine = AppServices.get().engine;
+    const ids = this.subs.map((s: Subscription) => s.id);
+    Promise.all(ids.map((id: string) => engine.overrideScriptStatus(id).catch(() => undefined)))
+      .then((runs: (OverrideScriptRun | undefined)[]) => {
+        const skipped: string[] = [];
+        runs.forEach((r: OverrideScriptRun | undefined, i: number) => {
+          if (r !== undefined && !r.ok) {
+            skipped.push(ids[i]);
+          }
+        });
+        this.scriptSkipped = skipped;
+      }).catch(() => {});
+  }
+
+  /** 打开某订阅的脚本弹层（先取最近一次执行记录，跳过时弹层先说明）。 */
+  private openScript(s: Subscription): void {
+    if (!this.scriptSupported) {
+      return;
+    }
+    this.listScroller.closeAllSwipeActions();
+    this.showAll = false;
+    this.scriptSub = s;
+    this.scriptStatus = undefined;
+    AppServices.get().engine.overrideScriptStatus(s.id).then((r: OverrideScriptRun | undefined) => {
+      this.scriptStatus = r;
+    }).catch(() => {}).finally(() => {
+      this.showScript = true;
+    });
+  }
+
+  @Builder
+  scriptSheet() {
+    if (this.scriptSub !== undefined) {
+      OverrideScriptSheet({
+        sub: this.scriptSub,
+        status: this.scriptStatus,
+        onDismiss: () => {
+          this.showScript = false;
+        },
+        onChanged: (cleared: boolean) => {
+          this.toast(cleared ? $r('app.string.subs_script_cleared') : $r('app.string.subs_script_saved'));
+          this.refreshScriptStatus();
+        }
+      })
+    }
+  }
+
+  @Builder
+  scriptSkippedMark() {
+    Row({ space: 6 }) {
+      Circle().width(7).height(7).fill($r('app.color.screen_red'))
+      Text($r('app.string.subs_script_skipped_short'))
+        .fontSize(13)
+        .fontColor($r('app.color.screen_red_text'))
+        .maxLines(1)
+    }
   }
 
   private refreshSummary(): void {
@@ -741,6 +819,17 @@ export struct SubscriptionsView {
   @Builder
   swipeActions(s: Subscription) {
     Row() {
+      if (this.scriptSupported) {
+        Text($r('app.string.subs_swipe_script'))
+          .id(subsSwipeScriptId(s.id))
+          .fontSize(14)
+          .fontColor($r('app.color.screen_t1'))
+          .textAlign(TextAlign.Center)
+          .width(84)
+          .height('100%')
+          .backgroundColor($r('app.color.screen_s4'))
+          .onClick(() => this.openScript(s))
+      }
       Text(this.isUpdating(s) ? $r('app.string.subs_swipe_updating') : ZTerm.update)
         .id(subsSwipeUpdateId(s.id))
         .fontSize(14)
@@ -780,6 +869,10 @@ export struct SubscriptionsView {
     Menu() {
       MenuItem({ content: ZTerm.update })
         .onClick(() => this.requestUpdate(s))
+      if (this.scriptSupported) {
+        MenuItem({ content: $r('app.string.subs_script_title') })
+          .onClick(() => this.openScript(s))
+      }
       MenuItem({ content: ZTerm.delete })
         .onClick(() => this.confirmDelete(s))
     }
@@ -803,6 +896,9 @@ export struct SubscriptionsView {
         Text(this.nodesLine(s))
           .fontSize(13)
           .fontColor(SubscriptionWarning.isWarning(s, this.now) ? $r('app.color.screen_amber') : $r('app.color.screen_t3'))
+        if (this.scriptSkipped.indexOf(s.id) >= 0) {
+          this.scriptSkippedMark()
+        }
         Progress({ value: SubscriptionsModel.usedFraction(s) * 100, total: 100, type: ProgressType.Linear })
           .width('100%')
           .margin({ top: 6 })
@@ -860,7 +956,8 @@ export struct SubscriptionsView {
           })
           .bindContextMenu(this.rowMenu(s), ResponseType.LongPress)
         }, (s: Subscription) => s.id + ':' + String(s.updatedAt) + ':' + String(s.nodeCount) + ':' + String(s.usedBytes) + ':' +
-          String(this.isUpdating(s)) + ':' + String(this.armedDelete === s.id) + ':' + String(this.now) + ':' + String(s.id === this.activeId()))
+          String(this.isUpdating(s)) + ':' + String(this.armedDelete === s.id) + ':' + String(this.now) + ':' + String(s.id === this.activeId()) + ':' +
+          String(this.scriptSkipped.indexOf(s.id) >= 0) + ':' + String(this.scriptSupported))
       }
       .width('100%')
       .enableScrollInteraction(false)
@@ -1009,6 +1106,9 @@ export struct SubscriptionsView {
               Text(this.nodesLine(s))
                 .fontSize(13)
                 .fontColor($r('app.color.screen_t3'))
+              if (this.scriptSkipped.indexOf(s.id) >= 0) {
+                this.scriptSkippedMark()
+              }
             }
             .layoutWeight(1)
             .alignItems(HorizontalAlign.Start)
@@ -1025,7 +1125,8 @@ export struct SubscriptionsView {
           .accessibilityRole(AccessibilityRoleType.RADIO)
           .accessibilityChecked(s.id === this.activeId())
           .onClick(() => this.activate(s))
-        }, (s: Subscription) => s.id + ':' + String(s.id === this.activeId()))
+          .bindContextMenu(this.rowMenu(s), ResponseType.LongPress)
+        }, (s: Subscription) => s.id + ':' + String(s.id === this.activeId()) + ':' + String(this.scriptSkipped.indexOf(s.id) >= 0))
       }
       .borderRadius(24)
       .backgroundColor($r('app.color.screen_s2'))
@@ -1119,6 +1220,20 @@ export struct SubscriptionsView {
       .width('100%')
       .padding({ left: 16, right: 16, top: 8, bottom: 48 })
       .alignItems(HorizontalAlign.Start)
+      // §26：脚本弹层（与「全部订阅」弹层分开绑定，后者在 Scroll 上）。
+      .bindSheet(this.showScript, this.scriptSheet(), {
+        detents: [SheetSize.LARGE],
+        showClose: false,
+        radius: LengthMetrics.vp(ZLayout.sheetRadius),
+        borderWidth: { top: 1 },
+        borderColor: { top: $r('app.color.screen_hl2') },
+        dragBar: true,
+        backgroundColor: $r('app.color.screen_s1'),
+        onDisappear: () => {
+          this.showScript = false;
+          this.scriptSub = undefined;
+        }
+      })
     }
     .width('100%')
     .align(Alignment.Top)

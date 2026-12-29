@@ -2,7 +2,7 @@ import {
   CommandSuggestion, ConnectionInfo, ConnectionState, ConnectionStatus, ConnectionTrace, ErrorCode, ExitChange,
   ImportItem, ImportPayload, ImportPayloadKind, ImportSource, LATENCY_TIMEOUT, LatencyUpdate, LayerKind, LogLevel, LogLine,
   NodeDetail, NodeFilterPreview, NodeFunnel, NodeId, NodeIndex, NodePage, NodeQueryResult, NodeSummary, PolicyGroup,
-  ProxyMode, RegionSection, RuleLayer, RuleStats, RuleTrace, ScanProgress, Scene, SceneException, SceneFailoverNotice,
+  OverrideScriptLog, OverrideScriptRun, OverrideScripts, ProxyMode, RegionSection, RuleLayer, RuleStats, RuleTrace, ScanProgress, Scene, SceneException, SceneFailoverNotice,
   SceneKind, SceneSource, ServiceHealth, Settings, StorageInfo, Subscription, SubscriptionDiff, SubscriptionsSummary,
   TraceOverride, TraceTarget, TrafficSample, UsageSummary, copySettings, defaultSettings, GroupType, logLevelRank
 } from '../Model';
@@ -27,7 +27,8 @@ import { Mihomo, MihomoNative } from '../../vpn/MihomoNative';
 import type {
   ConnectionInfo as CoreConnectionInfo, ExitChange as CoreExitChange, FetchedSubscription, GroupMember,
   GroupType as CoreGroupType, HostActivity, HostOverride, HostTrace, LatencySample, PolicyGroup as CorePolicyGroup, TcpTarget, LayerKind as CoreLayerKind, MihomoClient, MobileCore,
-  NodeFunnel as CoreNodeFunnel, NodeRow, ProxyMode as CoreProxyMode, RegionSection as CoreRegionSection,
+  NodeFunnel as CoreNodeFunnel, NodeRow, OverrideScriptLog as CoreOverrideScriptLog,
+  OverrideScriptRun as CoreOverrideScriptRun, ProxyMode as CoreProxyMode, RegionSection as CoreRegionSection,
   Scene as CoreScene, SceneApply, SceneKind as CoreSceneKind, SceneNodeFilter as CoreSceneNodeFilter,
   SceneSource as CoreSceneSource, Subscription as CoreSubscription, SubscriptionDiff as CoreSubscriptionDiff,
   TraceTarget as CoreTraceTarget
@@ -2031,6 +2032,76 @@ export class NativeEngine implements ZephyrEngine {
 
   async runtimeConfigNotes(subscriptionId: string): Promise<string[]> {
     return this.call(CoreCall.OTHER, (c: MobileCore) => c.runtimeConfigNotes(subscriptionId));
+  }
+
+  // ── §26 订阅覆写脚本 ─────────────────────────────────────────────────────
+  /** §26.b：.so 带 `script` feature 且已打开核心时 true（旧 .so 没有这个导出 → false，入口隐藏）。 */
+  overrideScriptSupported(): boolean {
+    const b = this.bindings;
+    if (b === undefined || this.core === undefined) {
+      return false;
+    }
+    try {
+      return b.overrideScriptSupported();
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async overrideScript(subscriptionId: string): Promise<string | undefined> {
+    const src = this.call(CoreCall.OTHER, (c: MobileCore) => c.overrideScript(subscriptionId));
+    return src === null ? undefined : src;
+  }
+
+  async overrideScriptStatus(subscriptionId: string): Promise<OverrideScriptRun | undefined> {
+    const r = this.call(CoreCall.OTHER, (c: MobileCore) => c.overrideScriptStatus(subscriptionId));
+    return r === null ? undefined : NativeEngine.scriptRun(r);
+  }
+
+  /**
+   * §26.b：核心对原始正文执行并落盘（失败什么都不改 → override_invalid）。随后同订阅更新走 §16.b③：未运行不做、
+   * 连接中排队、已连接重建配置并在变化时重载；重载失败 undoOverrideScript（旧脚本 / 生效正文 / 状态原样恢复，不重跑）后抛原错误。
+   */
+  async setOverrideScript(subscriptionId: string, source: string | undefined): Promise<OverrideScriptRun | undefined> {
+    const src = OverrideScripts.normalized(source);
+    const run = await this.callAsync(CoreCall.SET_OVERRIDE_SCRIPT,
+      (c: MobileCore) => c.setOverrideScript(subscriptionId, src));
+    this.afterLibraryChange();
+    try {
+      await this.reloadIfRunning(true);
+    } catch (e) {
+      try {
+        await this.callAsync(CoreCall.OTHER, (c: MobileCore) => c.undoOverrideScript(subscriptionId));
+      } catch (u) {
+        this.appLog(LogLevel.WARNING, 'undoOverrideScript failed: ' + ZephyrError.from(u as Object).message);
+      }
+      this.afterLibraryChange();
+      throw e as Error;
+    }
+    if (run === null) {
+      return undefined;
+    }
+    if (run.message !== undefined) {
+      this.appLog(LogLevel.INFO, 'override script: ' + this.redactDiagnostic(run.message));
+    }
+    return NativeEngine.scriptRun(run);
+  }
+
+  /** core-ohos OverrideScriptRun → 平台模型（未知类别按 undefined，UI 回落通用文案）。 */
+  static scriptRun(r: CoreOverrideScriptRun): OverrideScriptRun {
+    const out: OverrideScriptRun = {
+      ok: r.ok,
+      error: OverrideScripts.kind(r.error),
+      message: r.message,
+      logs: r.logs.map((l: CoreOverrideScriptLog): OverrideScriptLog => {
+        const o: OverrideScriptLog = { level: l.level, message: l.message };
+        return o;
+      }),
+      ignoredKeys: r.ignoredKeys.slice(),
+      durationMs: r.durationMs,
+      nodeCount: r.nodeCount
+    };
+    return out;
   }
 
   /** §22.b：核心 redactDiagnostic；.so 未加载或调用失败时用同形状的 ArkTS 版。 */
