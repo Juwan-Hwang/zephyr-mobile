@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="unlock_title">Elýeterlilik barlagy</string>
     <string name="unlock_run">Barla</string>
     <string name="unlock_rerun">Gaýtadan barla</string>
     <string name="unlock_stop">Togta</string>
     <string name="unlock_running">Barlanýar</string>
-    <string name="unlock_none">Entek barlanmady</string>
     <string name="unlock_failed">Barlag şowsuz</string>
     <string name="unlock_group_ai">AI söhbetdeşligi</string>
     <string name="unlock_group_streaming">Akym</string>
@@ -34,4 +33,12 @@
     <string name="unlock_note_grok_inferred">grok.com jogap bermedi, şonuň üçin netije xAI ahyrky nokadynyň ret etmändigine esaslanýar; bu nokadyň ret ediş jogaby (403 teksti) ret edilen sebitden entek görülmedi, Gonkong we Makao çykyşlary hem 401 gaýtardy (tassyklanmadyk).</string>
     <string name="unlock_note_cursor_vendors">Cursor modelleri model öndürijileriniň sanawlaryna görä gizleýär; takyk jogap üçin girilenden soňky modeller sanawy gerek.</string>
     <string name="unlock_note_tiktok_store">store_region — TikTok-yň dükan sebiti; girilmedik ýagdaýda salgynyň ýerleşýän ýerinden tapawutlanyp biler.</string>
+    <string name="unlock_entry_title">AI we akym hyzmatlaryny barla</string>
+    <plurals name="unlock_entry_count">
+        <item quantity="one">%1$d hyzmat</item>
+        <item quantity="other">%1$d hyzmat</item>
+    </plurals>
+    <!-- copy-3.0 §24 定稿；Android 不连接也能检测，暂未使用，保留与 iOS/鸿蒙对齐。 -->
+    <string name="unlock_needs_connection" tools:ignore="UnusedResources">Barlamak üçin birikiň</string>
+    <string name="unlock_pending_note">Bot barlaglary, WAF petikleri, tizlik çäkleri we tor ýalňyşlyklary sebit barada hiç zat aýtmaýar. Soňrak ýa-da başga düwünden gaýtadan barlaň.</string>
 </resources>

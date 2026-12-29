@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Contract §24 unlock check (node detail). Notes: desktop i18n unlockNote_<key>, same key (§24.a noteKey). -->
     <string name="unlock_title">Unlock check</string>
     <string name="unlock_run">Check</string>
     <string name="unlock_rerun">Check again</string>
     <string name="unlock_stop">Stop</string>
     <string name="unlock_running">Checking</string>
-    <string name="unlock_none">Not checked yet</string>
     <string name="unlock_failed">Check failed</string>
     <string name="unlock_group_ai">AI chat</string>
     <string name="unlock_group_streaming">Streaming</string>
@@ -35,4 +34,12 @@
     <string name="unlock_note_grok_inferred">grok.com gave no answer, so the verdict rests on the xAI endpoint not refusing; that endpoint\'s refusal branch (403 text) has not been seen from a refused region yet, and Hong Kong and Macau exits also returned 401 (unverified).</string>
     <string name="unlock_note_cursor_vendors">Cursor hides models by the model vendors\' lists; the exact answer needs the model list after signing in.</string>
     <string name="unlock_note_tiktok_store">store_region is TikTok\'s store region; signed out it can differ from where the address is.</string>
+    <string name="unlock_entry_title">Check AI &amp; streaming</string>
+    <plurals name="unlock_entry_count">
+        <item quantity="one">%1$d service</item>
+        <item quantity="other">%1$d services</item>
+    </plurals>
+    <!-- copy-3.0 §24 定稿；Android 不连接也能检测，暂未使用，保留与 iOS/鸿蒙对齐。 -->
+    <string name="unlock_needs_connection" tools:ignore="UnusedResources">Connect to check</string>
+    <string name="unlock_pending_note">Bot challenges, WAF blocks, rate limits and network errors say nothing about region. Check again later or from another node.</string>
 </resources>

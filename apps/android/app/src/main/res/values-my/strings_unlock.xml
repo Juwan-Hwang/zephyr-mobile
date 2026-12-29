@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="unlock_title">ဝန်ဆောင်မှု ရရှိနိုင်မှု စစ်ဆေးခြင်း</string>
     <string name="unlock_run">စစ်ဆေးရန်</string>
     <string name="unlock_rerun">ထပ်မံ စစ်ဆေးရန်</string>
     <string name="unlock_stop">ရပ်ရန်</string>
     <string name="unlock_running">စစ်ဆေးနေသည်</string>
-    <string name="unlock_none">မစစ်ဆေးရသေးပါ</string>
     <string name="unlock_failed">စစ်ဆေးမှု မအောင်မြင်ပါ</string>
     <string name="unlock_group_ai">AI ချတ်</string>
     <string name="unlock_group_streaming">စထရီမင်း</string>
@@ -34,4 +33,11 @@
     <string name="unlock_note_grok_inferred">grok.com က မတုံ့ပြန်သဖြင့် ရလဒ်သည် xAI endpoint က မငြင်းပယ်ခဲ့ခြင်းအပေါ် အခြေခံသည်၊ ထို endpoint ၏ ငြင်းပယ်ချက် (403 စာသား) ကို ငြင်းပယ်ခံဒေသမှ မတွေ့ရသေးဘဲ ဟောင်ကောင်နှင့် မကာအို ထွက်ပေါက်များတွင်လည်း 401 ပြန်ရခဲ့သည် (မစိစစ်ရသေး)။</string>
     <string name="unlock_note_cursor_vendors">Cursor သည် မော်ဒယ်ပံ့ပိုးသူများ၏ စာရင်းအလိုက် မော်ဒယ်များကို ဝှက်ထားသည်၊ တိကျသောအဖြေအတွက် ဝင်ရောက်ပြီးနောက် မော်ဒယ်စာရင်း လိုအပ်သည်။</string>
     <string name="unlock_note_tiktok_store">store_region သည် TikTok ၏ စတိုးဒေသ ဖြစ်သည်၊ ဝင်ရောက်မထားလျှင် လိပ်စာတည်ရှိရာနှင့် ကွဲပြားနိုင်သည်။</string>
+    <string name="unlock_entry_title">AI နှင့် စထရီမင်း စစ်ဆေးရန်</string>
+    <plurals name="unlock_entry_count">
+        <item quantity="other">ဝန်ဆောင်မှု %1$d ခု</item>
+    </plurals>
+    <!-- copy-3.0 §24 定稿；Android 不连接也能检测，暂未使用，保留与 iOS/鸿蒙对齐。 -->
+    <string name="unlock_needs_connection" tools:ignore="UnusedResources">စစ်ဆေးရန် ချိတ်ဆက်ပါ</string>
+    <string name="unlock_pending_note">ဘော့ စိစစ်မှု၊ WAF ပိတ်ဆို့မှု၊ နှုန်းကန့်သတ်ချက်နှင့် ကွန်ရက်အမှားများသည် ဒေသနှင့်ပတ်သက်၍ ဘာမှ မဖော်ပြပါ။ နောက်မှ သို့မဟုတ် အခြားနုတ်မှ ထပ်မံ စစ်ဆေးပါ။</string>
 </resources>

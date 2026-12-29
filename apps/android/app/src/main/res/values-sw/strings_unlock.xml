@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="unlock_title">Ukaguzi wa upatikanaji</string>
     <string name="unlock_run">Kagua</string>
     <string name="unlock_rerun">Kagua tena</string>
     <string name="unlock_stop">Simamisha</string>
     <string name="unlock_running">Inakagua</string>
-    <string name="unlock_none">Bado haijakaguliwa</string>
     <string name="unlock_failed">Ukaguzi umeshindwa</string>
     <string name="unlock_group_ai">Gumzo la AI</string>
     <string name="unlock_group_streaming">Utiririshaji</string>
@@ -34,4 +33,12 @@
     <string name="unlock_note_grok_inferred">grok.com haikujibu, kwa hiyo uamuzi unategemea kwamba kituo cha xAI hakikukataa; tawi lake la kukataa (maandishi ya 403) bado halijaonekana kutoka eneo lililokataliwa, na njia za kutokea za Hong Kong na Macau pia zilirudisha 401 (haijathibitishwa).</string>
     <string name="unlock_note_cursor_vendors">Cursor huficha modeli kulingana na orodha za watoa modeli; jibu kamili linahitaji orodha ya modeli baada ya kuingia.</string>
     <string name="unlock_note_tiktok_store">store_region ni eneo la duka la TikTok; bila kuingia linaweza kutofautiana na mahali anwani ilipo.</string>
+    <string name="unlock_entry_title">Kagua AI na utiririshaji</string>
+    <plurals name="unlock_entry_count">
+        <item quantity="one">Huduma %1$d</item>
+        <item quantity="other">Huduma %1$d</item>
+    </plurals>
+    <!-- copy-3.0 §24 定稿；Android 不连接也能检测，暂未使用，保留与 iOS/鸿蒙对齐。 -->
+    <string name="unlock_needs_connection" tools:ignore="UnusedResources">Unganisha ili ukague</string>
+    <string name="unlock_pending_note">Uthibitisho wa roboti, vizuizi vya WAF, vikomo vya kasi na hitilafu za mtandao havisemi lolote kuhusu eneo. Kagua tena baadaye au kupitia nodi nyingine.</string>
 </resources>
