@@ -226,17 +226,23 @@ public struct UnlockPanel: View {
         let open = model.expanded.contains(r.id)
         VStack(alignment: .leading, spacing: 0) {
             Button { withAnimation(.snappy) { model.toggle(r.id) } } label: {
-                ZSettingsRow(verbatim: r.name, subtitle: UnlockText.subtitle(r)) {
-                    HStack(spacing: ZTokens.Space.n2) {
-                        Text(verbatim: UnlockText.verdict(r.verdict))
-                            .zType(.body)
-                            .foregroundStyle(UnlockText.tone(r.verdict))
-                        Image(systemName: "chevron.down")
-                            .imageScale(.small)
-                            .foregroundStyle(ZTokens.Colors.screenT4)
-                            .rotationEffect(.degrees(open ? 180 : 0))
-                            .accessibilityHidden(true)
+                // 官方 Logo（copy-3.0 §24，ZServiceMark：bare 不加底板，加载失败回退字母图标）；行自带左内边距，收窄到 n3 间距。
+                HStack(spacing: 0) {
+                    ZServiceMark(serviceId: r.id, name: r.name)
+                        .padding(.leading, Self.rowInset)
+                    ZSettingsRow(verbatim: r.name, subtitle: UnlockText.subtitle(r)) {
+                        HStack(spacing: ZTokens.Space.n2) {
+                            Text(verbatim: UnlockText.verdict(r.verdict))
+                                .zType(.body)
+                                .foregroundStyle(UnlockText.tone(r.verdict))
+                            Image(systemName: "chevron.down")
+                                .imageScale(.small)
+                                .foregroundStyle(ZTokens.Colors.screenT4)
+                                .rotationEffect(.degrees(open ? 180 : 0))
+                                .accessibilityHidden(true)
+                        }
                     }
+                    .padding(.leading, ZTokens.Space.n3 - Self.rowInset)
                 }
                 .opacity(r.ruleStale ? 0.6 : 1)
             }
@@ -245,6 +251,9 @@ public struct UnlockPanel: View {
             if open { details(r) }
         }
     }
+
+    /// ZSettingsRow 的左右内边距。
+    private static let rowInset = ZTokens.Space.n5 - ZTokens.Space.n1 / 2
 
     private func details(_ r: UnlockResult) -> some View {
         VStack(alignment: .leading, spacing: ZTokens.Space.n2) {
