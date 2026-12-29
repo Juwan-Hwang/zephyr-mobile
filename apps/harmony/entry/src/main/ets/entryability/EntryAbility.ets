@@ -24,6 +24,8 @@ import { VpnController } from '../vpn/VpnController';
 import { DeepLinks } from './DeepLink';
 import { CARD_ACTION_PARAM } from '../widget/CardSnapshot';
 import { CardSync } from '../widget/CardSync';
+import { KeepAlive } from '../app/KeepAlive';
+import { NOTICE_ACTION_DISCONNECT, NOTICE_ACTION_PARAM } from '../app/OngoingNotice';
 
 const DOMAIN: number = 0x5A50;
 const TAG: string = 'EntryAbility';
@@ -34,6 +36,10 @@ export default class EntryAbility extends UIAbility {
   private cardSync: CardSync | undefined = undefined;
   /** 冷启动时卡片电源按钮的请求：页面加载完（Index 已订阅导入事件）再执行。 */
   private pendingCardToggle: boolean = false;
+  /** M3 常驻通知 / 长时任务（连接期间）。 */
+  private keepAlive: KeepAlive | undefined = undefined;
+  /** 冷启动时通知上的“断开连接”：页面加载完再执行。 */
+  private pendingNoticeDisconnect: boolean = false;
   private contentReady: boolean = false;
   private themeSub: StreamSub | undefined = undefined;
   private appliedAppearance: Appearance | undefined = undefined;
@@ -63,6 +69,10 @@ export default class EntryAbility extends UIAbility {
       AppServices.install(engine, vpn, settings);
       this.cardSync = new CardSync(this.context, engine);
       this.cardSync.start();
+      if (vpn !== undefined) {
+        this.keepAlive = new KeepAlive(this.context, engine, vpn);
+        this.keepAlive.start();
+      }
       hilog.info(DOMAIN, TAG, 'engine=%{public}s vpn=%{public}s', engine.kind, String(vpn !== undefined));
       windowStage.loadContent('pages/Index', (err) => {
         if (err && err.code) {
@@ -70,6 +80,10 @@ export default class EntryAbility extends UIAbility {
           return;
         }
         this.contentReady = true;
+        if (this.pendingNoticeDisconnect) {
+          this.pendingNoticeDisconnect = false;
+          this.noticeDisconnect();
+        }
         if (this.pendingCardToggle) {
           this.pendingCardToggle = false;
           // 等 Index 的 aboutToAppear 订阅好 importRequests（没有订阅时开关改为打开导入，§16.b②）。
@@ -99,6 +113,10 @@ export default class EntryAbility extends UIAbility {
   }
 
   onDestroy(): void {
+    if (this.keepAlive !== undefined) {
+      this.keepAlive.dispose();
+      this.keepAlive = undefined;
+    }
     if (this.cardSync !== undefined) {
       this.cardSync.dispose();
       this.cardSync = undefined;
@@ -180,8 +198,24 @@ export default class EntryAbility extends UIAbility {
     });
   }
 
+  /** 常驻通知上的“断开连接”（M3）：算用户手动断开，暂停按需连接（§16.a⑤）。 */
+  private noticeDisconnect(): void {
+    AppServices.get().connection.disconnect().catch((e: Error) => {
+      hilog.error(DOMAIN, TAG, 'notice disconnect failed: %{public}s', String(e));
+    });
+  }
+
   private handleWant(want: Want): void {
     const p = want.parameters;
+    if (p !== undefined && p[NOTICE_ACTION_PARAM] === NOTICE_ACTION_DISCONNECT) {
+      hilog.info(DOMAIN, TAG, 'notice disconnect');
+      if (this.contentReady) {
+        this.noticeDisconnect();
+      } else {
+        this.pendingNoticeDisconnect = true;
+      }
+      return;
+    }
     if (p !== undefined && p[CARD_ACTION_PARAM] === 'toggle') {
       hilog.info(DOMAIN, TAG, 'card toggle');
       if (this.contentReady) {
