@@ -6,7 +6,7 @@
 ## 许可口径
 
 - **本仓库自有源码**：MIT（见 [LICENSE](LICENSE)）。
-- **移动端安装包**（iOS / Android）静态链接了 [mihomo](https://github.com/MetaCubeX/mihomo) `v1.19.35`（GPL-3.0，见 [mihomo-mobile/LICENSE](mihomo-mobile/LICENSE)），因此**安装包整体按 GPL-3.0 分发**。每个发布版本的对应源码即本仓库对应的 tag（如 `mobile-v1.0`），其中 `vendor/zephyr` 子模块 commit、`core-mobile/Cargo.lock` 与 `mihomo-mobile/go.sum` 锁定了全部依赖版本。
+- **移动端安装包**（iOS / Android）静态链接了 [mihomo](https://github.com/MetaCubeX/mihomo) `v1.19.36`（GPL-3.0，见 [mihomo-mobile/LICENSE](mihomo-mobile/LICENSE)），因此**安装包整体按 GPL-3.0 分发**。每个发布版本的对应源码即本仓库对应的 tag（如 `mobile-v1.0`），其中 `vendor/zephyr` 子模块 commit、`core-mobile/Cargo.lock` 与 `mihomo-mobile/go.sum` 锁定了全部依赖版本。
 - 除下方 ⚠️ 标出的项外，下列依赖的许可均与 GPL-3.0 兼容（MIT / Apache-2.0 / BSD / ISC / Zlib / BSL-1.0 / Unicode-3.0 / MPL-2.0 / LGPL-3.0 / GPL-3.0(-or-later) 等）。
 - **MPL-2.0**（`uniffi*` 等）：文件级 copyleft。分发二进制时须告知其源码获取方式并附 MPL-2.0 全文：源码见 crates.io 对应版本（https://crates.io/crates/<名称>/<版本>）及本仓库 tag；许可全文见 THIRD_PARTY_LICENSES.txt。本项目未修改任何 MPL-2.0 文件。
 - Go 标准库与运行时（go1.27.5）：BSD-3-Clause。
@@ -273,7 +273,7 @@
 | zlib-rs | 0.6.10 | Zlib | crates.io |
 | zmij | 1.0.23 | MIT | crates.io |
 
-## Go 运行时依赖（mihomo-mobile，122 个模块）
+## Go 运行时依赖（mihomo-mobile，123 个模块）
 
 目标：android/arm64、android/amd64、ios/arm64、ios/amd64，build tags `with_gvisor`；许可按模块根目录的许可文件识别。
 
