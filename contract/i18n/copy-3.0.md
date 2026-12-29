@@ -36,6 +36,13 @@
 | unlock_reason_network | 连接失败 | Could not connect | 桌面 unlockPendingNetwork |
 | unlock_show_details | 显示详情 | Show details | 新 |
 | unlock_hide_details | 收起详情 | Hide details | 新 |
+| unlock_entry_title | 检测 AI 与流媒体解锁 | Check AI & streaming | 桌面 unlockEntryIdle（12-30 补，B #397） |
+| unlock_entry_count | %d 项服务 | %d services | 桌面 unlockEntryIdleHint（复数各端按本地规则；iOS 用 stringsdict / xcstrings plural） |
+| unlock_needs_connection | 连接后可检测 | Connect to check | 新（12-30 补） |
+| unlock_pending_note | 人机验证、WAF 拦截、限流和网络错误都不说明地区。稍后再试，或换个节点检测。 | Bot challenges, WAF blocks, rate limits and network errors say nothing about region. Check again later or from another node. | 桌面 unlockPendingExplain |
+
+`unlock_entry_title`、`unlock_entry_count`、`unlock_pending_note` 的其余 12 种语言直接取桌面同名 key。`unlock_needs_connection` 桌面没有，译文定为：
+ja 接続するとチェックできます · ko 연결 후 검사할 수 있습니다 · ru Подключитесь, чтобы проверить · es Conéctate para comprobar · fa برای بررسی متصل شوید · tk Barlamak üçin birikiň · my စစ်ဆေးရန် ချိတ်ဆက်ပါ · ar اتصل لإجراء الفحص · ur جانچنے کے لیے کنیکٹ کریں · sw Unganisha ili ukague · tr Denetlemek için bağlanın · vi Kết nối để kiểm tra
 
 **服务 Logo**：与桌面一致，使用各服务官方 Logo。文件与来源见 `contract/unlock-logos/`（从桌面 `apps/desktop/src/ui/unlock/logos/` 原样复制，`SOURCES.md` 一并带上；`services.json` 是服务 id → 浅色 / 深色文件与 `fit` 的映射）。各端按 `fit` 绘制（`bare` 不加底板，Netflix 不得放进容器），加载失败时回退到 `mark` 字母 + `hue`。THIRD_PARTY_NOTICES 注明这些是各自所有者的商标、仅作名义性使用、无关联，且不受本仓库 MIT 许可覆盖。
 

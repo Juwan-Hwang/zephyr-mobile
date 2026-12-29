@@ -61,6 +61,11 @@ jobs:
         with: { node-version: 22 }
       - name: tokens 产物最新
         run: node tokens/build.mjs --check
+      - name: 三端解锁 Logo 与 contract/unlock-logos 一致（copy-3.0 §24）
+        run: |
+          python3 apps/ios/scripts/gen-unlock-logos.py --check
+          python3 apps/android/scripts/gen_unlock_logos.py --check
+          node apps/harmony/scripts/gen-unlock-logos.mjs --check
       - name: tokens 对比度（WCAG AA，浅/深）
         run: node tools/check-token-contrast.mjs
       - name: fixtures 与原型一致
