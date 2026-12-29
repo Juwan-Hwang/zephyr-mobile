@@ -184,6 +184,10 @@ private fun UnlockRowView(row: UnlockRow, running: Boolean, startExpanded: Boole
         verticalArrangement = Arrangement.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            unlockLogoFor(row.id)?.let {
+                UnlockLogoIcon(it)
+                Spacer(Modifier.width(12.dp))
+            }
             ZText(row.name, Modifier.weight(1f), style = ZTheme.type.body, color = c.text1, maxLines = 2)
             Spacer(Modifier.width(12.dp))
             val (label, color) = when {

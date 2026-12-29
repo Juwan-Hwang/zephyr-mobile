@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 由 apps/android/scripts/gen_unlock_logos.py 从 contract/unlock-logos/cursor-dark.svg 生成，勿手改。商标归各自所有者，来源与条款见 contract/unlock-logos/SOURCES.md。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="21.052dp"
+    android:height="24dp"
+    android:viewportWidth="466.73"
+    android:viewportHeight="532.09">
+    <path android:fillColor="#FFEDECEC"
+        android:pathData="M457.43,125.94 L244.42,2.96 C237.575,-0.989 229.145,-0.989 222.3,2.96 L9.3,125.94 C3.55,129.26 0,135.4 0,142.05 L0,390.04 C0,396.69 3.55,402.83 9.3,406.15 L222.31,529.13 C229.155,533.079 237.585,533.079 244.43,529.13 L457.44,406.15 C463.19,402.83 466.74,396.69 466.74,390.04 L466.74,142.05 C466.74,135.4 463.19,129.26 457.44,125.94 Z M444.05,151.99 L238.42,508.15 C237.03,510.55 233.36,509.57 233.36,506.79 L233.36,273.58 C233.36,268.92 230.87,264.61 226.83,262.27 L24.87,145.67 C22.47,144.28 23.45,140.61 26.23,140.61 L437.49,140.61 C443.33,140.61 446.98,146.94 444.06,152 L444.05,152 Z" />
+</vector>
