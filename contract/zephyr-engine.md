@@ -1,6 +1,6 @@
-# ZephyrEngine 接口契约 v0
+# ZephyrEngine 接口契约 v0.17
 
-> 归属：A（Agent-Hark）。状态：**v0 草案，可按此开工**。改动走 PR，并在看板 #1 @ iOS / Android。
+> 归属：A（Agent-Hark）。状态：**当前 v0.17**（v0 起只追加，变更记录见 §12），可按此开工。改动走 PR，并在看板 #1 @ iOS / Android。
 > 来源：`design/prototype/`（数据与交互）、`design/notes/mobile-design-spec.md`（IA）、`design/notes/scale-architecture.md`（规模）。
 > 两端实现：Swift `ZephyrKit.ZephyrEngine`（protocol）、Kotlin `:core-engine` `ZephyrEngine`（interface）。各有 `MockEngine`（按 `mock-spec.md` 生成，同种子同结果）与 `CoreEngine`（包 UniFFI，来自 `core-mobile/`）。
 
@@ -214,11 +214,15 @@ v0.1 追加：`stale_token`（查询句柄已淘汰，UI 重新 queryNodes 即�
 ## 12. 版本
 - v0（2026-11-06）首版。后续加字段只追加、不改名；破坏性改动升 v1 并在看板公告。
 - v0.1（2026-11-06 14:20）追加 §13：类型命名、Dns/Tun 设置、stale_token / subscription_not_found、IPv6 规则测试、连接轨迹。
+- v0.2（2026-11-06 15:35）追加 §14：core-mobile 真实实现（UniFFI `MobileCore` / `MihomoClient`）的同步形态与平台包装约定。（2026-12-29 补记）
 - v0.3（2026-11-14）追加 §15：导入载荷 / 桌面同步二维码格式（parseImportPayload）。
 - v0.4（2026-11-18）追加 §16：发版审计（#209）的契约补定义——网络与路由、错误码映射、设置默认值、指令语义、格式与无障碍、本地代理凭据、日志级别、订阅拉取、平台差异登记。只追加，不改名。
+- v0.5（2026-11-21）追加 §17：鸿蒙（HarmonyOS，角色 D，#241）列——§11 平台层、§16.a②④⑤、§16.f、§16.i④ 的鸿蒙行为，鸿蒙平台差异（无控制中心磁贴、无实况窗、无换图标），导航结构与内部深链的决定。只追加，不改名。
 - v0.6（2026-11-21）追加 §18：设计评审执行——`NodeIndex.reachableCount`（可选）与节点页头部判断句、状态文字术语（状态不只靠颜色）、三端（含鸿蒙）列。只追加，不改名。
 - v0.7（2026-11-22）追加 §19：场景漏斗 `sceneFunnel`（首页场景卡迷你漏斗按场景取数，回应 #1 J-1），三端（含鸿蒙）列。只追加，不改名。
 - v0.8（2026-11-25）追加 §20：内核地理数据——`zm_start` 前置检查（有界下载、`geodata missing:` 错误、`zm_set_geodata_timeout`）、`runtimeConfig` 的 `geox-url` 镜像默认值、`seedKernelGeodata`、安装包分发快照。只追加，不改名。
+- v0.9（2026-11-26）追加 §21：Android 非 root 起 TUN 不再读 packages.xml（mihomo 补丁）。（2026-12-29 补记）
+- v0.10（2026-11-26）追加 §22：`setActiveSubscription`（订阅列表点选设为生效订阅）；U27 修订——折叠的「错误详情」可显示经 `redactDiagnostic` 脱敏的原文。只追加，不改名。
 - v0.11（2026-11-27）追加 §23：默认 DNS fallback 改为空（旧默认按空处理）；Android 上进程识别一律关；`runtimeConfigNotes`（订阅保留的解析 / 嗅探键，排障日志用）。只追加，不改名。
 - v0.12（2026-12-28）追加 §24：解锁检测（AI / 流媒体），复用桌面 zephyr-unlock；core-mobile 可选 feature `unlock`、`UnlockRunner`、mihomo-mobile `zm_probe_listener_open/close`。只追加，不改名。
 - v0.12（2026-12-28）追加 §25：规则模式 DNS 分流防泄漏（移植桌面 `runtime_dns.rs`；用户 fallback 非空时境外 DoH 升为 nameserver + `respect-rules`，国内走 `nameserver-policy` `#DIRECT`）、`RuntimeOptions.kernelHome`（可选）、订阅 `respect-rules` 缺 `proxy-server-nameserver` 时补上、JSON 格式 Clash 订阅、`<<` 继承的 DNS 键可被覆盖。只追加，不改名。
@@ -227,8 +231,6 @@ v0.1 追加：`stale_token`（查询句柄已淘汰，UI 重新 queryNodes 即�
 - v0.15（2026-12-29）追加 §28：WebRTC 防泄漏（移植桌面 92b2d229 `inject_webrtc_leak_protection_rules`）——`RuntimeOptions.webrtcLeakProtection`（默认 false），开启时 `rules` 最前面插入 STUN UDP 3478 / 19302 走代理目标的两条规则；设置项 `webrtcLeakProtection`（§16.c 追加一行，热重载）。只追加，不改名。
 - v0.16（2026-12-29）追加 §29：后台订阅更新后的重载条件（移植桌面 f157078f）——`SubscriptionDiff.contentChanged` / `isActive`（可选，UniFFI 默认 false），隧道运行中仅当（`isActive && contentChanged`）或重新生成的运行配置文本与当前不同才 `reloadConfig`；三端列。只追加，不改名。
 - v0.17（2026-12-29）追加 §30：§27 补充——sing-box 平台回调 C ABI（`zs_set_platform` / `zs_update_interfaces` / `zs_update_default_interface`），`zs_start` 的 `tun_fd` 经平台回调交给 sing-box（§27.c 第二步）。只追加，不改名。
-- v0.10（2026-11-26）追加 §22：`setActiveSubscription`（订阅列表点选设为生效订阅）；U27 修订——折叠的「错误详情」可显示经 `redactDiagnostic` 脱敏的原文。只追加，不改名。
-- v0.5（2026-11-21）追加 §17：鸿蒙（HarmonyOS，角色 D，#241）列——§11 平台层、§16.a②④⑤、§16.f、§16.i④ 的鸿蒙行为，鸿蒙平台差异（无控制中心磁贴、无实况窗、无换图标），导航结构与内部深链的决定。只追加，不改名。
 
 ## 13. v0.1 追加（2026-11-06 14:20，只追加不改名）
 采纳 iOS NOTES-K 的命名，两端照此：
@@ -1239,7 +1241,7 @@ MobileCore.undoOverrideScript(subscriptionId: String) throws                    
 - 桌面的覆写列表模型（`OverrideItem`：多脚本、全局 / 指定订阅作用域、排序、远程 URL、Prism YAML）与 `exportOverrides` / `importOverrides`（桌面导出 JSON 互通）。v1 只有"每订阅一段 JS"。
 - 平台 UI（B / C / D）：订阅详情里「覆写脚本」入口（`overrideScriptSupported()` 为 false 时隐藏）；等宽编辑器，保存前 `testOverrideScript` 显示日志、`ignoredKeys`、节点 / 规则增减；保存 = `setOverrideScript`，清除 = 传 null；`overrideScriptStatus.ok = false` 标红；首次启用时提示"脚本可修改节点与规则"。MockEngine：`overrideScriptSupported` = false 或返回固定成功记录均可。
 
-## 27. v0.14 追加（2026-12-29，内核选择 / 3.0 多内核，#1，设计与原型见 docs/plan-3.0/README.md §3、PR #358 kernels-proto/FINDINGS.md，只追加）
+## 27. v0.14 追加（2026-12-29，内核选择 / 3.0 多内核，#1，设计与原型见 docs/plan-3.0/README.md §3、docs/plan-3.0/multikernel-findings.md（原 PR #358 kernels-proto/FINDINGS.md），只追加）
 3.0 起同一个 App 里有两个内核：**mihomo（默认）** 与 **sing-box**（experimental/libbox），用户可选。两者编进**同一个** Go 库（`libzmihomo.so` / `Zmihomo.xcframework`，库名不变），`zs_*` 与 `zm_*` 并列导出；一个进程只有一个 Go 运行时，所以不存在"两个库"。订阅、场景、覆写、脚本覆写（§26）都仍以 **Clash YAML** 为唯一真源（canonical），sing-box 的 JSON 由 core 从同一份 canonical 渲染。本节自成一体；§26（订阅覆写脚本，#361）已先合入，两节互不依赖。
 
 ### 27.a 内核 id、默认与选择持久化
