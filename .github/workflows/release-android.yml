@@ -1,0 +1,80 @@
+name: release-android
+# R P0-2（#208）：签名的 Android 发布包。手动触发或推 mobile-v* tag。
+# 需要仓库 Secrets（所有者配置，不入库）：
+#   ZEPHYR_ANDROID_KEYSTORE_B64        上传密钥 keystore 的 base64（Play App Signing 的 upload key）
+#   ZEPHYR_ANDROID_KEYSTORE_PASSWORD   keystore 密码
+#   ZEPHYR_ANDROID_KEY_ALIAS           key alias
+#   ZEPHYR_ANDROID_KEY_PASSWORD        key 密码
+# 缺任意一个就直接失败（不出 debug 签名的“发布包”）。产物：AAB（上 Play）+ 按 ABI 分包的 APK（直装），连同 SHA-256 作为 artifact。
+on:
+  workflow_dispatch:
+  push: { tags: ['mobile-v*'] }
+concurrency:
+  group: release-android-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  android-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ZEPHYR_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ZEPHYR_ANDROID_KEYSTORE_PASSWORD }}
+      ZEPHYR_ANDROID_KEY_ALIAS: ${{ secrets.ZEPHYR_ANDROID_KEY_ALIAS }}
+      ZEPHYR_ANDROID_KEY_PASSWORD: ${{ secrets.ZEPHYR_ANDROID_KEY_PASSWORD }}
+    steps:
+      - name: 签名材料齐全
+        env:
+          KS_B64: ${{ secrets.ZEPHYR_ANDROID_KEYSTORE_B64 }}
+        run: |
+          for v in KS_B64 ZEPHYR_ANDROID_KEYSTORE_PASSWORD ZEPHYR_ANDROID_KEY_ALIAS ZEPHYR_ANDROID_KEY_PASSWORD; do
+            [ -n "${!v}" ] || { echo "::error::缺少签名 Secret（$v），见本文件开头说明"; exit 1; }
+          done
+          ks="$RUNNER_TEMP/upload.jks"; umask 077; printf '%s' "$KS_B64" | base64 -d > "$ks"
+          echo "ZEPHYR_ANDROID_KEYSTORE=$ks" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Android SDK platform 37
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" >/dev/null || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" >/dev/null
+      - uses: dtolnay/rust-toolchain@stable
+      - name: libclang（rquickjs-sys bindgen）
+        run: |
+          sudo apt-get install -y --no-install-recommends libclang-dev >/dev/null
+          for f in /usr/lib/llvm-*/lib/libclang.so; do d=$(dirname "$f"); done
+          echo "LIBCLANG_PATH=$d" >> "$GITHUB_ENV"
+      # 发布包不用缓存：原生库每次从锁定的源码重编，保证与 tag 对应源码一致（GPL 对应源码）。
+      - name: core-mobile .so
+        run: cargo install cargo-ndk --locked && ABIS="arm64-v8a x86_64" tools/build-android-libs.sh
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.27', cache-dependency-path: mihomo-mobile/go.sum }
+      - name: libzmihomo.so
+        run: ABIS="arm64-v8a x86_64" tools/build-mihomo.sh android
+      - name: AAB（Play）
+        working-directory: apps/android
+        run: ./gradlew --no-daemon -Pzephyr.rust=true -Pzephyr.strict16k=true -Pzephyr.versionCode=${{ github.run_number }} bundleRelease
+      - name: APK（按 ABI 分包，直装）
+        working-directory: apps/android
+        run: ./gradlew --no-daemon -Pzephyr.rust=true -Pzephyr.strict16k=true -Pzephyr.splitAbi=true -Pzephyr.versionCode=${{ github.run_number }} assembleRelease
+      - name: 确认是 release 签名，不是 debug
+        working-directory: apps/android/app/build/outputs
+        run: |
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for apk in apk/release/*.apk; do
+            out=$("$bt/apksigner" verify --print-certs "$apk")
+            grep -q "CN=Android Debug" <<<"$out" && { echo "::error::$apk 是 debug 签名"; exit 1; }
+            echo "$apk"; grep -m1 "certificate SHA-256" <<<"$out"
+          done
+          keytool -printcert -jarfile bundle/release/*.aab | grep -q "CN=Android Debug" && { echo "::error::AAB 是 debug 签名"; exit 1; }
+          sha256sum bundle/release/*.aab apk/release/*.apk | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-release-${{ github.run_number }}
+          path: |
+            apps/android/app/build/outputs/bundle/release/*.aab
+            apps/android/app/build/outputs/apk/release/*.apk
+            apps/android/app/build/outputs/SHA256SUMS
+            apps/android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"

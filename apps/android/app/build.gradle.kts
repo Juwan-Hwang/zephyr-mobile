@@ -33,7 +33,8 @@ android {
         applicationId = "com.juwanh.zephyr"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
+        // P1-1：build number = CI run_number（-Pzephyr.versionCode=N）；本地默认 1。
+        versionCode = providers.gradleProperty("zephyr.versionCode").orNull?.toInt() ?: 1
         versionName = "1.0"
         // ./gradlew -Pzephyr.demo=true installDebug → starts in the prototype's connected "2:14:07" state.
         buildConfigField("double", "CORE_SEED", (providers.gradleProperty("zephyr.coreSeed").orNull ?: "0.0"))
@@ -45,12 +46,29 @@ android {
     }
     // minSdk 28: calling a newer API without a version check must fail the build, not crash a device.
     lint { fatal += "NewApi"; ignoreTestSources = true }
+    // R P0-2：release 签名从环境变量读（流水线 .github/workflows/release-android.yml 把 keystore 解到临时文件）。
+    // 四个变量都在才启用；缺任意一个（本地、PR CI）就退回 debug 签名，只用于测试。上传密钥只放在仓库 Secrets，不入库。
+    val releaseKeystore = System.getenv("ZEPHYR_ANDROID_KEYSTORE")?.takeIf { it.isNotBlank() && file(it).isFile }
+    val releaseSigningEnv = listOf("ZEPHYR_ANDROID_KEYSTORE_PASSWORD", "ZEPHYR_ANDROID_KEY_ALIAS", "ZEPHYR_ANDROID_KEY_PASSWORD")
+        .associateWith { System.getenv(it)?.takeIf(String::isNotBlank) }
+    val hasReleaseSigning = releaseKeystore != null && releaseSigningEnv.values.all { it != null }
+    if (hasReleaseSigning) {
+        signingConfigs.create("release") {
+            storeFile = file(releaseKeystore!!)
+            storePassword = releaseSigningEnv.getValue("ZEPHYR_ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = releaseSigningEnv.getValue("ZEPHYR_ANDROID_KEY_ALIAS")
+            keyPassword = releaseSigningEnv.getValue("ZEPHYR_ANDROID_KEY_PASSWORD")
+            enableV1Signing = false // minSdk 28：v2 + v3 足够
+            enableV2Signing = true
+            enableV3Signing = true
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug") // CI-only; real signing via env in release pipeline
+            signingConfig = signingConfigs.getByName(if (hasReleaseSigning) "release" else "debug")
         }
     }
     compileOptions {
