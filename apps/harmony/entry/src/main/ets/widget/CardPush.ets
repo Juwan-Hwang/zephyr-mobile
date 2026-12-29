@@ -28,7 +28,8 @@ export class CardPush {
    * 修正了就顺手写回，卡片进程 onUpdateForm 读到的也一致。
    */
   static republish(filesDir: string, fix?: (s: CardSnapshot) => CardSnapshot): void {
-    if (CardStore.ids(filesDir).length === 0) {
+    const hasForms = CardStore.ids(filesDir).length > 0;
+    if (!hasForms && fix === undefined) {
       return;
     }
     let s = CardStore.snapshot(filesDir);
@@ -43,6 +44,8 @@ export class CardPush {
         }
       }
     }
-    CardPush.push(filesDir, CardSnapshots.forDisplay(s, Date.now()));
+    if (hasForms) {
+      CardPush.push(filesDir, CardSnapshots.forDisplay(s, Date.now()));
+    }
   }
 }

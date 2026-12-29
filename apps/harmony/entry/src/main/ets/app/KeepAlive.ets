@@ -124,6 +124,8 @@ export class KeepAlive {
       return;
     }
     this.openAgent = open;
+    // 每次新申请都先试带按钮（上次失败可能是偶发，CodeAnt #400）。
+    this.buttons = true;
     this.disconnectAgent = await this.agent(1, NOTICE_ACTION_DISCONNECT);
     try {
       const n = await backgroundTaskManager.startBackgroundRunning(this.ctx, BG_MODES, open);

@@ -196,6 +196,9 @@ export class VpnController {
       const be = e as BusinessError;
       hilog.error(DOMAIN, TAG, 'startVpnExtensionAbility failed: %{public}d', be.code);
       this.intents.deactivate();
+      if (!opts.auto) {
+        this.armWatchdog(false);
+      }
       const err = new ZephyrError(ErrorCode.INTERNAL, 'startVpnExtensionAbility: ' + be.code + ' ' + be.message);
       this.set(VpnPhase.FAILED, intent.generation, false, err.toInfo());
       throw err;
