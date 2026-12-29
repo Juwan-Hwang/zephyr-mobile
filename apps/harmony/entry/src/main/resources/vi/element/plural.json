@@ -305,6 +305,15 @@
           "value": "giờ trực tuyến"
         }
       ]
+    },
+    {
+      "name": "unlock_entry_count",
+      "value": [
+        {
+          "quantity": "other",
+          "value": "%d dịch vụ"
+        }
+      ]
     }
   ]
 }

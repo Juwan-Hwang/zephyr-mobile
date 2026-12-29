@@ -441,6 +441,19 @@
           "value": "sagat onlaýn"
         }
       ]
+    },
+    {
+      "name": "unlock_entry_count",
+      "value": [
+        {
+          "quantity": "one",
+          "value": "%d hyzmat"
+        },
+        {
+          "quantity": "other",
+          "value": "%d hyzmat"
+        }
+      ]
     }
   ]
 }

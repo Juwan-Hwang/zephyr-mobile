@@ -46,6 +46,10 @@ ok(Unlocks.hasDetails(res('a', { evidence: [{ request: 'r', observed: 'o' }] }))
   ok(Unlocks.expandable(d, false) && !Unlocks.expandable(d, true) && !Unlocks.expandable(undefined, false)
     && !Unlocks.expandable(res('a'), false), 'expandable');
 }
+// copy-3.0 §24 入口（#402）：待定脚注 / 未连接不可检测
+ok(Unlocks.hasPending([res('a'), res('b', { verdict: 'undetermined' })]) && !Unlocks.hasPending([res('a'), res('b', { verdict: 'partial' })])
+  && !Unlocks.hasPending([]), 'hasPending');
+ok(Unlocks.canRun(true, false) && !Unlocks.canRun(false, false) && !Unlocks.canRun(true, true), 'canRun');
 const why = [];
 ok(Unlocks.listener('{"error":"too many listeners"}', why) === undefined && why[0] === 'too many listeners', 'listener error');
 ok(Unlocks.listener('{"id":"1","port":0,"user":"u","pass":"p"}') === undefined && Unlocks.listener('nope') === undefined, 'listener bad');

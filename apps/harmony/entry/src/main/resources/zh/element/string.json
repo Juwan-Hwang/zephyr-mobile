@@ -1937,6 +1937,10 @@
       "value": "可用"
     },
     {
+      "name": "unlock_entry_title",
+      "value": "检测 AI 与流媒体解锁"
+    },
+    {
       "name": "unlock_failed",
       "value": "检测失败"
     },
@@ -1955,6 +1959,10 @@
     {
       "name": "unlock_inferred",
       "value": "推断"
+    },
+    {
+      "name": "unlock_needs_connection",
+      "value": "连接后可检测"
     },
     {
       "name": "unlock_none",
@@ -2015,6 +2023,10 @@
     {
       "name": "unlock_partial",
       "value": "有限制"
+    },
+    {
+      "name": "unlock_pending_note",
+      "value": "人机验证、WAF 拦截、限流和网络错误都不说明地区。稍后再试，或换个节点检测。"
     },
     {
       "name": "unlock_reason_blocked",

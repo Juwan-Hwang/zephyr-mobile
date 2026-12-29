@@ -1777,6 +1777,10 @@
       "value": "دستیاب"
     },
     {
+      "name": "unlock_entry_title",
+      "value": "AI اور اسٹریمنگ جانچیں"
+    },
+    {
       "name": "unlock_failed",
       "value": "جانچ ناکام"
     },
@@ -1795,6 +1799,10 @@
     {
       "name": "unlock_inferred",
       "value": "اخذ شدہ"
+    },
+    {
+      "name": "unlock_needs_connection",
+      "value": "جانچنے کے لیے کنیکٹ کریں"
     },
     {
       "name": "unlock_none",
@@ -1855,6 +1863,10 @@
     {
       "name": "unlock_partial",
       "value": "محدود"
+    },
+    {
+      "name": "unlock_pending_note",
+      "value": "بوٹ تصدیق، WAF رکاوٹ، شرح کی حد اور نیٹ ورک کی خرابیاں علاقے کے بارے میں کچھ نہیں بتاتیں۔ بعد میں یا کسی دوسرے نوڈ سے دوبارہ جانچیں۔"
     },
     {
       "name": "unlock_reason_blocked",

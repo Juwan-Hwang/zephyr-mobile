@@ -713,6 +713,27 @@
           "value": "часа в сети"
         }
       ]
+    },
+    {
+      "name": "unlock_entry_count",
+      "value": [
+        {
+          "quantity": "one",
+          "value": "Сервисов: %d"
+        },
+        {
+          "quantity": "few",
+          "value": "Сервисов: %d"
+        },
+        {
+          "quantity": "many",
+          "value": "Сервисов: %d"
+        },
+        {
+          "quantity": "other",
+          "value": "Сервисов: %d"
+        }
+      ]
     }
   ]
 }

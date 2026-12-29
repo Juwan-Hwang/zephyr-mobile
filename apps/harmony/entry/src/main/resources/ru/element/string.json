@@ -1777,6 +1777,10 @@
       "value": "Доступно"
     },
     {
+      "name": "unlock_entry_title",
+      "value": "Проверить ИИ и стриминг"
+    },
+    {
       "name": "unlock_failed",
       "value": "Ошибка проверки"
     },
@@ -1795,6 +1799,10 @@
     {
       "name": "unlock_inferred",
       "value": "Предположительно"
+    },
+    {
+      "name": "unlock_needs_connection",
+      "value": "Подключитесь, чтобы проверить"
     },
     {
       "name": "unlock_none",
@@ -1855,6 +1863,10 @@
     {
       "name": "unlock_partial",
       "value": "Ограничено"
+    },
+    {
+      "name": "unlock_pending_note",
+      "value": "Проверки на бота, блокировки WAF, ограничения частоты и сетевые ошибки ничего не говорят о регионе. Проверьте позже или через другой узел."
     },
     {
       "name": "unlock_reason_blocked",

@@ -1777,6 +1777,10 @@
       "value": "သုံးနိုင်သည်"
     },
     {
+      "name": "unlock_entry_title",
+      "value": "AI နှင့် စထရီမင်း စစ်ဆေးရန်"
+    },
+    {
       "name": "unlock_failed",
       "value": "စစ်ဆေးမှု မအောင်မြင်ပါ"
     },
@@ -1795,6 +1799,10 @@
     {
       "name": "unlock_inferred",
       "value": "ကောက်ချက်ချထားသည်"
+    },
+    {
+      "name": "unlock_needs_connection",
+      "value": "စစ်ဆေးရန် ချိတ်ဆက်ပါ"
     },
     {
       "name": "unlock_none",
@@ -1855,6 +1863,10 @@
     {
       "name": "unlock_partial",
       "value": "ကန့်သတ်ချက်ရှိ"
+    },
+    {
+      "name": "unlock_pending_note",
+      "value": "ဘော့ စိစစ်မှု၊ WAF ပိတ်ဆို့မှု၊ နှုန်းကန့်သတ်ချက်နှင့် ကွန်ရက်အမှားများသည် ဒေသနှင့်ပတ်သက်၍ ဘာမှ မဖော်ပြပါ။ နောက်မှ သို့မဟုတ် အခြားနုတ်မှ ထပ်မံ စစ်ဆေးပါ။"
     },
     {
       "name": "unlock_reason_blocked",

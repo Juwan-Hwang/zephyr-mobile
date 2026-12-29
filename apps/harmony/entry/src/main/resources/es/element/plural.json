@@ -577,6 +577,23 @@
           "value": "horas en línea"
         }
       ]
+    },
+    {
+      "name": "unlock_entry_count",
+      "value": [
+        {
+          "quantity": "one",
+          "value": "%d servicios"
+        },
+        {
+          "quantity": "many",
+          "value": "%d servicios"
+        },
+        {
+          "quantity": "other",
+          "value": "%d servicios"
+        }
+      ]
     }
   ]
 }

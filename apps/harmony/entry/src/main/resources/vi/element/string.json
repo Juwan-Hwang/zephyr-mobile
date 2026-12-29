@@ -1777,6 +1777,10 @@
       "value": "Khả dụng"
     },
     {
+      "name": "unlock_entry_title",
+      "value": "Kiểm tra AI và phát trực tuyến"
+    },
+    {
       "name": "unlock_failed",
       "value": "Kiểm tra thất bại"
     },
@@ -1795,6 +1799,10 @@
     {
       "name": "unlock_inferred",
       "value": "Suy luận"
+    },
+    {
+      "name": "unlock_needs_connection",
+      "value": "Kết nối để kiểm tra"
     },
     {
       "name": "unlock_none",
@@ -1855,6 +1863,10 @@
     {
       "name": "unlock_partial",
       "value": "Có giới hạn"
+    },
+    {
+      "name": "unlock_pending_note",
+      "value": "Xác minh chống bot, chặn WAF, giới hạn tần suất và lỗi mạng không cho biết gì về khu vực. Hãy kiểm tra lại sau hoặc từ một nút khác."
     },
     {
       "name": "unlock_reason_blocked",

@@ -1777,6 +1777,10 @@
       "value": "Disponible"
     },
     {
+      "name": "unlock_entry_title",
+      "value": "Comprobar IA y streaming"
+    },
+    {
       "name": "unlock_failed",
       "value": "Error al comprobar"
     },
@@ -1795,6 +1799,10 @@
     {
       "name": "unlock_inferred",
       "value": "Inferido"
+    },
+    {
+      "name": "unlock_needs_connection",
+      "value": "Conéctate para comprobar"
     },
     {
       "name": "unlock_none",
@@ -1855,6 +1863,10 @@
     {
       "name": "unlock_partial",
       "value": "Limitado"
+    },
+    {
+      "name": "unlock_pending_note",
+      "value": "Las verificaciones antibots, los bloqueos de WAF, los límites de frecuencia y los errores de red no dicen nada sobre la región. Vuelve a comprobarlo más tarde o desde otro nodo."
     },
     {
       "name": "unlock_reason_blocked",
