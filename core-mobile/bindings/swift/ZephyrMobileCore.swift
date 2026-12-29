@@ -1192,6 +1192,13 @@ public protocol MobileCoreProtocol: AnyObject, Sendable {
      */
     func clearGlobalNode() throws  -> UInt64?
     
+    /**
+     * 清空场景选择，回到"未选"（回滚用：首次选择失败时没有原节点可恢复，`applySceneChange` 不接受空）。
+     * 选中节点、热备与出口回填一并清空；来源不动（平台另用 `setSceneSourceQuiet` 恢复）。返回原选中节点。
+     * 原来有选择时重新生成覆写层（该场景不再接管应用域名）；平台已连接时按需重写配置并 reloadConfig。
+     */
+    func clearSceneSelection(sceneId: String) throws  -> UInt64?
+    
     func globalNode()  -> UInt64?
     
     func hostOverride(host: String)  -> HostOverride?
@@ -2003,6 +2010,21 @@ open func clearGlobalNode()throws  -> UInt64?  {
         uniffiCallStatus in
     uniffi_zephyr_mobile_core_fn_method_mobilecore_clear_global_node(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 清空场景选择，回到"未选"（回滚用：首次选择失败时没有原节点可恢复，`applySceneChange` 不接受空）。
+     * 选中节点、热备与出口回填一并清空；来源不动（平台另用 `setSceneSourceQuiet` 恢复）。返回原选中节点。
+     * 原来有选择时重新生成覆写层（该场景不再接管应用域名）；平台已连接时按需重写配置并 reloadConfig。
+     */
+open func clearSceneSelection(sceneId: String)throws  -> UInt64?  {
+    return try  FfiConverterOptionUInt64.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_clear_scene_selection(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sceneId),uniffiCallStatus
     )
 })
 }
@@ -9404,6 +9426,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_clear_global_node() != 1514) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_clear_scene_selection() != 13922) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_global_node() != 24597) {

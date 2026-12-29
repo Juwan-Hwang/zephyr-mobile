@@ -861,6 +861,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_clear_global_node(
     ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_clear_scene_selection(
+    ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_global_node(
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_host_override(
@@ -1076,6 +1078,8 @@ internal object UniffiLib {
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_apply_scene_change(`ptr`: Long,`sceneId`: RustBuffer.ByValue,`nodeId`: Long,`nowMillis`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_clear_global_node(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_clear_scene_selection(`ptr`: Long,`sceneId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_global_node(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1469,6 +1473,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_clear_global_node() and 0xFFFF) != 1514) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_clear_scene_selection() and 0xFFFF) != 13922) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_global_node() and 0xFFFF) != 24597) {
@@ -2860,6 +2867,13 @@ public interface MobileCoreInterface {
      */
     fun `clearGlobalNode`(): kotlin.ULong?
     
+    /**
+     * 清空场景选择，回到"未选"（回滚用：首次选择失败时没有原节点可恢复，`applySceneChange` 不接受空）。
+     * 选中节点、热备与出口回填一并清空；来源不动（平台另用 `setSceneSourceQuiet` 恢复）。返回原选中节点。
+     * 原来有选择时重新生成覆写层（该场景不再接管应用域名）；平台已连接时按需重写配置并 reloadConfig。
+     */
+    fun `clearSceneSelection`(`sceneId`: kotlin.String): kotlin.ULong?
+    
     fun `globalNode`(): kotlin.ULong?
     
     fun `hostOverride`(`host`: kotlin.String): HostOverride?
@@ -3945,6 +3959,26 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface
     UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_clear_global_node(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 清空场景选择，回到"未选"（回滚用：首次选择失败时没有原节点可恢复，`applySceneChange` 不接受空）。
+     * 选中节点、热备与出口回填一并清空；来源不动（平台另用 `setSceneSourceQuiet` 恢复）。返回原选中节点。
+     * 原来有选择时重新生成覆写层（该场景不再接管应用域名）；平台已连接时按需重写配置并 reloadConfig。
+     */
+    @Throws(MobileException::class)override fun `clearSceneSelection`(`sceneId`: kotlin.String): kotlin.ULong? {
+            return FfiConverterOptionalULong.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_clear_scene_selection(
+        it,
+        
+        FfiConverterString.lower(`sceneId`),_status)
 }
     }
     )
