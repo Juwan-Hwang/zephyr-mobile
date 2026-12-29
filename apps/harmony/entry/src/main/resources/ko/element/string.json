@@ -1725,6 +1725,142 @@
       "value": "네트워크"
     },
     {
+      "name": "unlock_available",
+      "value": "사용 가능"
+    },
+    {
+      "name": "unlock_failed",
+      "value": "검사 실패"
+    },
+    {
+      "name": "unlock_group_ai",
+      "value": "AI"
+    },
+    {
+      "name": "unlock_group_streaming",
+      "value": "스트리밍"
+    },
+    {
+      "name": "unlock_hide_details",
+      "value": "세부정보 닫기"
+    },
+    {
+      "name": "unlock_inferred",
+      "value": "추정"
+    },
+    {
+      "name": "unlock_none",
+      "value": "아직 검사 안 함"
+    },
+    {
+      "name": "unlock_note_antigravity_account",
+      "value": "Antigravity는 Google 계정의 국가(policies.google.com/terms)와 네트워크 위치를 모두 확인합니다. 여기서는 네트워크 위치만 검사합니다."
+    },
+    {
+      "name": "unlock_note_api_outside_list",
+      "value": "API는 요청을 통과시켰지만, 엣지가 보고한 국가가 공식 목록에 없습니다."
+    },
+    {
+      "name": "unlock_note_api_outside_list_ban",
+      "value": "API는 요청을 통과시켰지만, 엣지가 보고한 국가가 공식 목록에 없습니다. 목록이 적용되면 계정이 정지될 수 있습니다."
+    },
+    {
+      "name": "unlock_note_claude_code_install",
+      "value": "설치 URL은 Claude 다운로드 호스트로 리디렉션됩니다. 실제 사용은 Claude API의 판정을 따릅니다."
+    },
+    {
+      "name": "unlock_note_codex_inherits_api",
+      "value": "OpenAI API 경로(API 키를 쓰는 Codex)를 확인합니다. ChatGPT로 로그인한 Codex는 chatgpt.com을 거치므로 ChatGPT 행을 참고하세요."
+    },
+    {
+      "name": "unlock_note_cursor_vendors",
+      "value": "Cursor는 모델 공급사의 목록에 따라 모델을 숨깁니다. 정확한 답을 얻으려면 로그인 후 모델 목록을 확인해야 합니다."
+    },
+    {
+      "name": "unlock_note_gemini_api_no_key",
+      "value": "키가 없으면 API가 지역을 알려 주지 않으므로, Google이 지정한 국가를 API 목록과 대조했습니다. 본인 키로 generateContent를 한 번 호출하면 최종 답을 얻을 수 있습니다."
+    },
+    {
+      "name": "unlock_note_gemini_google_country",
+      "value": "지역은 Google이 Gemini 페이지에서 직접 지정한 국가입니다. 계정의 국가는 별도로 판정됩니다."
+    },
+    {
+      "name": "unlock_note_github_trade",
+      "value": "GitHub는 IP와 결제 기록으로 판정합니다. 익명으로는 무역 통제 목록과만 대조할 수 있으며, 크림반도 같은 지역은 국가 코드로 구분할 수 없습니다."
+    },
+    {
+      "name": "unlock_note_grok_inferred",
+      "value": "grok.com이 응답하지 않아, 판정은 xAI 엔드포인트가 거부하지 않았다는 점에 근거합니다. 이 엔드포인트의 거부 응답(403 문구)은 거부 지역에서 아직 확인되지 않았고, 홍콩·마카오 출구에서도 401이 반환되었습니다(미확인)."
+    },
+    {
+      "name": "unlock_note_ios_datacenter",
+      "value": "이 엔드포인트는 이 출구를 데이터센터 주소(type=dc)로 분류했습니다. 앱이 이를 거부하는지는 확인되지 않았습니다."
+    },
+    {
+      "name": "unlock_note_tiktok_store",
+      "value": "store_region은 TikTok의 스토어 지역입니다. 로그인하지 않으면 주소가 있는 곳과 다를 수 있습니다."
+    },
+    {
+      "name": "unlock_note_xai_refusal",
+      "value": "xAI 엔드포인트가 지역 거부 문구를 반환했습니다."
+    },
+    {
+      "name": "unlock_partial",
+      "value": "일부 사용 가능"
+    },
+    {
+      "name": "unlock_reason_blocked",
+      "value": "차단됨"
+    },
+    {
+      "name": "unlock_reason_network",
+      "value": "연결 실패"
+    },
+    {
+      "name": "unlock_reason_originals",
+      "value": "오리지널만"
+    },
+    {
+      "name": "unlock_reason_timeout",
+      "value": "시간 초과"
+    },
+    {
+      "name": "unlock_rerun",
+      "value": "다시 검사"
+    },
+    {
+      "name": "unlock_restricted",
+      "value": "사용 불가"
+    },
+    {
+      "name": "unlock_rule_stale",
+      "value": "규칙이 오래되었을 수 있음"
+    },
+    {
+      "name": "unlock_run",
+      "value": "검사"
+    },
+    {
+      "name": "unlock_running",
+      "value": "검사 중…"
+    },
+    {
+      "name": "unlock_show_details",
+      "value": "세부정보 보기"
+    },
+    {
+      "name": "unlock_stop",
+      "value": "중지"
+    },
+    {
+      "name": "unlock_title",
+      "value": "잠금 해제 검사"
+    },
+    {
+      "name": "unlock_undetermined",
+      "value": "판단 불가"
+    },
+    {
       "name": "widget_description",
       "value": "연결 상태, 속도 및 시나리오"
     },

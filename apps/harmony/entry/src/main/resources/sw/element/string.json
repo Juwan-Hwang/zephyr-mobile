@@ -1725,6 +1725,142 @@
       "value": "Mitandao"
     },
     {
+      "name": "unlock_available",
+      "value": "Inapatikana"
+    },
+    {
+      "name": "unlock_failed",
+      "value": "Ukaguzi umeshindwa"
+    },
+    {
+      "name": "unlock_group_ai",
+      "value": "AI"
+    },
+    {
+      "name": "unlock_group_streaming",
+      "value": "Utiririshaji"
+    },
+    {
+      "name": "unlock_hide_details",
+      "value": "Ficha maelezo"
+    },
+    {
+      "name": "unlock_inferred",
+      "value": "Imekisiwa"
+    },
+    {
+      "name": "unlock_none",
+      "value": "Bado haijakaguliwa"
+    },
+    {
+      "name": "unlock_note_antigravity_account",
+      "value": "Antigravity hukagua nchi ya akaunti ya Google (policies.google.com/terms) na pia mahali pa mtandao; hapa ni mahali pa mtandao pekee panapojaribiwa."
+    },
+    {
+      "name": "unlock_note_api_outside_list",
+      "value": "API iliruhusu ombi, lakini nchi ya seva ya ukingo haimo kwenye orodha rasmi."
+    },
+    {
+      "name": "unlock_note_api_outside_list_ban",
+      "value": "API iliruhusu ombi, lakini nchi ya seva ya ukingo haimo kwenye orodha rasmi; akaunti zinaweza kusimamishwa orodha inapotekelezwa."
+    },
+    {
+      "name": "unlock_note_claude_code_install",
+      "value": "URL ya usakinishaji inaelekeza kwenye seva ya upakuaji ya Claude; matumizi yake hufuata uamuzi wa Claude API."
+    },
+    {
+      "name": "unlock_note_codex_inherits_api",
+      "value": "Inakagua njia ya API ya OpenAI (Codex yenye ufunguo wa API); ukiingia kwa ChatGPT, Codex hupitia chatgpt.com, ambayo safu ya ChatGPT huikagua."
+    },
+    {
+      "name": "unlock_note_cursor_vendors",
+      "value": "Cursor huficha modeli kulingana na orodha za watoa modeli; jibu kamili linahitaji orodha ya modeli baada ya kuingia."
+    },
+    {
+      "name": "unlock_note_gemini_api_no_key",
+      "value": "Bila ufunguo API haiyaripoti eneo; nchi ya Google ililinganishwa na orodha ya API. Mwito mmoja wa generateContent kwa ufunguo wako hutoa jibu la mwisho."
+    },
+    {
+      "name": "unlock_note_gemini_google_country",
+      "value": "Eneo ni nchi ambayo Google yenyewe iliipanga kwenye ukurasa wa Gemini; nchi ya akaunti huamuliwa kando."
+    },
+    {
+      "name": "unlock_note_github_trade",
+      "value": "GitHub huamua kwa IP na rekodi za malipo; bila kuingia inawezekana tu kulinganisha orodha ya udhibiti wa biashara, na maeneo kama Crimea hayawezi kutofautishwa kwa msimbo wa nchi."
+    },
+    {
+      "name": "unlock_note_grok_inferred",
+      "value": "grok.com haikujibu, kwa hiyo uamuzi unategemea kwamba kituo cha xAI hakikukataa; tawi lake la kukataa (maandishi ya 403) bado halijaonekana kutoka eneo lililokataliwa, na njia za kutokea za Hong Kong na Macau pia zilirudisha 401 (haijathibitishwa)."
+    },
+    {
+      "name": "unlock_note_ios_datacenter",
+      "value": "Kituo hiki kiliainisha njia hii ya kutokea kama anwani ya kituo cha data (type=dc); haijathibitishwa kama programu inaikataa."
+    },
+    {
+      "name": "unlock_note_tiktok_store",
+      "value": "store_region ni eneo la duka la TikTok; bila kuingia linaweza kutofautiana na mahali anwani ilipo."
+    },
+    {
+      "name": "unlock_note_xai_refusal",
+      "value": "Kituo cha xAI kilirudisha maandishi yake ya kukataa kwa sababu ya eneo."
+    },
+    {
+      "name": "unlock_partial",
+      "value": "Inapatikana kwa sehemu"
+    },
+    {
+      "name": "unlock_reason_blocked",
+      "value": "Imezuiwa"
+    },
+    {
+      "name": "unlock_reason_network",
+      "value": "Imeshindwa kuunganisha"
+    },
+    {
+      "name": "unlock_reason_originals",
+      "value": "Asilia pekee"
+    },
+    {
+      "name": "unlock_reason_timeout",
+      "value": "Muda umeisha"
+    },
+    {
+      "name": "unlock_rerun",
+      "value": "Kagua tena"
+    },
+    {
+      "name": "unlock_restricted",
+      "value": "Haipatikani"
+    },
+    {
+      "name": "unlock_rule_stale",
+      "value": "Kanuni huenda imepitwa na wakati"
+    },
+    {
+      "name": "unlock_run",
+      "value": "Kagua"
+    },
+    {
+      "name": "unlock_running",
+      "value": "Inakagua…"
+    },
+    {
+      "name": "unlock_show_details",
+      "value": "Onyesha maelezo"
+    },
+    {
+      "name": "unlock_stop",
+      "value": "Simamisha"
+    },
+    {
+      "name": "unlock_title",
+      "value": "Ukaguzi wa upatikanaji"
+    },
+    {
+      "name": "unlock_undetermined",
+      "value": "Haijabainika"
+    },
+    {
       "name": "widget_description",
       "value": "Hali ya muunganisho, kasi na mazingira"
     },

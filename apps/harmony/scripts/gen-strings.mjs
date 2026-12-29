@@ -2,7 +2,7 @@
 // 鸿蒙端文案合并（角色 D）。三个来源，合成 entry/src/main/resources/<限定词>/element/{string,plural,strarray}.json：
 //   1. 术语：A 的官方产物 tokens/generated/harmony/resources/<base|语言>/element/string.json（tools/gen-harmony-i18n.mjs，
 //      名称 term_*），原样并入；ZTerms.ets 拷到 entry/src/main/ets/generated/ZTerms.ets。代码里术语一律用 ZTerm.xxx。
-//   2. 其余界面文案：Android app 与 design 模块 res/values*/strings.xml（术语表 keys.android 指向的键已被 term_* 取代，不再转换；
+//   2. 其余界面文案：Android app 与 design 模块 res/values*/strings.xml（app 模块同目录的 strings_*.xml 一并并入；术语表 keys.android 指向的键已被 term_* 取代，不再转换；
 //      app_name 归 AppScope 所有，不进 entry，避免重名告警）。官方工具只出术语，界面文案仍由本脚本转换。
 //   3. 本端专有文案 scripts/harmony-strings.json。
 // base = 英文兜底，zh = 中文（与官方产物目录一致），其余 12 种语言按语言码目录。
@@ -63,6 +63,17 @@ for (const [suffix, dir] of Object.entries(LOCALES)) {
   const file = path.join(androidRes, suffix ? `values-${suffix}` : 'values', 'strings.xml');
   if (!fs.existsSync(file)) continue;
   const p = parse(file);
+  // 同目录下的分文件（Android 把 §24 解锁检测文案放在 strings_unlock.xml）一并并入，重名报错。
+  const vdir = path.dirname(file);
+  for (const extraFile of fs.readdirSync(vdir).filter((f) => /^strings_[a-z0-9_]+\.xml$/.test(f)).sort()) {
+    const q = parse(path.join(vdir, extraFile));
+    for (const x of q.strings) {
+      if (p.strings.some((s) => s.name === x.name)) throw new Error(`${extraFile} 与 strings.xml 重名：${x.name}`);
+      p.strings.push(x);
+    }
+    p.plurals.push(...q.plurals);
+    p.arrays.push(...q.arrays);
+  }
   const dfile = path.join(designRes, suffix ? `values-${suffix}` : 'values', 'strings.xml');
   if (fs.existsSync(dfile)) {
     const d = parse(dfile);
