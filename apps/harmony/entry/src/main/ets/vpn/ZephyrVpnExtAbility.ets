@@ -18,6 +18,8 @@
  * 待办（需真机 / 内核）：
  * 按需连接、受信任 Wi‑Fi、网络切换 closeAll、通知同步、场景故障探测都还没接（Android 在 ZephyrVpnService 里）。
  * 服务卡片：RUNNING 期间每 CARD_LIVE_REFRESH_MS 读快照推一次卡片（§17.c / #297），teardown 时停。
+ * 被杀重连（M3）：RUNNING 期间每 HEARTBEAT_MS 重写 status.json（at = 心跳）。进程被杀时 onDestroy 不会跑、状态停在 running，
+ * UI 进程与看门狗据心跳过期判断“已不在”（Reconnect.ets）。onDestroy 照旧回报 idle：意图仍 active 时由它们按冷却重拉。
  */
 import { Want } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -40,6 +42,7 @@ import type { MobileCore, TraceTarget as CoreTraceTarget } from 'libcore_ohos.so
 import { SessionOverridesStore } from './SessionOverrides';
 import { CARD_LIVE_REFRESH_MS } from '../widget/CardSnapshot';
 import { CardPush } from '../widget/CardPush';
+import { HEARTBEAT_MS } from './Reconnect';
 
 const DOMAIN: number = 0x5A50;
 const TAG: string = 'ZephyrVpnExt';
@@ -68,6 +71,7 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
   private stopped: boolean = false;
   private simulated: boolean = false;
   private cardTimer: number = -1;
+  private heartbeatTimer: number = -1;
 
   /** 运行时配置来源（core-ohos runtimeConfig，见 CoreRuntimeConfig）；undefined → Simulated / 失败。 */
   private configProvider: RuntimeConfigProvider | undefined = undefined;
@@ -165,6 +169,7 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
       hilog.warn(DOMAIN, TAG, 'simulated tunnel (no core); no tun created');
       this.report(intent.generation, VpnPhase.RUNNING);
       this.startCardLoop();
+      this.startHeartbeat(intent.generation);
       return;
     }
 
@@ -199,6 +204,7 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
     sampler.log('info', 'tunnel running (' + this.bridge.name + ')');
     this.report(intent.generation, VpnPhase.RUNNING);
     this.startCardLoop();
+    this.startHeartbeat(intent.generation);
   }
 
   /**
@@ -314,6 +320,27 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
     }, CARD_LIVE_REFRESH_MS);
   }
 
+  /** 心跳：同一 generation 仍在运行就重写 RUNNING（at 更新）；被新意图取代 / 已销毁则停。 */
+  private startHeartbeat(gen: number): void {
+    if (this.heartbeatTimer >= 0) {
+      return;
+    }
+    this.heartbeatTimer = setInterval(() => {
+      if (this.stopped || gen !== this.generation) {
+        this.stopHeartbeat();
+        return;
+      }
+      this.report(gen, VpnPhase.RUNNING);
+    }, HEARTBEAT_MS);
+  }
+
+  private stopHeartbeat(): void {
+    if (this.heartbeatTimer >= 0) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = -1;
+    }
+  }
+
   private stopCardLoop(): void {
     if (this.cardTimer >= 0) {
       clearInterval(this.cardTimer);
@@ -365,6 +392,7 @@ export default class ZephyrVpnExtAbility extends VpnExtensionAbility {
 
   private async teardown(): Promise<void> {
     this.stopCardLoop();
+    this.stopHeartbeat();
     const smp = this.sampler;
     if (smp !== undefined) {
       smp.stop();

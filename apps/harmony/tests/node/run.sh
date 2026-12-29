@@ -45,6 +45,8 @@ for f in $(find "$OUT/rt" -name '*.ts'); do
   sed -i -e "s#from '\(\.[^']*\)'#from '\1.ts'#" \
     -e "s#from '@kit.CoreFileKit'#from '$rel/kit.CoreFileKit.ts'#" \
     -e "s#from '@kit.NetworkKit'#from '$rel/kit.NetworkKit.ts'#" \
+    -e "s#from '@kit.BackgroundTasksKit'#from '$rel/kit.BackgroundTasksKit.ts'#" \
+    -e "s#from '@kit.NotificationKit'#from '$rel/kit.Empty.ts'#" \
     -e "s#from '@kit.AssetStoreKit'#from '$rel/kit.AssetStoreKit.ts'#" \
     -e "s#from '@kit.CryptoArchitectureKit'#from '$rel/kit.CryptoArchitectureKit.ts'#" \
     -e "s#from '@kit.LocalizationKit'#from '$rel/kit.LocalizationKit.ts'#" -e "s#import('\(\.[^']*\)')#import('\1.ts')#" \

@@ -8,6 +8,9 @@
  * - restart：stop 后等 ~500 ms 再 start（VPN 框架 destroy 异步）。
  * - 运行中低频轮询，捕捉系统设置里关掉 VPN / 被别的 VPN 顶掉（扩展 onDestroy 会回报 idle）。
  *
+ * - 被杀重连（M3，Reconnect.ets）：RUNNING 但 status.json 心跳过期 → 按 IDLE 处理（扩展进程已不在）；decide() 给协调器判断，
+ *   resume() 照现有意图重拉扩展（generation 不变）。手动连接登记看门狗（WatchdogWork）并清零重连计数，手动断开注销。
+ *
  * 待真机确认：用户拒绝授权时 startVpnExtensionAbility 的错误码。确认前一律报 internal（message 带原始码），
  * 确认后把拒绝码映射到 vpn_permission_denied。
  */
@@ -20,6 +23,8 @@ import { StateStream } from '../engine/Stream';
 import { ZephyrError } from '../engine/ZephyrEngine';
 import { CoreCall, CoreErrors } from '../engine/CoreErrors';
 import { LiveStore, ReloadRequest } from './LiveChannel';
+import { ReconnectDecision, ReconnectPolicy, ReconnectStore, STALE_MS } from './Reconnect';
+import { WatchdogWork } from './WatchdogWork';
 import { SessionOverrideItem, SessionOverridesStore } from './SessionOverrides';
 import type { RuntimeHooks } from '../engine/native/NativeEngine';
 import {
@@ -117,6 +122,9 @@ export class VpnController {
   private statuses: VpnStatusStore;
   private stateStream: StateStream<VpnState>;
   private live: LiveStore;
+  private reconnects: ReconnectStore;
+  /** resume() 之后只认这之后写的状态（同一 generation 的旧 idle / 过期 running 不能把 STARTING 立刻打回去）。 */
+  private ignoreBefore: number = 0;
   private timer: number = -1;
   private deadline: number = 0;
   /** 热重载串行（HeyDeer #367）：请求文件只有一份，上一个回结果前不写下一个，否则被覆盖的请求永远等不到回应。 */
@@ -127,6 +135,7 @@ export class VpnController {
     this.intents = new StartIntentStore(context.filesDir);
     this.statuses = new VpnStatusStore(context.filesDir);
     this.live = new LiveStore(context.filesDir);
+    this.reconnects = new ReconnectStore(context.filesDir);
     const initial: VpnState = { phase: VpnPhase.IDLE, generation: this.intents.generation(), simulated: false };
     this.stateStream = new StateStream<VpnState>(initial);
     // 冷启动 UI 时扩展可能已在跑（上次会话 / 系统拉起）：读一次现状。
@@ -168,9 +177,15 @@ export class VpnController {
       dns: VpnController.intentDns(opts.settings),
       tunStack: opts.settings.tun.stack,
       localProxy: VpnController.intentLocalProxy(opts.settings),
-      webrtcLeakProtection: opts.settings.webrtcLeakProtection
+      webrtcLeakProtection: opts.settings.webrtcLeakProtection,
+      onDemand: opts.settings.onDemand
     };
     const intent = this.intents.write(input);
+    if (!opts.auto) {
+      // 用户手动连接：退出重连序列；按需连接开着才登记看门狗。
+      this.reconnects.reset();
+      this.armWatchdog(opts.settings.onDemand);
+    }
     this.set(VpnPhase.STARTING, intent.generation, false, undefined);
     try {
       await vpnExtension.startVpnExtensionAbility(this.want());
@@ -188,6 +203,8 @@ export class VpnController {
 
   async stop(): Promise<void> {
     const intent = this.intents.deactivate();
+    this.reconnects.reset();
+    this.armWatchdog(false);
     this.set(VpnPhase.STOPPING, intent.generation, this.stateStream.value.simulated, undefined);
     try {
       await vpnExtension.stopVpnExtensionAbility(this.want());
@@ -225,9 +242,80 @@ export class VpnController {
       mode: mode,
       dns: VpnController.intentDns(settings),
       localProxy: VpnController.intentLocalProxy(settings),
-      webrtcLeakProtection: settings.webrtcLeakProtection
+      webrtcLeakProtection: settings.webrtcLeakProtection,
+      onDemand: settings.onDemand
     };
     return this.intents.amend(patch) !== undefined;
+  }
+
+  /** 设置页改“按需连接”：运行中的意图跟着改（看门狗 / 重连读它），并登记或注销看门狗。没在连 → 什么都不做。 */
+  setOnDemand(on: boolean): void {
+    try {
+      if (this.intents.setOnDemand(on)) {
+        this.armWatchdog(on);
+      }
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'set onDemand failed');
+    }
+  }
+
+  /** 意图仍是“应该连着”（用户没断开）。 */
+  intentActive(): boolean {
+    const i = this.intents.read();
+    return i !== undefined && i.active;
+  }
+
+  /** 被杀重连的判断（Reconnect.ets）；稳定后清零的计数顺手写回。 */
+  decide(now: number): ReconnectDecision {
+    const state = this.reconnects.read();
+    const d = ReconnectPolicy.decide(this.intents.read(), this.statuses.read(), state, now);
+    if (d.state !== state) {
+      try {
+        this.reconnects.write(d.state);
+      } catch (e) {
+        hilog.warn(DOMAIN, TAG, 'reconnect state write failed');
+      }
+    }
+    return d;
+  }
+
+  /**
+   * 照现有意图重拉扩展（被杀重连；generation 不变，UI 与看门狗看到的是同一会话）。记一次尝试，进入 STARTING 等回报。
+   * 调用方已按 decide() 确认可以重拉。失败 → FAILED（扩展没起来，下一轮 decide 按冷却再试）。
+   */
+  async resume(by: string): Promise<void> {
+    const intent = this.intents.read();
+    if (intent === undefined || !intent.active) {
+      return;
+    }
+    try {
+      this.reconnects.write(ReconnectPolicy.recordAttempt(this.reconnects.read(), Date.now(), by));
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'reconnect state write failed');
+    }
+    hilog.info(DOMAIN, TAG, 'resume tunnel (gen %{public}d, by %{public}s)', intent.generation, by);
+    this.ignoreBefore = Date.now();
+    this.set(VpnPhase.STARTING, intent.generation, false, undefined);
+    try {
+      await vpnExtension.startVpnExtensionAbility(this.want());
+    } catch (e) {
+      const be = e as BusinessError;
+      hilog.error(DOMAIN, TAG, 'resume startVpnExtensionAbility failed: %{public}d', be.code);
+      const err = new ZephyrError(ErrorCode.INTERNAL, 'startVpnExtensionAbility: ' + be.code + ' ' + be.message);
+      this.set(VpnPhase.FAILED, intent.generation, false, err.toInfo());
+      return;
+    }
+    this.deadline = Date.now() + START_TIMEOUT_MS;
+    this.poll(POLL_FAST_MS);
+  }
+
+  private armWatchdog(on: boolean): void {
+    const bundle = this.context.applicationInfo.name;
+    if (on) {
+      WatchdogWork.register(bundle);
+    } else {
+      WatchdogWork.unregister(bundle);
+    }
   }
 
   /**
@@ -288,7 +376,7 @@ export class VpnController {
       return;
     }
     this.apply(s);
-    if (s.phase === VpnPhase.RUNNING) {
+    if (this.stateStream.value.phase === VpnPhase.RUNNING) {
       this.poll(POLL_SLOW_MS);
     }
   }
@@ -305,7 +393,11 @@ export class VpnController {
     this.stateStream.value = st;
   }
 
-  private apply(s: VpnStatus): void {
+  private apply(raw: VpnStatus): void {
+    if (raw.at < this.ignoreBefore) {
+      return;
+    }
+    const s = VpnController.effective(raw, Date.now());
     const prev = this.stateStream.value;
     if (prev.phase === s.phase && prev.generation === s.generation && prev.simulated === s.simulated) {
       return;
@@ -316,6 +408,17 @@ export class VpnController {
       err = e.toInfo();
     }
     this.set(s.phase, s.generation, s.simulated, err);
+  }
+
+  /** RUNNING 但心跳过期：扩展进程已被杀（onDestroy 没跑，状态停在 running），按 IDLE 处理。 */
+  static effective(s: VpnStatus, now: number): VpnStatus {
+    if (s.phase !== VpnPhase.RUNNING || now - s.at <= STALE_MS) {
+      return s;
+    }
+    const dead: VpnStatus = {
+      v: s.v, generation: s.generation, phase: VpnPhase.IDLE, simulated: false, at: s.at, destroyedAt: s.destroyedAt
+    };
+    return dead;
   }
 
   private cancelPoll(): void {

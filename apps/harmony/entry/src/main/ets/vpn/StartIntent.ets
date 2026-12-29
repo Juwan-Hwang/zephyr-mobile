@@ -100,6 +100,8 @@ export interface StartIntent {
   localProxy?: IntentLocalProxy;
   /** §28：WebRTC 防泄漏；缺省 = 关（旧意图文件照常可读）。 */
   webrtcLeakProtection?: boolean;
+  /** §16.a⑤ 按需连接（M3 被杀重连 / 看门狗读）；缺省 = 开（同 Settings.onDemand 默认值）。 */
+  onDemand?: boolean;
 }
 
 /** write() 的输入：generation / at / v 由存储层填。 */
@@ -115,14 +117,16 @@ export interface StartIntentInput {
   tunStack?: string;
   localProxy?: IntentLocalProxy;
   webrtcLeakProtection?: boolean;
+  onDemand?: boolean;
 }
 
-/** amend() 的输入：只含热生效字段。 */
+/** amend() 的输入：只含热生效字段（onDemand 不进隧道配置，只决定断了要不要重拉）。 */
 export interface IntentAmend {
   mode: string;
   dns?: IntentDns;
   localProxy?: IntentLocalProxy;
   webrtcLeakProtection?: boolean;
+  onDemand?: boolean;
 }
 
 export const START_INTENT_VERSION: number = 1;
@@ -209,7 +213,8 @@ export class StartIntentStore {
       dns: decodeDns(o.dns),
       tunStack: decodeStack(o.tunStack),
       localProxy: decodeLocalProxy(o.localProxy),
-      webrtcLeakProtection: o.webrtcLeakProtection === true
+      webrtcLeakProtection: o.webrtcLeakProtection === true,
+      onDemand: o.onDemand !== false
     };
     return r;
   }
@@ -240,7 +245,8 @@ export class StartIntentStore {
       dns: decodeDns(input.dns),
       tunStack: decodeStack(input.tunStack),
       localProxy: decodeLocalProxy(input.localProxy),
-      webrtcLeakProtection: input.webrtcLeakProtection === true
+      webrtcLeakProtection: input.webrtcLeakProtection === true,
+      onDemand: input.onDemand !== false
     };
     writeFileAtomic(this.dir, INTENT_FILE, StartIntentStore.encode(next));
     return next;
@@ -269,10 +275,23 @@ export class StartIntentStore {
       dns: decodeDns(patch.dns),
       tunStack: cur.tunStack,
       localProxy: decodeLocalProxy(patch.localProxy),
-      webrtcLeakProtection: patch.webrtcLeakProtection === true
+      webrtcLeakProtection: patch.webrtcLeakProtection === true,
+      onDemand: patch.onDemand === undefined ? cur.onDemand !== false : patch.onDemand
     };
     writeFileAtomic(this.dir, INTENT_FILE, StartIntentStore.encode(next));
     return next;
+  }
+
+  /** 运行中改“按需连接”开关（M3）：只改 onDemand，generation 不变；没有意图 / 已断开 / 值相同 → 不写。 */
+  setOnDemand(on: boolean): boolean {
+    const cur = this.read();
+    if (cur === undefined || !cur.active || (cur.onDemand !== false) === on) {
+      return false;
+    }
+    const next: StartIntent = StartIntentStore.decode(StartIntentStore.encode(cur)) as StartIntent;
+    next.onDemand = on;
+    writeFileAtomic(this.dir, INTENT_FILE, StartIntentStore.encode(next));
+    return true;
   }
 
   /** 断开：沿用上次参数，只把 active 置 false（generation 仍 +1，让进行中的启动作废）。 */
@@ -289,7 +308,8 @@ export class StartIntentStore {
       dns: cur === undefined ? undefined : cur.dns,
       tunStack: cur === undefined ? undefined : cur.tunStack,
       localProxy: cur === undefined ? undefined : cur.localProxy,
-      webrtcLeakProtection: cur === undefined ? false : cur.webrtcLeakProtection === true
+      webrtcLeakProtection: cur === undefined ? false : cur.webrtcLeakProtection === true,
+      onDemand: cur === undefined ? true : cur.onDemand !== false
     };
     return this.write(input);
   }

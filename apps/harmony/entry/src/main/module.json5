@@ -49,6 +49,13 @@
         "exported": false
       },
       {
+        // M3 被杀重连的看门狗：workScheduler 唤醒（UI 进程被回收后兜底），隧道该连着却不在时重拉 VPN 扩展。
+        "name": "ZephyrWatchdogAbility",
+        "srcEntry": "./ets/watchdog/ZephyrWatchdogAbility.ets",
+        "type": "workScheduler",
+        "exported": false
+      },
+      {
         // 服务卡片（契约 §17.c）：只读快照，不加载内核；电源按钮经 router 回到 EntryAbility 执行。
         "name": "ZephyrFormAbility",
         "srcEntry": "./ets/widget/ZephyrFormAbility.ets",
