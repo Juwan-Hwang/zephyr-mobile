@@ -42,6 +42,7 @@ function fakeCore() {
       s.selected = id; s.source = 'manual'; st.calls.push('apply ' + id);
       return { needsReload: !hot, group: s.group, member: ROWS[Number(id)].name, previous };
     },
+    clearSceneSelection(sid) { const p = st.scene.selected; st.scene.selected = undefined; st.calls.push('clear'); return p ?? null; },
     setSceneSourceQuiet(sid, src) { st.scene.source = src; st.calls.push('quiet ' + src); },
     setSceneSource(sid, src) {
       st.scene.source = src;
@@ -143,6 +144,18 @@ try {
     const r = await code(e.applySceneChange('ai', 3n)); // 3 不在组里 → 需要重载 → 失败
     ok(r !== 'resolved' && core.st.scene.selected === 1n && core.st.scene.source === 'auto', 'apply rollback keeps auto ' + JSON.stringify(core.st.scene, (k, v) => typeof v === 'bigint' ? String(v) : v));
     ok(core.st.calls.slice(-2).join() === 'apply 1,quiet auto', 'node first, then source ' + core.st.calls);
+    h.fail = undefined;
+  }
+  // ── 首次场景选择失败（原来没有节点）：clearSceneSelection 清回未选，再写回原来源（#380）──
+  {
+    const { core, h, e } = make();
+    core.st.scene.selected = undefined;
+    await e.connect();
+    h.fail = new Error('boom');
+    const r = await code(e.applySceneChange('ai', 3n));
+    ok(r !== 'resolved' && core.st.scene.selected === undefined && core.st.scene.source === 'auto', 'first selection rollback → unselected, auto ' + JSON.stringify(core.st.scene, (k, v) => typeof v === 'bigint' ? String(v) : v));
+    ok(core.st.calls.slice(-2).join() === 'clear,quiet auto', 'clear first, then source ' + core.st.calls);
+    ok(e.scenes().value.every((s) => s.selected.id === -1n), 'scene shown unselected');
     h.fail = undefined;
   }
   // ── 删除：生效订阅 → 重载；非生效 → 不重载；删光 → 断开 + 停扩展 ─────────
