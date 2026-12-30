@@ -67,7 +67,7 @@ object Mihomo {
     val memory: Long get() = lib?.zm_memory() ?: 0
 
     /**
-     * Contract §27.c `zs_version()`: "sing-box 1.14.10" when the library is the merged variant, "" for the default
+     * Contract §27.c `zs_version()`: "sing-box 1.14.12" when the library is the merged variant, "" for the default
      * build's stub, null without the library or with one older than the symbol (JNA resolves it on first call).
      */
     val singboxVersion: String? get() = lib?.let { l -> runCatching { l.take(l.zs_version()) ?: "" }.getOrNull() }
