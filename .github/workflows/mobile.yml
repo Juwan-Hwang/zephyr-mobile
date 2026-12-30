@@ -223,14 +223,85 @@ jobs:
           cargo build --lib --target aarch64-unknown-linux-ohos --no-default-features --features script
       - name: libcore_ohos.so（apps/harmony/native/core-ohos/build.sh，release + check-ohos-so.sh）
         run: CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" apps/harmony/native/core-ohos/build.sh
+      - name: libmihomo_ohos.so（apps/harmony/native/mihomo-ohos/build.sh，napi 薄层）+ libzmihomo.so 放进 native/out（ohos-hap 打包用）
+        run: |
+          CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" apps/harmony/native/mihomo-ohos/build.sh
+          cp build/ohos/arm64-v8a/libzmihomo.so apps/harmony/native/out/arm64-v8a/
       - uses: actions/upload-artifact@v4
         with:
           name: ohos-native
           retention-days: 7
           if-no-files-found: error
-          path: |
-            build/ohos/arm64-v8a/libzmihomo.so
-            apps/harmony/native/out/arm64-v8a/libcore_ohos.so
+          path: apps/harmony/native/out/arm64-v8a/*.so
+  ohos-hap:
+    # M4（#241）：用 HarmonyOS Command Line Tools（apps/harmony/tools/fetch-clt.sh，公开镜像 + sha256）在 x86_64 上编 release HAP，
+    # 打进 ohos 作业产出的三个原生库。仓库 Secrets OHOS_SIGN_*（D 2026-12-30 配置）齐全时用 tools/ci/ohos-sign-hap.sh 签名 + verify-app；
+    # fork PR 拿不到 Secrets，只出未签名 HAP。跟 ohos 一样暂不阻塞合并。
+    needs: [detect, ohos]
+    if: needs.detect.outputs.ohos == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HAS_OHOS_SIGN: ${{ secrets.OHOS_SIGN_P12_BASE64 != '' && secrets.OHOS_SIGN_CERT_BASE64 != '' && secrets.OHOS_SIGN_PROFILE_BASE64 != '' }}
+      HMOS_TOOLS_DIR: ${{ github.workspace }}/../hmos-tools
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ohos-native, path: apps/harmony/native/out/arm64-v8a }
+      - name: 原生库齐全
+        run: ls -la apps/harmony/native/out/arm64-v8a/{libzmihomo,libcore_ohos,libmihomo_ohos}.so
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: HarmonyOS Command Line Tools（fetch-clt.sh，sha256 校验）
+        run: |
+          df -h . | tail -1
+          sh apps/harmony/tools/fetch-clt.sh
+          rm -rf "$HMOS_TOOLS_DIR/dl"
+      - name: 签名材料（Secrets → $RUNNER_TEMP/zsign，仅本仓库分支）
+        if: env.HAS_OHOS_SIGN == 'true'
+        env:
+          P12: ${{ secrets.OHOS_SIGN_P12_BASE64 }}
+          CER: ${{ secrets.OHOS_SIGN_CERT_BASE64 }}
+          PROFILE: ${{ secrets.OHOS_SIGN_PROFILE_BASE64 }}
+        run: |
+          d=$RUNNER_TEMP/zsign; mkdir -p "$d"; chmod 700 "$d"
+          printf '%s' "$P12" | base64 -d > "$d/zephyr-release.p12"
+          printf '%s' "$CER" | base64 -d > "$d/zephyr-release.cer"
+          printf '%s' "$PROFILE" | base64 -d > "$d/zephyr-release-profile.p7b"
+          cp tools/ci/ohos-sign-hap.sh "$d/sign-hap.sh"
+          echo "ZEPHYR_SIGNING_DIR=$d" >> "$GITHUB_ENV"
+      - name: release HAP（build-hmos.sh；有签名材料时签名 + verify-app）
+        env:
+          OHOS_SIGN_P12_PASSWORD: ${{ secrets.OHOS_SIGN_P12_PASSWORD }}
+          OHOS_SIGN_KEY_ALIAS: ${{ secrets.OHOS_SIGN_KEY_ALIAS }}
+          JAVA: ${{ env.JAVA_HOME }}/bin/java
+          BUILD_MODE: release
+          TEST: '0'
+          HMOS_WORK_DIR: ${{ runner.temp }}/hmos
+          SIGNED_HAP: ${{ runner.temp }}/out/zephyr-release-signed.hap
+        run: |
+          rc=0; sh apps/harmony/tools/build-hmos.sh || rc=$?
+          sh apps/harmony/tools/build-hmos.sh --summary
+          [ $rc = 0 ] || exit $rc
+          mkdir -p "$RUNNER_TEMP/out"
+          cp "$HMOS_WORK_DIR"/proj/entry/build/default/outputs/default/entry-default-unsigned.hap "$RUNNER_TEMP/out/zephyr-release-unsigned.hap"
+          if [ "$HAS_OHOS_SIGN" = true ]; then
+            [ -s "$SIGNED_HAP" ] || { echo "有签名材料但没出签名 HAP" >&2; exit 1; }
+            n=$(unzip -l "$SIGNED_HAP" | grep -cE 'libs/arm64-v8a/lib(zmihomo|core_ohos|mihomo_ohos)\.so$' || true)
+            [ "$n" = 3 ] || { echo "签名 HAP 里原生库不全（$n/3）" >&2; unzip -l "$SIGNED_HAP" >&2; exit 1; }
+          fi
+      - name: 清理签名材料
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/zsign"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ohos-hap
+          retention-days: 7
+          if-no-files-found: error
+          path: ${{ runner.temp }}/out/*.hap
   ios26:
     # J-4：iOS 26 Liquid Glass 快照录图 / 校验线。macos-15（Xcode 16）只编译 ZGlass 的回退分支，玻璃只能在这里看到。
     # 只跑 scheme ZephyrGlass（宿主 ZephyrGlassHost + ZephyrGlassSnapshotTests，#311），scheme Zephyr 的 142 张基线不在这里跑。
