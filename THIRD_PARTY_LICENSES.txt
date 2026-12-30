@@ -16187,7 +16187,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 
 ==============================================================================
-Used by: github.com/sagernet/sing-box v1.14.10 (Go) -- only in the optional --with-singbox build, not in the default build
+Used by: github.com/sagernet/sing-box v1.14.12 (Go) -- only in the optional --with-singbox build, not in the default build
 ------------------------------------------------------------------------------
 Copyright (C) 2022 by nekohasekai <contact-sagernet@sekai.icu>
 
