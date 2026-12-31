@@ -11,7 +11,7 @@
 - **MPL-2.0**（`uniffi*` 等）：文件级 copyleft。分发二进制时须告知其源码获取方式并附 MPL-2.0 全文：源码见 crates.io 对应版本（https://crates.io/crates/<名称>/<版本>）及本仓库 tag；许可全文见 THIRD_PARTY_LICENSES.txt。本项目未修改任何 MPL-2.0 文件。
 - Go 标准库与运行时（go1.27.5）：BSD-3-Clause。
 - ⚠️ `github.com/rasky/go-lzo` v0.0.0-20200203143853-96a758eda86e：README 称沿用原 LZO 的 GPLv2（原 LZO 库为 GPL-2.0-or-later）；若为 GPL-2.0-only 则与 GPL-3.0 不兼容，由上游 mihomo 引入，需跟进。
-- ⚠️ **sing-box**（`github.com/sagernet/sing-box` `v1.14.12`）：只在可选的合并变体（`tools/build-mihomo.sh --with-singbox` / `ZEPHYR_KERNELS=mihomo,singbox`）里链接，默认构建（下方依赖表）不含。许可为 GPL-3.0-or-later，**另附名称使用限制条款**（衍生作品未经事先同意不得使用其名称或暗示与其有关联），原文见文末。合并变体随 App 分发前须由项目所有者做许可决定（见契约 §27.g）。
+- ⚠️ **sing-box**（`github.com/sagernet/sing-box` `v1.14.13`）：只在可选的合并变体（`tools/build-mihomo.sh --with-singbox` / `ZEPHYR_KERNELS=mihomo,singbox`）里链接，默认构建（下方依赖表）不含。许可为 GPL-3.0-or-later，**另附名称使用限制条款**（衍生作品未经事先同意不得使用其名称或暗示与其有关联），原文见文末。合并变体随 App 分发前须由项目所有者做许可决定（见契约 §27.g）。
 
 ## Rust 运行时依赖（core-mobile，251 个）
 
@@ -407,7 +407,7 @@
 
 ## 可选构建变体：sing-box（仅 `--with-singbox`）
 
-`github.com/sagernet/sing-box` `v1.14.12`：GPL-3.0-or-later + 名称使用限制条款。只适用于合并变体，默认构建不链接。合并变体额外引入的 Go 依赖（`mihomo-mobile/kernels/singbox.sum`）未在上表逐个登记，发版前补齐。LICENSE 原文：
+`github.com/sagernet/sing-box` `v1.14.13`：GPL-3.0-or-later + 名称使用限制条款。只适用于合并变体，默认构建不链接。合并变体额外引入的 Go 依赖（`mihomo-mobile/kernels/singbox.sum`）未在上表逐个登记，发版前补齐。LICENSE 原文：
 
 ```text
 Copyright (C) 2022 by nekohasekai <contact-sagernet@sekai.icu>

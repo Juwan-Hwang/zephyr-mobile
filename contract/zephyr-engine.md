@@ -1289,7 +1289,7 @@ record KernelCaps {
 
 ### 27.c C ABI（`mihomo-mobile/zsingbox.go`，写进 libzmihomo.h）
 ```
-char* zs_version(void)                                                    // "sing-box 1.14.12"；本构建没编 sing-box = ""
+char* zs_version(void)                                                    // "sing-box 1.14.13"；本构建没编 sing-box = ""
 char* zs_check(const char* config_json)                                   // NULL = 通过；否则错误串（27.f 前缀）
 char* zs_start(const char* home_dir, const char* config_json, int tun_fd)  // NULL = 成功
 char* zs_reload(const char* config_json)                                  // 先 check，再停 + 起；新配置起不来时内核保持停止
@@ -1349,7 +1349,7 @@ availableKernels() / kernelCaps(kind)                                 // 27.b（
   - iOS：脚本对 `ios` + sing-box 直接报错（门控），B 的内存实测通过后再开。
   - 鸿蒙：脚本对 `ohos` + sing-box 直接报错；3.0 只上 mihomo。
 - CI：`mobile.yml` 的 `android-singbox` 作业（非阻塞）：合并变体补丁检查、linux 冒烟（`tools/build-mihomo.sh smoke-singbox`：同进程两内核 init、起停、重载、互斥）、arm64 .so 只有 mihomo vs 合并的体积与 gzip 增量写进 job summary，压缩增量超过 16 MiB 预算告警。默认的 core / android / ohos / ios 作业不设 `ZEPHYR_KERNELS`，不受影响。
-- 许可：sing-box `v1.14.12` 为 GPL-3.0-or-later，另附名称使用限制条款（"no derivative work may use the name or imply association with this application without prior consent"）。已登记在 `THIRD_PARTY_NOTICES.md` / `THIRD_PARTY_LICENSES.txt`（`tools/gen-third-party.sh` 从 `mihomo-mobile/kernels/singbox.mod` 取版本、从 `mihomo-mobile/kernels/singbox.LICENSE` 取原文），标明**只适用于 `--with-singbox` 合并变体**，默认构建不链接。
+- 许可：sing-box `v1.14.13` 为 GPL-3.0-or-later，另附名称使用限制条款（"no derivative work may use the name or imply association with this application without prior consent"）。已登记在 `THIRD_PARTY_NOTICES.md` / `THIRD_PARTY_LICENSES.txt`（`tools/gen-third-party.sh` 从 `mihomo-mobile/kernels/singbox.mod` 取版本、从 `mihomo-mobile/kernels/singbox.LICENSE` 取原文），标明**只适用于 `--with-singbox` 合并变体**，默认构建不链接。
   - **发版前置：项目所有者的许可决定。** 合并变体随 App 分发时，App 要承担 sing-box 的 GPL 义务（与现有 mihomo 的 GPL-3.0 分发口径一致：提供对应源码、附许可全文；iOS App Store 分发与 GPL 的关系需一并考虑），且 App 名称、宣传文案不得使用 sing-box 名称或暗示与其有关联（UI 里内核选项如何称呼也受此约束）。所有者 2026-12-29 决定：仓库许可证保持 MIT，合并变体与 mihomo 按同一 GPL-3.0 口径随 App 发布（对应源码即本公开仓库 + vendor 子模块 + patches/singbox.mod，附许可全文，名称条款照旧）；发布前仍需渲染器就绪与各端回归；合并变体额外引入的 Go 依赖（`kernels/singbox.sum`）也要在发版前逐个登记。
 
 ### 27.h 三端列
