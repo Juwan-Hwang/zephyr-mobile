@@ -38,7 +38,8 @@ enum ReconnectBackoff {
     /// 一次失败之后怎么办。`failures` = 含本次在内的连续失败次数（≥ 1）。`code` 为契约 §10 ErrorCode 序列化名。
     static func onFailure(code: String, message: String?, failures: Int) -> Outcome {
         switch code {
-        case "subscription_invalid", "subscription_not_found":
+        // §27.f：内核不可用 / 订阅不能在所选内核上跑，重试也不会好，等用户处理（改用 mihomo 或换订阅）。
+        case "subscription_invalid", "subscription_not_found", "kernel_unavailable", "kernel_unsupported":
             return Outcome(pause: true, retryAfter: nil)
         case "core_crashed":
             if isGeodataMissing(message) || failures >= maxFailures { return Outcome(pause: true, retryAfter: nil) }

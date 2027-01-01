@@ -28,6 +28,9 @@ public extension ZephyrError {
         case .coreCrashed: return String(localized: "核心意外退出，已自动重启")
         case .storageFull: return String(localized: "存储空间不足")
         case .overrideInvalid: return OverrideScriptText.failed
+        // 契约 §27.f；文案 copy-3.0 kernel_failure_unavailable / kernel_failure_unsupported。
+        case .kernelUnavailable: return String(localized: "此设备不支持所选内核")
+        case .kernelUnsupported: return String(localized: "部分节点需要 mihomo")
         case .cancelled: return String(localized: "已取消")
         case .internal: return String(localized: "出了点问题，请稍后再试")
         }

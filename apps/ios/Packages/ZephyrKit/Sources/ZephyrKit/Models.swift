@@ -26,6 +26,10 @@ public enum ErrorCode: String, Sendable, Hashable, Codable, CaseIterable {
     case storageFull = "storage_full"
     /// 契约 v0.13 §26.e：覆写脚本语法 / 沙箱 / 运行失败（文案按 `OverrideScriptErrorKind` 细分，message 只进日志）。
     case overrideInvalid = "override_invalid"
+    /// 契约 v0.14 §27.f：所选内核不在本构建 / 本平台，或渲染器未随子模块带来。
+    case kernelUnavailable = "kernel_unavailable"
+    /// 契约 v0.14 §27.f：订阅的节点 / 规则无法在所选内核上保真运行（§27.e ②，不自动回落 mihomo）。
+    case kernelUnsupported = "kernel_unsupported"
     case cancelled
     case `internal`
 }
