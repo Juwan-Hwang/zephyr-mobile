@@ -187,7 +187,8 @@ final class CoreEngineSingboxTests: XCTestCase {
     func testSingboxSettingFallsBackToMihomoWithoutBuildSupport() async throws {
         let e = engine()
         _ = try await e.importSubscription(source: .url, payload: "https://sub.example.com/s")
-        var s = try XCTUnwrap(await e.currentSettings())
+        let current = await e.currentSettings()
+        var s = try XCTUnwrap(current)
         s.kernel = .singbox
         try await e.updateSettings(patch: s)
         let url = dir.appendingPathComponent("g/core/config.yaml")
