@@ -118,7 +118,8 @@ class CoreEngine(
     private fun fetchOptions(): SubscriptionFetcher.Options {
         val ua = SubscriptionFetcher.userAgent(appVersion, runCatching { android.os.Build.VERSION.RELEASE }.getOrNull(), runCatching { Mihomo.version }.getOrNull())
         // §16.i ④: the app is outside its own VPN, so while the tunnel runs it fetches through the loopback mixed port.
-        val route = activeProxyPort.takeIf { it > 0 && runCatching { Mihomo.running }.getOrDefault(false) }?.let { SubscriptionFetcher.Route(it, activeProxyAuth) }
+        // Either kernel: sing-box renders the same `localProxy` as its mixed inbound (§27.b), same port and credential.
+        val route = activeProxyPort.takeIf { it > 0 && kernelRunning() }?.let { SubscriptionFetcher.Route(it, activeProxyAuth) }
         return SubscriptionFetcher.Options(fetchPolicy, ua, route, runCatching { online() }.getOrDefault(true))
     }
 
@@ -488,7 +489,8 @@ class CoreEngine(
 
     /**
      * Contract §27.e ①: nodes core dropped from the sing-box config (`RuntimeConfig.dropped`), by name. Set by the
-     * sing-box bridge from each rendered config and cleared when mihomo runs.
+     * sing-box bridge once a rendered config started or reloaded (never from a preflight or failed render), cleared when
+     * mihomo runs.
      */
     @Volatile var droppedNodes: Set<String> = emptySet()
 
@@ -557,8 +559,11 @@ class CoreEngine(
         }
     }
 
-    /** What the sing-box bridge runs: [json] for `zs_start` / `zs_reload` and where its clash_api listens (§27.d). */
-    class SingboxConfig(val json: String, val controller: ControllerEndpoint)
+    /**
+     * What the sing-box bridge runs: [json] for `zs_start` / `zs_reload`, where its clash_api listens (§27.d) and the
+     * nodes core left out (§27.e ①). The bridge publishes [controller] and [dropped] only once this config runs.
+     */
+    class SingboxConfig(val json: String, val controller: ControllerEndpoint, val dropped: Set<String> = emptySet())
 
     private val singboxResources = SingboxResources()
 
@@ -579,9 +584,8 @@ class CoreEngine(
             try { SingboxResources.writeFiles(home, cfg.files) } catch (e: java.io.IOException) {
                 throw ZephyrException(ErrorCode.INTERNAL, "kernel files: ${e.message}")
             } catch (e: IllegalArgumentException) { throw ZephyrException(ErrorCode.INTERNAL, e.message ?: "kernel files") }
-            droppedNodes = cfg.dropped.map { it.name }.toSet() // §27.e ①
             cfg.notes.takeIf { it.isNotEmpty() }?.let { n -> android.util.Log.i("Zephyr", "sing-box config notes: ${n.joinToString("; ")}") }
-            SingboxConfig(cfg.text, ControllerEndpoint(cfg.controller.unixPath, cfg.controller.tcp, cfg.controller.secret))
+            SingboxConfig(cfg.text, ControllerEndpoint(cfg.controller.unixPath, cfg.controller.tcp, cfg.controller.secret), cfg.dropped.map { it.name }.toSet())
         }
     }
 
@@ -637,6 +641,10 @@ class CoreEngine(
         return a
     }
 
+    /** A tunnel kernel is up: mihomo (`zm_running`) or sing-box (`zs_running`); both expose the loopback mixed port. */
+    private fun kernelRunning(): Boolean =
+        runCatching { Mihomo.running }.getOrDefault(false) || runCatching { Mihomo.singboxRunning }.getOrDefault(false)
+
     private fun privateProbePort(): Int {
         val f = dataDir?.let { java.io.File(it, "probe-port") }
         f?.takeIf { it.isFile }?.readText()?.trim()?.toIntOrNull()?.let { return it }
@@ -653,7 +661,7 @@ class CoreEngine(
      */
     suspend fun probeServices(sceneIds: List<String>? = null) {
         val c = nodes() ?: return
-        val port = activeProxyPort.takeIf { it > 0 && Mihomo.running } ?: return
+        val port = activeProxyPort.takeIf { it > 0 && kernelRunning() } ?: return // mihomo or sing-box (§27.b mixed inbound)
         val auth = activeProxyAuth
         val ids = sceneIds ?: withContext(io) { wrap { c.scenes(clock()) } }.map { it.id }
         for (id in ids) withContext(io) {
@@ -1103,8 +1111,9 @@ class CoreEngine(
             (before ?: a.previous)?.let { c.setGlobalNode(it) }
             globalId.value = (before ?: a.previous)?.toLong()
         }) {
-            if (a.needsReload) reloadIfRunning()
-            withContext(io) { liveCall(ErrorMapping.Call.SELECT_IN_GROUP) { l.select(a.group, a.member) } }
+            // A reload renders a new sing-box controller secret (§27.d): select through the client live() gives now.
+            val target = if (a.needsReload) { reloadIfRunning(); live() ?: l } else l
+            withContext(io) { liveCall(ErrorMapping.Call.SELECT_IN_GROUP) { target.select(a.group, a.member) } }
         }
         return preview ?: ExitChange(null, "", null, "", null)
     }

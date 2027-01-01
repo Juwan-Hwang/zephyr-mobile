@@ -165,26 +165,26 @@ interface TunBridge {
             }
             if (err != null) { release(); return SingboxErrors.error(err) }
             // §27.d: sing-box's clash_api is loopback TCP + Bearer; the app's LivePort dials this endpoint while it runs.
-            com.zephyr.engine.core.ActiveController.singbox = rendered!!.controller
+            publish(rendered!!)
             engine.tunnelStarted()
-            loaded.record(config)
+            loaded.record(config, rendered!!.controller.secret) // the per-render secret is not a config change (§29.c)
             engine.reloader = { onlyIfChanged ->
                 val s = engine.settings().first(); val m = engine.connectionState().first().mode
                 // zs_reload keeps the tun fd of zs_start (§30.b ④).
-                // Files first (written inside singboxRuntimeConfig), then zs_reload.
+                // Files first (written inside singboxRuntimeConfig), then zs_reload; the new controller only once it took.
                 val next = engine.singboxRuntimeConfig(fd.fd, s, m, home)
-                reloadWith(next?.json) { json ->
-                    when (val o = loaded.reload(json, onlyIfChanged) { withContext(Dispatchers.IO) { Mihomo.singboxReload(it) } }) {
-                        LoadedConfig.Outcome.Skipped -> null
-                        // Every render carries a fresh controller secret: publish it only once the reload took effect.
-                        LoadedConfig.Outcome.Reloaded -> { next?.let { com.zephyr.engine.core.ActiveController.singbox = it.controller }; null }
-                        is LoadedConfig.Outcome.Failed -> o.error
-                    }
-                }
+                if (next == null) NO_ACTIVE_SUBSCRIPTION
+                else com.zephyr.engine.core.SingboxReload.apply(loaded, next, onlyIfChanged, { withContext(Dispatchers.IO) { Mihomo.singboxReload(it) } }, ::publish)
             }
             engine.tunnelStarting = false
             engine.flushPendingReload(force = CoreEngine.affectsRuntime(settings, engine.settings().first()))
             return null
+        }
+
+        /** What runs now: its controller for the live client (§27.d) and the nodes core left out of it (§27.e ①). */
+        private fun publish(c: CoreEngine.SingboxConfig) {
+            com.zephyr.engine.core.ActiveController.singbox = c.controller
+            engine.droppedNodes = c.dropped
         }
 
         /** §30.b ⑤ / §30.c: stop first, then clear the callbacks; the caller closes the tun fd afterwards. */
