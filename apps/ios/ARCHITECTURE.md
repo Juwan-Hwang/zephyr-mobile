@@ -14,7 +14,7 @@ apps/ios/
     Sources/ZephyrFeatures/   SwiftUI：AppModel + 全部页面
     Tests/                    XCTest；ZephyrKitTests / ZephyrMockTests 在 Linux 也跑
   App/                        App target（极薄：@main、依赖注入、深链、App Intents）
-  PacketTunnel/               NEPacketTunnelProvider（mihomo 以 C 静态库嵌入，禁止 Process()）
+  PacketTunnel/               NEPacketTunnelProvider（mihomo / sing-box 以 C 静态库嵌入，禁止 Process()）
   Widgets/                    WidgetKit：主屏小组件、锁屏小组件、实时活动（ActivityKit）、控制中心开关（iOS 18 ControlWidget）
   Shared/                     App 与扩展共享：App Group 存储、Darwin 通知、Live Activity attributes
   SnapshotTests/              swift-snapshot-testing：每个组件/页面 × 深浅 × 4 强调色 × 大字体
@@ -47,6 +47,23 @@ apps/ios/
 - 文案中文，放 `Localizable.xcstrings`（后续加英文）。
 - 性能：节点列表 1e8 行 60fps（120Hz ProMotion 设备 120fps），冷启动 < 1s，首页曲线用 Canvas 绘制、TimelineView 驱动，不触发整页重绘。
 - 无障碍：所有可交互元素有 label；大数字给出朗读文本；Reduce Motion 下禁用 spring 光晕。
+
+## 内核（契约 §27，mihomo / sing-box）
+
+一个构建一个扩展，库里可以同时带两个内核，同一时刻只跑一个。
+
+| App Group 路径 | 谁写 | 内容 |
+|---|---|---|
+| `core/config.yaml` | App | mihomo 配置（原有） |
+| `core/kernel` | App | 这次配置用哪个内核：`mihomo` / `singbox`；扩展按它分派 `zm_*` / `zs_*` |
+| `singbox/config.json` | App | sing-box JSON（控制面端口与 secret 在里面，0600）；附件与它同目录 = `zs_start` 的 home_dir |
+| `singbox/running.json` | 扩展 | sing-box 起来 / 重载成功后正在用的控制面 `{"tcp","secret"}`；停止或改跑 mihomo 时删 |
+
+- 渲染在 App 进程（`CoreEngine+Singbox`：`singboxResources` → `SingboxResources` 拉正文 → `runtimeConfigForWith` → 附件落盘 → JSON），扩展不链接 Rust 核心。
+- 可选内核 = core 带渲染器 且 构建的 `ZEPHYR_KERNELS` 含 `singbox`（`project.yml` 注入 Info.plist `ZephyrKernels`，默认 `mihomo`）。扩展启动时再以 `zs_version` 非空核对，不一致按 `kernel_unavailable` 失败。
+- 扩展：`zs_set_platform`（protect 返回 0，NE 自己的 socket 不进隧道；find_owner = NULL）→ `zs_start(home, json, utun fd)`；`zs_update_interfaces` / `zs_update_default_interface` 在启动前与每次 NWPath 变化时推（`PlatformInterfaces`）；重载 `zs_reload`（会断开现有连接），起不来就结束隧道。
+- App 实时数据：有 `running.json` 走 `ClashTCPClient`（loopback TCP + Bearer，JSON 映射照 `mihomo.rs`），否则 `MihomoClient`（unix socket）。换内核 = 重连，不热切换。
+- 还差（不在 apps/ios）：`tools/build-mihomo.sh` 对 ios + sing-box 放开；`mihomo-mobile/zsplatform_singbox.go` 的 darwin utun 支持（现在只走 Linux `TUNGETIFF`）。
 
 ## 并行分工（iOS 内部，subagent）
 - K：ZephyrKit/ZephyrMock + Linux 单测
