@@ -3,6 +3,7 @@
 // 资源地址可能带订阅 token：只交给 `fetch`，不进日志；日志只用 `KernelResource.key`。与 Android #416 `SingboxResources.kt` 同规则。
 
 import Foundation
+import ZephyrKit
 
 final class SingboxResources: @unchecked Sendable {
     private struct Entry { let bytes: Data; let at: Date }
