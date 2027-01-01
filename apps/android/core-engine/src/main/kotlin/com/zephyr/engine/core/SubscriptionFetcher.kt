@@ -130,8 +130,9 @@ object SubscriptionFetcher {
     /**
      * [Policy.resolve] on a worker, waiting at most [timeoutMs]. A lookup still running then is abandoned (its daemon
      * thread finishes on its own) and reported as [java.net.SocketTimeoutException], so the caller treats it like any
-     * other DNS failure: refused when direct, left to mihomo through the proxy. What [Policy.resolve] throws is
-     * rethrown as is. The message never names the URL.
+     * other DNS failure: refused when direct, left to mihomo through the proxy. An interrupted wait fails the fetch
+     * (`subscription_fetch_failed`), proxy or not. What [Policy.resolve] throws is rethrown as is. The message never
+     * names the URL.
      */
     internal fun resolveBounded(policy: Policy, host: String, timeoutMs: Long): List<String> {
         if (timeoutMs <= 0) throw java.net.SocketTimeoutException("timeout")
@@ -145,7 +146,8 @@ object SubscriptionFetcher {
         } catch (e: java.util.concurrent.ExecutionException) {
             throw e.cause ?: e
         } catch (e: InterruptedException) {
-            task.cancel(true); Thread.currentThread().interrupt(); throw java.io.InterruptedIOException("interrupted")
+            // Not an IOException: a cancelled fetch must stop here, not fall through to the proxy as a mere DNS miss.
+            task.cancel(true); Thread.currentThread().interrupt(); throw failed("interrupted")
         }
     }
 
@@ -249,6 +251,8 @@ object SubscriptionFetcher {
         // DNS shares the request's deadline: a hung resolver cannot hold a subscription / GEO / rule-set download past it.
         if (o.clock() > deadline) throw failed("timeout")
         val addrs = addresses(o.policy, t, viaProxy = route != null, timeoutMs = minOf(DNS_TIMEOUT_MS, deadline - o.clock()))
+        // Through the proxy a timed-out lookup is not an error, but the total deadline still is: send nothing after it.
+        if (o.clock() >= deadline) throw failed("timeout")
         val hostHeader = (if (t.host.contains(':')) "[${t.host}]" else t.host) + if ((t.https && t.port == 443) || (!t.https && t.port == 80)) "" else ":${t.port}"
         var sock = Socket()
         try {

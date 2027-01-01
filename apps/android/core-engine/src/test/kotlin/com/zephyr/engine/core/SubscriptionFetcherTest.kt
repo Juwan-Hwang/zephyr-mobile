@@ -265,4 +265,19 @@ class SubscriptionFetcherTest {
         assertEquals("old", dest.readText())
         dest.delete()
     }
+
+    @Test fun proxiedFetchStopsWhenDnsUsesTheDeadline_andInterruptFails() {
+        var seen = 0
+        val proxy = server { _ -> seen++; resp("200 OK", body = "late".toByteArray()) }
+        val t = Target("blocked.example", 80, false, false)
+        val o = SubscriptionFetcher.Options(hangs(t), "Zephyr/test", SubscriptionFetcher.Route(proxy, null), totalTimeoutMs = 300)
+        assertEquals(ErrorCode.SUBSCRIPTION_FETCH_FAILED, code { SubscriptionFetcher.fetch("http://blocked.example/sub", o) })
+        Thread.sleep(200)
+        assertEquals(0, seen) // nothing sent after the total deadline
+        // An interrupted (cancelled) caller fails the fetch even through the proxy, instead of carrying on as a DNS miss.
+        Thread.currentThread().interrupt()
+        try {
+            assertEquals(ErrorCode.SUBSCRIPTION_FETCH_FAILED, code { SubscriptionFetcher.addresses(hangs(t), t, viaProxy = true, timeoutMs = 5_000) })
+        } finally { Thread.interrupted() }
+    }
 }

@@ -73,22 +73,25 @@ class SingboxResources(private val clock: () -> Long = System::currentTimeMillis
             val now = clock()
             val hit = synchronized(cache) { cache[r.key] }
             val ttl = ttlMs(r)
-            val limit = minOf(r.maxBytes?.toLong()?.takeIf { it > 0 } ?: DEFAULT_MAX_BYTES, DEFAULT_MAX_BYTES, left)
-            if (limit <= 0) continue // budget spent: left out, core names the missing key
+            val own = minOf(r.maxBytes?.toLong()?.takeIf { it > 0 } ?: DEFAULT_MAX_BYTES, DEFAULT_MAX_BYTES)
+            val limit = minOf(own, left)
+            // The fallback set is built apart from this gather's budget: a refresh that grew must not squeeze a cached
+            // body out of it. Its own total is checked at the end.
+            val old = hit?.bytes?.takeIf { it.size <= own }
+            if (limit <= 0) { old?.let { prev += KernelResourceBody(r.key, it) }; continue } // budget spent: left out, core names the missing key
             if (hit != null && now - hit.at < ttl && hit.bytes.size <= limit) {
                 out += KernelResourceBody(r.key, hit.bytes); prev += KernelResourceBody(r.key, hit.bytes); left -= hit.bytes.size
                 continue
             }
             val mine = seq.incrementAndGet()
             val fetched = fetchOne(r, limit, fetch)
-            val old = hit?.bytes?.takeIf { it.size <= (r.maxBytes?.toLong()?.takeIf { m -> m > 0 } ?: DEFAULT_MAX_BYTES) }
             if (fetched != null) {
                 fresh += r.key to Entry(fetched, now, mine, ttl)
                 if (old != null) swapped = true
             }
             val body = fetched ?: hit?.bytes?.takeIf { it.size <= limit }
             if (body != null) { out += KernelResourceBody(r.key, body); left -= body.size }
-            (if (fetched != null) (old ?: fetched) else body)?.let { prev += KernelResourceBody(r.key, it) }
+            (old ?: fetched ?: body)?.let { prev += KernelResourceBody(r.key, it) }
         }
         val used = list.mapTo(HashSet()) { it.key }
         evict(used)
