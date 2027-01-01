@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use napi_derive_ohos::napi;
-use napi_ohos::bindgen_prelude::{BigInt, Buffer};
+use napi_ohos::bindgen_prelude::{BigInt, Uint8Array};
 use napi_ohos::Result;
 use zephyr_mobile_core as zc;
 
@@ -930,13 +930,13 @@ pub fn kernel_caps_from_js(v: KernelCaps) -> Result<zc::kernel::KernelCaps> {
 pub struct KernelFile {
     /// 相对内核目录的路径（目前总是单层文件名，如 `<sha256>.srs`），不含 `..`、不以 `/` 开头
     pub relative_path: String,
-    pub bytes: Buffer,
+    pub bytes: Uint8Array,
 }
 
 pub fn kernel_file_to_js(v: zc::kernel::KernelFile) -> KernelFile {
     KernelFile {
         relative_path: v.relative_path,
-        bytes: Buffer::from(v.bytes),
+        bytes: Uint8Array::new(v.bytes),
     }
 }
 
@@ -1004,13 +1004,13 @@ pub fn kernel_resource_from_js(v: KernelResource) -> Result<zc::kernel::KernelRe
 #[napi(object)]
 pub struct KernelResourceBody {
     pub key: String,
-    pub bytes: Buffer,
+    pub bytes: Uint8Array,
 }
 
 pub fn kernel_resource_body_to_js(v: zc::kernel::KernelResourceBody) -> KernelResourceBody {
     KernelResourceBody {
         key: v.key,
-        bytes: Buffer::from(v.bytes),
+        bytes: Uint8Array::new(v.bytes),
     }
 }
 
