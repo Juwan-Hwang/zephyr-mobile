@@ -695,7 +695,7 @@ impl MobileCore {
     }
 
     /// sing-box 的 mihomo 源 YAML（§27.j ①）：生效 DNS 上游只留第一个（sing-box 不能像 mihomo 那样并发查询多个上游，
-    /// 桌面渲染器因此拒绝多上游；这是移动端显式改写，写进 notes）。`clear_fallback`：连 fallback 也去掉。
+    /// 桌面渲染器因此拒绝多上游；这是移动端显式改写，写进 notes）；fake-ip 改为 real-ip（§27.k，同样写进 notes）。`clear_fallback`：连 fallback 也去掉。
     #[cfg(feature = "singbox")]
     fn singbox_source(
         &self,
@@ -707,6 +707,12 @@ impl MobileCore {
         // sing-box 不读 GeoSite.dat（§27.b geodata = rule_set_srs）：§25 DNS 分流按没有 GeoSite.dat 生成（后缀策略），不引出 geosite 规则集
         o.kernel_home = None;
         let mut notes = vec![];
+        // §27.k：sing-box 不用 fake-ip。fake-ip 下没写 no-resolve 的 IP 规则（订阅常见的 `GEOIP,CN,DIRECT`）桌面审计拒绝
+        // （ProtectionLost）；real-ip 下可以保真。覆盖层的 `enhanced-mode` 总是盖住订阅自己的值，所以订阅里的 fake-ip 也随之改掉。
+        if o.dns.fake_ip {
+            o.dns.fake_ip = false;
+            notes.push("dns: singbox uses real-ip (fake-ip off)".to_string());
+        }
         if o.dns.nameservers.len() > 1 {
             o.dns.nameservers.truncate(1);
             notes.push("dns: singbox uses first nameserver only".to_string());

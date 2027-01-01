@@ -321,7 +321,7 @@ mod tests {
         // 一个上游：不改写、不加 note
         o.dns.nameservers.truncate(1);
         let r = core.runtime_config_for(id.clone(), o.clone()).unwrap();
-        assert!(!r.notes.iter().any(|n| n.starts_with("dns:")), "{:?}", r.notes);
+        assert!(!r.notes.iter().any(|n| n.starts_with("dns: singbox uses first")), "{:?}", r.notes);
         // fallback：只留第一个仍被渲染器拒绝 → 去掉 fallback
         o.dns.nameservers = vec!["https://dns.alidns.com/dns-query".into(), "https://doh.pub/dns-query".into()];
         o.dns.fallback = vec!["https://1.0.0.1/dns-query".into(), "https://8.8.8.8/dns-query".into()];
@@ -348,7 +348,7 @@ mod tests {
             .replace("[AUTO, ss1, vm1, odd]", "[AUTO, ss1, vm1, odd], use: [p1]")
             .replace("  - MATCH,PROXY", "  - RULE-SET,ads,REJECT\n  - GEOIP,CN,DIRECT\n  - MATCH,PROXY");
         let (_d, core, id) = core_with(&sub);
-        // GEOIP 按目标 IP 匹配：fake-ip 下桌面拒绝（见 geoip_under_fake_ip_is_unsupported），这里用 redir-host
+        // GEOIP 按目标 IP 匹配：sing-box 下 core 关掉 fake-ip（§27.k，见 geoip_renders_with_real_ip）；这里直接用 redir-host
         let mut o = singbox::tests::opts(Some(9));
         o.dns.fake_ip = false;
         let mut m = o.clone();
@@ -427,25 +427,98 @@ mod tests {
         assert!(e.contains("kernel_unsupported") && e.contains("InvalidContent"), "{e}");
     }
 
-    /// GEOIP,CN 在 fake-ip 下：桌面要求先解析域名的 IP 规则不能在 fake-ip 下保真 → kernel_unsupported 并给出可行的改法；no-resolve 可用。
+    /// 给 sing-box 规则集请求交回最小的合法 .srs 正文（魔数）。
+    #[cfg(feature = "singbox")]
+    fn srs_bodies(core: &crate::MobileCore, id: &str, o: &crate::runtime_config::RuntimeOptions) -> Vec<KernelResourceBody> {
+        core.singbox_resources(id.into(), o.clone())
+            .unwrap()
+            .into_iter()
+            .map(|r| KernelResourceBody { key: r.key, bytes: b"SRS\x01\x00\x00\x00\x00".to_vec() })
+            .collect()
+    }
+
+    /// §27.k：默认设置（fakeIp true、两个 DoH）+ 订阅常见的 `GEOIP,CN,DIRECT`（无 no-resolve）、`MATCH,Proxy`、ss 节点（udp: true）：
+    /// sing-box 下 core 改用 real-ip，桌面渲染通过，notes 记一行；mihomo 输出不变（仍 fake-ip）。
     #[cfg(feature = "singbox")]
     #[test]
-    fn geoip_under_fake_ip_is_unsupported() {
-        let geo = |rule: &str| singbox::tests::SUB.replace("  - MATCH,PROXY", &format!("  - {rule}\n  - MATCH,PROXY"));
+    fn geoip_renders_with_real_ip() {
+        let sub = "proxies:\n  - {name: ss1, type: ss, server: ss.example.com, port: 8388, cipher: aes-128-gcm, password: pw, udp: true}\n\
+                   proxy-groups:\n  - {name: Proxy, type: select, proxies: [ss1]}\n\
+                   rules:\n  - GEOIP,CN,DIRECT\n  - MATCH,Proxy\n";
+        let (_d, core, id) = core_with(sub);
+        let mut o = singbox::tests::opts(Some(9));
+        o.dns.nameservers = vec!["https://dns.alidns.com/dns-query".into(), "https://doh.pub/dns-query".into()];
+        assert!(o.dns.fake_ip);
+        let r = core.runtime_config_for_with(id.clone(), o.clone(), srs_bodies(&core, &id, &o)).unwrap();
+        assert!(r.notes.iter().any(|n| n == "dns: singbox uses real-ip (fake-ip off)"), "{:?}", r.notes);
+        assert!(r.notes.iter().any(|n| n == "dns: singbox uses first nameserver only"), "{:?}", r.notes);
+        assert_eq!(r.files.len(), 1, "geoip-cn.srs 附件");
+        let j: serde_json::Value = serde_json::from_str(&r.text).unwrap();
+        assert!(!j["dns"].to_string().contains("fakeip"), "{}", j["dns"]);
+
+        // 用户已关 fake-ip：不改写、不加 note
+        let mut off = o.clone();
+        off.dns.fake_ip = false;
+        let r = core.runtime_config_for_with(id.clone(), off.clone(), srs_bodies(&core, &id, &off)).unwrap();
+        assert!(!r.notes.iter().any(|n| n.contains("real-ip")), "{:?}", r.notes);
+
+        // mihomo：输出不变（仍 fake-ip，且与不带 kernel 的旧调用逐字相同）
+        let mut m = o.clone();
+        m.kernel = Some(KernelKind::Mihomo);
+        let r = core.runtime_config_for(id.clone(), m.clone()).unwrap();
+        assert!(!r.notes.iter().any(|n| n.contains("real-ip")), "{:?}", r.notes);
+        let v: serde_yaml::Value = serde_yaml::from_str(&r.text).unwrap();
+        assert_eq!(v["dns"]["enhanced-mode"].as_str(), Some("fake-ip"));
+        assert_eq!(v["dns"]["fake-ip-range"].as_str(), Some("198.18.0.1/16"));
+        m.kernel = None;
+        assert_eq!(core.runtime_config_for(id, m).unwrap().text, r.text);
+    }
+
+    /// §27.k：订阅自己的 dns 段写了 fake-ip（含 fake-ip-range / fake-ip-filter，直接写或经 `<<` 继承）：覆盖层的 enhanced-mode 盖住它，
+    /// sing-box 下同样是 real-ip，桌面渲染接受。
+    #[cfg(feature = "singbox")]
+    #[test]
+    fn subscription_fake_ip_is_overridden_for_singbox() {
+        let node = "proxies:\n  - {name: ss1, type: ss, server: ss.example.com, port: 8388, cipher: aes-128-gcm, password: pw, udp: true}\n\
+                    proxy-groups:\n  - {name: Proxy, type: select, proxies: [ss1]}\n\
+                    rules:\n  - GEOIP,CN,DIRECT\n  - MATCH,Proxy\n";
+        let direct = format!(
+            "dns:\n  enable: true\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  fake-ip-filter: ['*.lan', '+.msftconnecttest.com']\n  nameserver: [223.5.5.5]\n{node}"
+        );
+        let inherited = format!(
+            "base-dns: &d\n  enable: true\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  fake-ip-filter: ['*.lan']\n\
+             dns:\n  <<: *d\n  nameserver: [223.5.5.5]\n{node}"
+        );
+        for sub in [direct, inherited] {
+            let (_d, core, id) = core_with(&sub);
+            let o = singbox::tests::opts(Some(9));
+            let r = core.runtime_config_for_with(id.clone(), o.clone(), srs_bodies(&core, &id, &o)).unwrap();
+            assert!(r.notes.iter().any(|n| n == "dns: singbox uses real-ip (fake-ip off)"), "{:?}", r.notes);
+            let j: serde_json::Value = serde_json::from_str(&r.text).unwrap();
+            assert!(!j["dns"].to_string().contains("fakeip"), "{}", j["dns"]);
+            // 用户关了 fake-ip 时订阅的 fake-ip 同样被盖住（不靠 note 才生效）
+            let mut off = o.clone();
+            off.dns.fake_ip = false;
+            core.runtime_config_for_with(id.clone(), off.clone(), srs_bodies(&core, &id, &off)).unwrap();
+            // mihomo 照旧 fake-ip
+            let mut m = o.clone();
+            m.kernel = Some(KernelKind::Mihomo);
+            let v: serde_yaml::Value = serde_yaml::from_str(&core.runtime_config_for(id, m).unwrap().text).unwrap();
+            assert_eq!(v["dns"]["enhanced-mode"].as_str(), Some("fake-ip"));
+        }
+    }
+
+    /// 桌面检查仍然生效：fake-ip 关掉后，没写 udp: true 的节点做 MATCH 兜底照旧 kernel_unsupported（见 nodes_without_udp_follow_the_desktop_verdict）。
+    #[cfg(feature = "singbox")]
+    #[test]
+    fn real_ip_does_not_bypass_other_desktop_checks() {
+        let sub = "proxies:\n  - {name: ss1, type: ss, server: ss.example.com, port: 8388, cipher: aes-128-gcm, password: pw}\n\
+                   proxy-groups:\n  - {name: Proxy, type: select, proxies: [ss1]}\n\
+                   rules:\n  - GEOIP,CN,DIRECT\n  - MATCH,Proxy\n";
+        let (_d, core, id) = core_with(sub);
         let o = singbox::tests::opts(None);
-        let srs = |core: &crate::MobileCore, id: &str| -> Vec<KernelResourceBody> {
-            core.singbox_resources(id.into(), o.clone())
-                .unwrap()
-                .into_iter()
-                .map(|r| KernelResourceBody { key: r.key, bytes: b"SRS\x01\x00\x00\x00\x00".to_vec() })
-                .collect()
-        };
-        let (_d, core, id) = core_with(&geo("GEOIP,CN,DIRECT"));
-        let e = core.runtime_config_for_with(id.clone(), o.clone(), srs(&core, &id)).unwrap_err().to_string();
-        assert!(e.contains("kernel_unsupported") && e.contains("GEOIP,CN,DIRECT") && e.contains("fake-ip"), "{e}");
-        let (_d, core, id) = core_with(&geo("GEOIP,CN,DIRECT,no-resolve"));
-        let r = core.runtime_config_for_with(id.clone(), o.clone(), srs(&core, &id)).unwrap();
-        assert_eq!(r.files.len(), 1);
+        let e = core.runtime_config_for_with(id.clone(), o.clone(), srs_bodies(&core, &id, &o)).unwrap_err().to_string();
+        assert!(e.contains("kernel_unsupported") && e.contains("MATCH,Proxy") && e.contains("udp: true"), "{e}");
     }
 
     /// §27.j ③：节点没写 udp: true（mihomo 默认不转发 UDP）且作为 MATCH 兜底 / 与支持 UDP 的成员同组：桌面拒绝（ProtectionLost），
