@@ -569,7 +569,7 @@ class CoreEngine(
 
     /**
      * Contract §27.i / §27.j: sing-box JSON for [tunFd]. Order: `singboxResources` → fetch the bodies ([SingboxResources.gather],
-     * cached by key for `intervalSecs`, mirror first, `url` as fallback) → `runtimeConfigForWith` → `cfg.files` written
+     * cached by key for `intervalSecs` once core accepts them, mirror first, `url` as fallback) → `runtimeConfigForWith` → `cfg.files` written
      * atomically under [home] (sing-box's own persistent home_dir) before the caller starts or reloads. Null = no active
      * subscription. Resource URLs may hold a token: they are never logged.
      */
@@ -581,8 +581,10 @@ class CoreEngine(
         val opts = runtimeOptions(tunFd, java.io.File(home, "controller.sock").path, settings, mode, com.zephyr.core.mobile.KernelKind.SINGBOX)
         return withContext(io) {
             val list = kernelCall { c.singboxResources(id, opts) }
-            val bodies = singboxResources.gather(list) { url, max -> SubscriptionFetcher.fetchBytes(url, fetchVia, max) }
-            val cfg = kernelCall { c.runtimeConfigForWith(id, opts, bodies) }
+            val got = singboxResources.gather(list) { url, max -> SubscriptionFetcher.fetchBytes(url, fetchVia, max) }
+            val cfg = got.validate(onRetry = { e -> android.util.Log.w("Zephyr", "sing-box resources rejected by core (${(e as? ZephyrException)?.code}); retrying with the last good cached bodies") }) { bodies ->
+                kernelCall { c.runtimeConfigForWith(id, opts, bodies) }
+            }
             try { SingboxResources.writeFiles(home, cfg.files) } catch (e: java.io.IOException) {
                 throw ZephyrException(ErrorCode.INTERNAL, "kernel files: ${e.message}")
             } catch (e: IllegalArgumentException) { throw ZephyrException(ErrorCode.INTERNAL, e.message ?: "kernel files") }
