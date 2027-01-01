@@ -1,11 +1,16 @@
 //! sing-box 运行配置（契约 §27.e / §27.i）：mihomo 运行 YAML → 桌面 zephyr-kernel managed 管线 → JSON。
 
-use super::{kernel_unsupported, ConfigFormat, ControllerEndpoint, DroppedNode, KernelKind, RuntimeConfig, DEFAULT_CONTROLLER_PORT};
+use super::{
+    kernel_unsupported, ConfigFormat, ControllerEndpoint, DroppedNode, KernelFile, KernelKind, KernelResource, KernelResourceBody, KernelResourceKind,
+    RuntimeConfig, DEFAULT_CONTROLLER_PORT,
+};
 use crate::error::MobileError;
 use serde_json::Value as Json;
 use serde_yaml::{Mapping, Value};
+use sha2::{Digest as _, Sha256};
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
+use zephyr_kernel::managed::{FetchPolicy, ProviderFormat, ProviderKey, ProviderSource, RuleBehavior, RuleFormat, RuleKey};
 use zephyr_kernel::{managed, BuildFeatures, BuildIdentity, Feature, ImpactCode, KernelVersion, Platform, SourceRef};
 
 /// 合并变体链接的 sing-box 版本（`mihomo-mobile/kernels/singbox.mod`；单测校验两者一致）。
@@ -45,7 +50,7 @@ pub(crate) fn desktop_caps() -> &'static zephyr_kernel::KernelCaps {
             "external-controller: 127.0.0.1:{DEFAULT_CONTROLLER_PORT}\nsecret: {secret}\nmode: rule\nproxies: []\nproxy-groups: [{{type: select, name: GLOBAL, proxies: [DIRECT]}}]\nrules: ['MATCH,DIRECT']\n"
         );
         let host = managed::Host { profile_id: "caps", controller_port: DEFAULT_CONTROLLER_PORT, secret };
-        let audited = render_audited(&src, &host).unwrap_or_else(|e| panic!("桌面 sing-box 管线拒绝最小配置：{}", e.into_error()));
+        let audited = render_audited(&src, &host, &Bodies::new()).unwrap_or_else(|e| panic!("桌面 sing-box 管线拒绝最小配置：{}", e.into_error(&Value::Null)));
         audited.static_caps()
     })
 }
@@ -57,10 +62,19 @@ pub(crate) fn fresh_secret() -> Result<String, MobileError> {
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
 }
 
+/// 平台交回的外部正文：`KernelResource.key` → 正文。
+pub(crate) type Bodies = BTreeMap<String, Arc<[u8]>>;
+
+pub(crate) fn bodies(list: Vec<KernelResourceBody>) -> Bodies {
+    list.into_iter().map(|b| (b.key, Arc::from(b.bytes))).collect()
+}
+
 /// 桌面管线拒绝的原因（保留原始类型，便于决定是否先剔除不支持的节点再试）。
 enum Reject {
-    Providers(usize),
-    RuleSets(usize),
+    /// 缺这些 key 的正文（§27.j：平台先 `singboxResources` 拉取）
+    Missing(Vec<String>),
+    /// `type: file` 的 provider：移动端没有对应文件
+    LocalFile,
     Collect(managed::TranslationIssue),
     Bind(String),
     Prepare(managed::PrepareIssue),
@@ -68,11 +82,17 @@ enum Reject {
 }
 
 impl Reject {
-    fn into_error(self) -> MobileError {
+    /// `source`：交给桌面的 mihomo YAML（用来把规则下标说成规则原文）。
+    fn into_error(self, source: &Value) -> MobileError {
         use managed::{PrepareIssue as P, TranslationIssue as T};
         kernel_unsupported(match self {
-            Reject::Providers(n) => format!("proxy-providers 需要联网拉取（{n} 个）；core 渲染 sing-box 配置时不联网，当前不支持"),
-            Reject::RuleSets(n) => format!("规则集需要联网拉取（{n} 个，来自 RULE-SET / GEOSITE / GEOIP 规则）；core 渲染 sing-box 配置时不联网，当前不支持"),
+            Reject::Missing(keys) => format!(
+                "sing-box 需要的外部资源缺正文（{} 项，平台先调 singboxResources 拉取，再把正文交给 runtimeConfigForWith）：{}",
+                keys.len(),
+                keys.join("、")
+            ),
+            Reject::LocalFile => "订阅里有 type: file 的 proxy-providers / rule-providers，移动端没有对应文件".into(),
+            Reject::Collect(T::ProviderSizeLimit(r)) => format!("资源正文超过订阅 size-limit（{r:?}）"),
             Reject::Collect(e) => format!("订阅无法转换（{e:?}）"),
             Reject::Bind(e) => e,
             Reject::Prepare(P::Translate(T::MissingFeature(f))) => format!("需要本构建没有的 sing-box 功能 {f:?}"),
@@ -80,27 +100,196 @@ impl Reject {
             Reject::Prepare(P::Translate(T::DnsEnhancedMode)) => "dns.enhanced-mode 无法转换".into(),
             Reject::Prepare(e) => format!("渲染失败（{e:?}）"),
             Reject::Audit(managed::AuditIssue::Dns(ImpactCode::ResolverRedundancyLost)) => {
-                "DNS 上游有多个（mihomo 并发查询，sing-box 不能；桌面渲染器不静默只用第一个）：设置里 DNS 只保留一个服务器后可用 sing-box".into()
+                "DNS 上游有多个（mihomo 并发查询，sing-box 不能；桌面渲染器不静默只用第一个）：订阅 dns 段里的多上游列表 sing-box 无法保真".into()
             }
             Reject::Audit(managed::AuditIssue::Path(managed::PathIssue::Group(i, code))) => format!("第 {} 个策略组渲染后无法保真（{code:?}）", i + 1),
+            Reject::Audit(managed::AuditIssue::Route(r)) if r.code == ImpactCode::ProtectionLost => route_protection_lost(source, r.source),
             Reject::Audit(e) => format!("渲染结果无法保真（{e:?}）"),
         })
     }
 }
 
-/// 走桌面 managed 管线。core 不联网：provider / 规则集的请求非空即拒绝（不自动回落 mihomo）。
-fn render_audited(source: &str, host: &managed::Host<'_>) -> Result<managed::AuditedConfig, Reject> {
+/// 桌面路由审计的 ProtectionLost（第 `index` 条规则）说成人话。原因按规则形状判断（桌面只给下标与代码）：
+/// ① fake-ip 下要先解析域名的 IP 规则（GEOIP / IP-CIDR / RULE-SET 没写 no-resolve）；② 内容无法判定的规则集（.srs）；
+/// ③ 其余：目标的 UDP 能力（节点没写 udp: true）。
+fn route_protection_lost(source: &Value, index: usize) -> String {
+    let rule = source.get("rules").and_then(|v| v.get(index)).and_then(Value::as_str).unwrap_or("?");
+    let mut parts = rule.split(',').map(str::trim);
+    let kind = parts.next().unwrap_or_default().to_ascii_uppercase();
+    let term = parts.next().unwrap_or_default();
+    let no_resolve = rule.split(',').any(|p| p.trim().eq_ignore_ascii_case("no-resolve"));
+    let fake_ip = source
+        .get("dns")
+        .is_some_and(|d| d.get("enable").and_then(Value::as_bool) == Some(true) && d.get("enhanced-mode").and_then(Value::as_str) == Some("fake-ip"));
+    let lan = kind == "GEOIP" && matches!(term.to_ascii_lowercase().as_str(), "lan" | "private");
+    let ip_rule = matches!(kind.as_str(), "GEOIP" | "IP-CIDR" | "IP-CIDR6" | "IP6-CIDR" | "RULE-SET") && !lan && !no_resolve;
+    let why = if ip_rule && fake_ip {
+        "DNS 为 fake-ip 时，这条按目标 IP 匹配的规则要先解析域名（mihomo 会解析），sing-box 渲染结果保证不了同样的顺序；\
+         该规则写 no-resolve 或 DNS 关闭 fake-ip 后可用"
+    } else if kind == "RULE-SET" {
+        "规则集内容无法判定是按域名还是按目标 IP 匹配（如 .srs 二进制），桌面不冒险"
+    } else {
+        "目标里有没写 udp: true 的节点（mihomo 对这类节点不转发 UDP、改由后续规则决定），而该目标是 MATCH 兜底或混有支持 UDP 的成员，\
+         sing-box 表达不了同样的跳过语义"
+    };
+    format!("规则「{rule}」在 sing-box 下无法保持 mihomo 的语义（桌面 ProtectionLost）：{why}")
+}
+
+/// 规则集 / provider 的稳定 key：订阅 id、作用域、地址、格式、detour 的 SHA-256（长度前缀拼接）取前 16 字节。
+/// 不含地址原文（地址可能带 token），同一订阅同一地址不变。
+fn key_id(prefix: &str, parts: &[&[u8]]) -> String {
+    let mut h = Sha256::new();
+    h.update(b"zephyr-mobile/kernel-resource/v1");
+    h.update(SCOPE);
+    for p in parts {
+        h.update((p.len() as u64).to_be_bytes());
+        h.update(p);
+    }
+    let d = h.finalize();
+    let hex: String = d.iter().take(16).map(|b| format!("{b:02x}")).collect();
+    format!("{prefix}:{hex}")
+}
+
+fn behavior_name(b: RuleBehavior) -> &'static str {
+    match b {
+        RuleBehavior::Domain => "domain",
+        RuleBehavior::IpCidr => "ipcidr",
+        RuleBehavior::Classical => "classical",
+    }
+}
+
+fn provider_format(f: ProviderFormat) -> (KernelResourceKind, &'static str, Option<&'static str>) {
+    match f {
+        ProviderFormat::Proxies => (KernelResourceKind::ProxyProvider, "yaml", None),
+        ProviderFormat::Yaml(b) => (KernelResourceKind::RuleSet, "yaml", Some(behavior_name(b))),
+        ProviderFormat::Text(b) => (KernelResourceKind::RuleSet, "text", Some(behavior_name(b))),
+    }
+}
+
+fn provider_key_id(k: &ProviderKey) -> Result<String, Reject> {
+    let ProviderSource::Http(url) = &k.source else { return Err(Reject::LocalFile) };
+    let (kind, format, behavior) = provider_format(k.format);
+    let prefix = if kind == KernelResourceKind::ProxyProvider { "proxy-provider" } else { "rule-set" };
+    let fmt = format!("{format}/{}", behavior.unwrap_or_default());
+    Ok(key_id(prefix, &[k.profile_id.as_bytes(), url.as_bytes(), fmt.as_bytes(), k.detour.as_deref().unwrap_or_default().as_bytes()]))
+}
+
+fn rule_format(f: RuleFormat) -> &'static str {
+    match f {
+        RuleFormat::Binary => "srs",
+        RuleFormat::Source => "json",
+    }
+}
+
+fn rule_key_id(k: &RuleKey) -> String {
+    key_id("rule-set", &[k.profile_id.as_bytes(), k.url.as_bytes(), rule_format(k.format).as_bytes(), k.detour.as_deref().unwrap_or_default().as_bytes()])
+}
+
+/// jsDelivr 的 testingcf 节点（与 `runtime_config::GEOX_MIRROR` 同一个国内可达镜像）。
+const JSDELIVR_GH: &str = "https://testingcf.jsdelivr.net/gh";
+
+/// 同内容镜像：只对 GitHub 上公开、jsDelivr 可镜像的规则仓库（GEOIP / GEOSITE 转出的 SagerNet sing-geoip / sing-geosite `.srs`，
+/// 桌面 submorph 固定用 raw.githubusercontent.com；MetaCubeX meta-rules-dat）。其它地址（可能是私有 / 带 token）不给镜像。
+pub(crate) fn mirror_url(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://raw.githubusercontent.com/")?;
+    if rest.contains(['?', '#']) {
+        return None;
+    }
+    let mut parts = rest.splitn(4, '/');
+    let (owner, repo, branch, path) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+    let known = matches!((owner, repo), ("SagerNet", "sing-geoip") | ("SagerNet", "sing-geosite") | ("MetaCubeX", "meta-rules-dat"));
+    let (branch, path) = if branch == "refs" { path.strip_prefix("heads/")?.split_once('/')? } else { (branch, path) };
+    (known && !branch.is_empty() && !path.is_empty()).then(|| format!("{JSDELIVR_GH}/{owner}/{repo}@{branch}/{path}"))
+}
+
+fn max_bytes(p: &FetchPolicy) -> Option<u64> {
+    (p.max_bytes != u64::MAX).then_some(p.max_bytes)
+}
+
+/// 只为列出规则集请求：provider 正文还没拉到时，用最小的合法正文代替（规则集请求只取决于规则 / DNS 段，与 provider 内容无关）。
+fn placeholder(format: ProviderFormat, i: usize) -> Arc<[u8]> {
+    let s = match format {
+        ProviderFormat::Proxies => format!("proxies:\n  - {{name: zephyr-placeholder-{i}, type: http, server: 127.0.0.1, port: 9}}\n"),
+        ProviderFormat::Yaml(RuleBehavior::Domain) => "payload: [placeholder.invalid]\n".into(),
+        ProviderFormat::Yaml(RuleBehavior::IpCidr) => "payload: [192.0.2.0/24]\n".into(),
+        ProviderFormat::Yaml(RuleBehavior::Classical) => "payload: ['DOMAIN,placeholder.invalid']\n".into(),
+        ProviderFormat::Text(RuleBehavior::Domain) => "placeholder.invalid\n".into(),
+        ProviderFormat::Text(RuleBehavior::IpCidr) => "192.0.2.0/24\n".into(),
+        ProviderFormat::Text(RuleBehavior::Classical) => "DOMAIN,placeholder.invalid\n".into(),
+    };
+    Arc::from(s.into_bytes())
+}
+
+/// 走桌面 managed 管线（`ProviderPlan::collect` → `bind` → `prepare` → `PendingRules::bind` → `finish`）。
+/// 返回本次需要的外部资源（两阶段的请求，按出现顺序），以及正文齐全时的渲染结果；缺正文时为 None（core 不联网，不自动回落 mihomo）。
+fn run(source: &str, host: &managed::Host<'_>, bodies: &Bodies) -> Result<(Vec<KernelResource>, Option<managed::AuditedConfig>), Reject> {
     let plan = managed::ProviderPlan::collect(source, host.profile_id, SCOPE).map_err(Reject::Collect)?;
-    if !plan.requests().is_empty() {
-        return Err(Reject::Providers(plan.requests().len()));
+    let mut needed = vec![];
+    let mut complete = true;
+    let mut pmap = BTreeMap::new();
+    for (i, (k, policy)) in plan.requests().iter().enumerate() {
+        let key = provider_key_id(k)?;
+        let ProviderSource::Http(url) = &k.source else { return Err(Reject::LocalFile) };
+        let (kind, format, behavior) = provider_format(k.format);
+        let body = match bodies.get(&key) {
+            Some(b) => b.clone(),
+            None => {
+                complete = false;
+                placeholder(k.format, i)
+            }
+        };
+        pmap.insert(k.clone(), body);
+        needed.push(KernelResource {
+            key,
+            kind,
+            url: url.clone(),
+            mirror_url: mirror_url(url),
+            format: format.into(),
+            behavior: behavior.map(String::from),
+            max_bytes: max_bytes(policy),
+            interval_secs: policy.interval.as_secs(),
+            detour: k.detour.clone(),
+        });
     }
-    let providers = plan.bind(BTreeMap::new()).map_err(|e| Reject::Bind(format!("proxy-providers（{e:?}）")))?;
+    let providers = plan.bind(pmap).map_err(|e| match e {
+        managed::TranslationIssue::ProviderSizeLimit(_) => Reject::Collect(e),
+        e => Reject::Bind(format!("proxy-providers / rule-providers 正文无法使用（{e:?}）")),
+    })?;
     let pending = managed::prepare(source, build(), providers, managed::NativeTrust::Unconfirmed, host, None, SCOPE).map_err(Reject::Prepare)?;
-    if !pending.requests().is_empty() {
-        return Err(Reject::RuleSets(pending.requests().len()));
+    let mut rmap = BTreeMap::new();
+    for (k, policy) in pending.requests() {
+        let key = rule_key_id(k);
+        match bodies.get(&key) {
+            Some(b) => {
+                rmap.insert(k.clone(), b.clone());
+            }
+            None => complete = false,
+        }
+        needed.push(KernelResource {
+            key,
+            kind: KernelResourceKind::RuleSet,
+            url: k.url.clone(),
+            mirror_url: mirror_url(&k.url),
+            format: rule_format(k.format).into(),
+            behavior: None,
+            max_bytes: max_bytes(policy),
+            interval_secs: policy.interval.as_secs(),
+            detour: k.detour.clone(),
+        });
     }
-    let bound = pending.bind(BTreeMap::new()).map_err(|e| Reject::Bind(format!("规则集（{e:?}）")))?;
-    bound.finish(&[]).map_err(Reject::Audit)
+    if !complete {
+        return Ok((needed, None));
+    }
+    let bound = pending.bind(rmap).map_err(|e| Reject::Bind(format!("规则集正文无法使用（{e:?}）")))?;
+    let audited = bound.finish(&[]).map_err(Reject::Audit)?;
+    Ok((needed, Some(audited)))
+}
+
+fn render_audited(source: &str, host: &managed::Host<'_>, bodies: &Bodies) -> Result<managed::AuditedConfig, Reject> {
+    match run(source, host, bodies)? {
+        (_, Some(a)) => Ok(a),
+        (needed, None) => Err(Reject::Missing(needed.into_iter().map(|r| r.key).filter(|k| !bodies.contains_key(k)).collect())),
+    }
 }
 
 /// 桌面判定的、sing-box 跑不了的节点（source 里 `proxies` 的下标）。
@@ -118,7 +307,7 @@ fn probe_unsupported(source: &Value) -> Vec<usize> {
     m.insert(s("rules"), Value::Sequence(vec![s("MATCH,DIRECT")]));
     let Ok(text) = serde_yaml::to_string(&Value::Mapping(m)) else { return vec![] };
     let host = managed::Host { profile_id: "probe", controller_port: DEFAULT_CONTROLLER_PORT, secret };
-    match render_audited(&text, &host) {
+    match render_audited(&text, &host, &Bodies::new()) {
         Ok(a) => dropped_indices(&a),
         Err(_) => vec![],
     }
@@ -171,31 +360,49 @@ fn strip_nodes(source: &mut Value, drop: &[usize]) -> Result<(), MobileError> {
     Ok(())
 }
 
+fn controller_port(o: &crate::runtime_config::RuntimeOptions) -> Result<u16, MobileError> {
+    match o.controller_port {
+        None => Ok(DEFAULT_CONTROLLER_PORT),
+        Some(p) if (1..=65535).contains(&p) => Ok(p as u16),
+        Some(p) => Err(MobileError::Invalid(format!("controllerPort 必须在 1..65535（平台要事先知道端口，不能是 0）：{p}"))),
+    }
+}
+
+/// 契约 §27.j `singboxResources`：本次渲染需要平台拉取的外部正文（proxy-providers、RULE-SET、GEOIP / GEOSITE 转出的规则集）。
+/// 输入与 `render` 相同；key 只取决于订阅 id 与各资源的地址 / 格式 / detour，与控制面端口、secret 无关。
+pub(crate) fn resources(mihomo_yaml: &str, profile_id: &str, o: &crate::runtime_config::RuntimeOptions) -> Result<Vec<KernelResource>, MobileError> {
+    let port = controller_port(o)?;
+    let secret = fresh_secret()?;
+    let source = prepare_source(mihomo_yaml, port, &secret, &mut vec![])?;
+    let host = managed::Host { profile_id, controller_port: port, secret: &secret };
+    let text = serde_yaml::to_string(&source).map_err(|e| MobileError::Invalid(e.to_string()))?;
+    run(&text, &host, &Bodies::new()).map(|(needed, _)| needed).map_err(|e| e.into_error(&source))
+}
+
 /// 输入：`runtime_config` 产出的 mihomo 运行 YAML（场景 / 覆写 / DNS / 脚本覆写都已在里面）。
 /// `protected`：当前场景选中节点 + 全局节点的成员名，被剔除即整份失败（§27.e ②）。
+/// `bodies`：平台按 `resources` 拉到的正文（§27.j）；缺任何一项 → kernel_unsupported 并列出缺的 key。
 pub(crate) fn render(
     mihomo_yaml: &str,
     profile_id: &str,
     o: &crate::runtime_config::RuntimeOptions,
     protected: &[String],
+    bodies: &Bodies,
 ) -> Result<RuntimeConfig, MobileError> {
-    let port = match o.controller_port {
-        None => DEFAULT_CONTROLLER_PORT,
-        Some(p) if (1..=65535).contains(&p) => p as u16,
-        Some(p) => return Err(MobileError::Invalid(format!("controllerPort 必须在 1..65535（平台要事先知道端口，不能是 0）：{p}"))),
-    };
+    let port = controller_port(o)?;
     let secret = fresh_secret()?;
     let mut notes = vec![];
     let mut source = prepare_source(mihomo_yaml, port, &secret, &mut notes)?;
     let host = managed::Host { profile_id, controller_port: port, secret: &secret };
     let mut dropped = vec![];
     let text = serde_yaml::to_string(&source).map_err(|e| MobileError::Invalid(e.to_string()))?;
-    let audited = match render_audited(&text, &host) {
+    let audited = match render_audited(&text, &host, bodies) {
         Ok(a) => a,
+        Err(missing @ Reject::Missing(_)) => return Err(missing.into_error(&source)),
         Err(first) => {
             let drop = probe_unsupported(&source);
             if drop.is_empty() {
-                return Err(first.into_error());
+                return Err(first.into_error(&source));
             }
             for &i in &drop {
                 dropped.push(DroppedNode {
@@ -207,7 +414,7 @@ pub(crate) fn render(
             check_protected(&dropped, protected)?;
             strip_nodes(&mut source, &drop)?;
             let text = serde_yaml::to_string(&source).map_err(|e| MobileError::Invalid(e.to_string()))?;
-            render_audited(&text, &host).map_err(Reject::into_error)?
+            render_audited(&text, &host, bodies).map_err(|e| e.into_error(&source))?
         }
     };
     // 没被组引用的不支持节点：桌面自己剔除并报告
@@ -215,9 +422,13 @@ pub(crate) fn render(
         dropped.push(DroppedNode { name: node_field(&source, i, "name"), node_type: node_field(&source, i, "type"), reason: "kernel_unsupported".into() });
     }
     check_protected(&dropped, protected)?;
-    if !audited.files().is_empty() {
-        // 桌面把附件写进内核 home、JSON 里用相对路径引用；core 不联网，正常到不了这里
-        return Err(kernel_unsupported(format!("渲染结果带 {} 个附件文件，移动端要求自包含配置", audited.files().len())));
+    // §27.j：附件（规则集正文）按桌面约定以相对内核工作目录的路径出现在 JSON 里；平台在 zs_start 前写进 home_dir
+    let mut files = vec![];
+    for (path, bytes) in audited.files() {
+        if path.is_empty() || path.starts_with('/') || path.split('/').any(|p| p.is_empty() || p == "." || p == "..") {
+            return Err(kernel_unsupported(format!("附件路径不是内核目录下的相对路径：{path}")));
+        }
+        files.push(KernelFile { relative_path: path.clone(), bytes: bytes.to_vec() });
     }
     let report = audited.report();
     let blocked: Vec<String> = report.impacts.iter().filter(|i| i.blocked).map(|i| format!("{:?} {}", i.code, i.object)).collect();
@@ -242,6 +453,7 @@ pub(crate) fn render(
         controller: ControllerEndpoint { unix_path: None, tcp: Some(format!("127.0.0.1:{port}")), secret: Some(secret) },
         dropped,
         notes,
+        files,
     })
 }
 
@@ -419,8 +631,8 @@ pub(crate) mod tests {
     fn renders_json_with_loopback_controller_and_fresh_secret() {
         let o = opts(None);
         let y = yaml(SUB, &o);
-        let a = render(&y, "sub-1", &o, &[]).unwrap();
-        let b = render(&y, "sub-1", &o, &[]).unwrap();
+        let a = render(&y, "sub-1", &o, &[], &Bodies::new()).unwrap();
+        let b = render(&y, "sub-1", &o, &[], &Bodies::new()).unwrap();
         assert_eq!((a.kernel, a.format), (KernelKind::Singbox, ConfigFormat::Json));
         let j = json(&a);
         assert_eq!(j["experimental"]["clash_api"]["external_controller"].as_str(), Some("127.0.0.1:19190"));
@@ -448,11 +660,11 @@ pub(crate) mod tests {
         let mut o = opts(None);
         o.controller_port = Some(23456);
         let y = yaml(SUB, &o);
-        let r = render(&y, "s", &o, &[]).unwrap();
+        let r = render(&y, "s", &o, &[], &Bodies::new()).unwrap();
         assert_eq!(json(&r)["experimental"]["clash_api"]["external_controller"].as_str(), Some("127.0.0.1:23456"));
         for bad in [0, -1, 65536] {
             o.controller_port = Some(bad);
-            let e = render(&y, "s", &o, &[]).expect_err("拒绝");
+            let e = render(&y, "s", &o, &[], &Bodies::new()).expect_err("拒绝");
             assert!(matches!(e, MobileError::Invalid(ref m) if m.contains("controllerPort")), "{e}");
         }
     }
@@ -461,16 +673,16 @@ pub(crate) mod tests {
     fn group_left_empty_or_selected_node_dropped_is_unsupported() {
         let o = opts(None);
         let only = SUB.replace("  - {name: AUTO, type: url-test", "  - {name: SNELL, type: select, proxies: [odd]}\n  - {name: AUTO, type: url-test");
-        let e = err(render(&yaml(&only, &o), "s", &o, &[]));
+        let e = err(render(&yaml(&only, &o), "s", &o, &[], &Bodies::new()));
         assert!(e.contains("kernel_unsupported") && e.contains("SNELL"), "{e}");
-        let e = err(render(&yaml(SUB, &o), "s", &o, &["odd".into()]));
+        let e = err(render(&yaml(SUB, &o), "s", &o, &["odd".into()], &Bodies::new()));
         assert!(e.contains("kernel_unsupported") && e.contains("odd"), "{e}");
     }
 
     #[test]
     fn platform_tun_inbound_matches_vpn_builder() {
         let mut o = opts(Some(7));
-        let j = json(&render(&yaml(SUB, &o), "s", &o, &[]).unwrap());
+        let j = json(&render(&yaml(SUB, &o), "s", &o, &[], &Bodies::new()).unwrap());
         let ins = j["inbounds"].as_array().unwrap();
         let tun: Vec<&Json> = ins.iter().filter(|i| i["type"] == "tun").collect();
         assert_eq!(tun.len(), 1);
@@ -481,7 +693,7 @@ pub(crate) mod tests {
         let rules = j["route"]["rules"].as_array().unwrap();
         assert!(rules.iter().any(|r| r["action"] == "hijack-dns"), "劫持 53：{rules:?}");
         o.tun.ipv6 = true;
-        let j = json(&render(&yaml(SUB, &o), "s", &o, &[]).unwrap());
+        let j = json(&render(&yaml(SUB, &o), "s", &o, &[], &Bodies::new()).unwrap());
         assert_eq!(j["inbounds"].as_array().unwrap().iter().find(|i| i["type"] == "tun").unwrap()["address"], serde_json::json!([TUN_INET4, TUN_INET6]));
     }
 
@@ -489,7 +701,7 @@ pub(crate) mod tests {
     fn local_proxy_is_a_loopback_mixed_inbound() {
         let mut o = opts(None);
         o.local_proxy = Some(LocalProxy { port: 7890, auth: None });
-        let j = json(&render(&yaml(SUB, &o), "s", &o, &[]).unwrap());
+        let j = json(&render(&yaml(SUB, &o), "s", &o, &[], &Bodies::new()).unwrap());
         let mixed: Vec<&Json> = j["inbounds"].as_array().unwrap().iter().filter(|i| i["type"] == "mixed").collect();
         assert_eq!(mixed.len(), 1, "{j}");
         assert_eq!(mixed[0]["listen"], "127.0.0.1");
@@ -500,7 +712,7 @@ pub(crate) mod tests {
     fn bind_fields_and_per_app_keys_are_removed_with_notes() {
         let sub = SUB.replace("password: pw, udp: true}", "password: pw, udp: true, interface-name: wlan0}") + "interface-name: rmnet0\n";
         let o = opts(None);
-        let r = render(&yaml(&sub, &o), "s", &o, &[]).unwrap();
+        let r = render(&yaml(&sub, &o), "s", &o, &[], &Bodies::new()).unwrap();
         assert!(!r.text.contains("bind_interface") && !r.text.contains("wlan0") && !r.text.contains("rmnet0"));
         assert!(r.notes.iter().any(|n| n.contains("interface-name")), "{:?}", r.notes);
     }
@@ -509,17 +721,39 @@ pub(crate) mod tests {
     fn unsupported_inputs_fail_with_reason() {
         let mut o = opts(None);
         o.dns.nameservers.push("https://doh.pub/dns-query".into());
-        let e = err(render(&yaml(SUB, &o), "s", &o, &[]));
+        let e = err(render(&yaml(SUB, &o), "s", &o, &[], &Bodies::new()));
         assert!(e.contains("kernel_unsupported") && e.contains("DNS"), "{e}");
         let o = opts(None);
         let geo = SUB.replace("  - MATCH,PROXY", "  - GEOIP,CN,DIRECT\n  - MATCH,PROXY");
-        let e = err(render(&yaml(&geo, &o), "s", &o, &[]));
-        assert!(e.contains("kernel_unsupported") && e.contains("规则集"), "{e}");
+        let e = err(render(&yaml(&geo, &o), "s", &o, &[], &Bodies::new()));
+        assert!(e.contains("kernel_unsupported") && e.contains("singboxResources") && e.contains("rule-set:"), "{e}");
         let prov = SUB
             .replace("proxy-groups:\n", "proxy-providers:\n  p1: {type: http, url: 'https://p.example/sub', interval: 3600}\nproxy-groups:\n")
             .replace("[AUTO, ss1, vm1, odd]", "[AUTO, ss1, vm1, odd], use: [p1]");
-        let e = err(render(&yaml(&prov, &o), "s", &o, &[]));
-        assert!(e.contains("kernel_unsupported") && e.contains("proxy-providers"), "{e}");
+        let e = err(render(&yaml(&prov, &o), "s", &o, &[], &Bodies::new()));
+        assert!(e.contains("kernel_unsupported") && e.contains("proxy-provider:") && !e.contains("p.example"), "{e}");
+        let file = prov.replace("p1: {type: http, url: 'https://p.example/sub', interval: 3600}", "p1: {type: file, path: ./p1.yaml}");
+        let e = err(render(&yaml(&file, &o), "s", &o, &[], &Bodies::new()));
+        assert!(e.contains("kernel_unsupported") && e.contains("type: file"), "{e}");
+    }
+
+    #[test]
+    fn mirrors_only_public_rule_repos() {
+        assert_eq!(
+            mirror_url("https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-cn.srs").as_deref(),
+            Some("https://testingcf.jsdelivr.net/gh/SagerNet/sing-geosite@rule-set/geosite-cn.srs")
+        );
+        assert_eq!(
+            mirror_url("https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/refs/heads/sing/geo/geosite/cn.srs").as_deref(),
+            Some("https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@sing/geo/geosite/cn.srs")
+        );
+        for url in [
+            "https://raw.githubusercontent.com/someone/private/main/list.srs",
+            "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs?token=x",
+            "https://example.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs",
+        ] {
+            assert_eq!(mirror_url(url), None, "{url}");
+        }
     }
 
     #[test]

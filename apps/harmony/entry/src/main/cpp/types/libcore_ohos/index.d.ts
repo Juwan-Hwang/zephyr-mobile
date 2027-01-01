@@ -24,6 +24,9 @@ export type KernelGeodata = 'dat_mmdb' | 'rule_set_srs';
 /** 契约 §27.a。序列化名 mihomo / singbox（桌面写法 "sing-box" 由平台读设置时归一）。 */
 export type KernelKind = 'mihomo' | 'singbox';
 
+/** 契约 §27.j：sing-box 渲染需要的外部正文种类。 */
+export type KernelResourceKind = 'proxy_provider' | 'rule_set';
+
 /** 契约 §27.b `rulesView`。 */
 export type KernelRulesView = 'native' | 'canonical';
 
@@ -208,6 +211,40 @@ export interface KernelCaps {
   geodata: KernelGeodata;
   /** 该内核跑不了的 canonical 节点 type（桌面表；sing-box 为空表 = 按订阅逐次判定，见 `RuntimeConfig.dropped`） */
   unsupportedNodeTypes: string[];
+}
+
+/** 契约 §27.j：`RuntimeConfig.files` 的一项。 */
+export interface KernelFile {
+  /** 相对内核目录的路径（目前总是单层文件名，如 `<sha256>.srs`），不含 `..`、不以 `/` 开头 */
+  relativePath: string;
+  bytes: Uint8Array;
+}
+
+/** 契约 §27.j：`singboxResources` 的一项。平台按 `mirrorUrl ?? url` 在本机拉取（失败再试 `url`）， 把正文原样（不解压、不转码）经 `runtimeConfigForWith` 交回 core。 */
+export interface KernelResource {
+  /** 稳定标识（`proxy-provider:<hex>` / `rule-set:<hex>`，由订阅 id + 地址 + 格式 + detour 派生）：同一订阅、同一地址不变， 可作平台缓存键；不含地址本身，可以进日志。 */
+  key: string;
+  kind: KernelResourceKind;
+  /** 完整地址（可能含订阅 token）：只在本机用于拉取，不进日志、不上传 */
+  url: string;
+  /** 国内可达的同内容镜像（目前只有 GitHub 上公开的 sing-geoip / sing-geosite / meta-rules-dat）；None = 只能用 `url` */
+  mirrorUrl?: string;
+  /** 正文格式：proxyProvider 为 `yaml`（mihomo provider 正文，原样交回）；ruleSet 为 `yaml` / `text`（mihomo rule-provider 正文） 或 `srs`（sing-box 二进制）/ `json`（sing-box 源格式） */
+  format: string;
+  /** `yaml` / `text` 规则集的 behavior：domain / ipcidr / classical；其余 None */
+  behavior?: string;
+  /** 正文字节上限（订阅 `size-limit`）；None = 无单项上限（全部正文合计仍不超过 128 MiB）。超限不要截断，交回会被拒 */
+  maxBytes?: number;
+  /** 建议的刷新间隔（秒，订阅 `interval`，默认 86400） */
+  intervalSecs: number;
+  /** 订阅要求经这个策略 / 节点下载（`proxy` 字段）。内核启动前平台只能直连拉取；正文相同即可，detour 只是提示 */
+  detour?: string;
+}
+
+/** 契约 §27.j：平台拉到的一项正文，`key` 取自 `KernelResource.key`。 */
+export interface KernelResourceBody {
+  key: string;
+  bytes: Uint8Array;
 }
 
 export interface LatencySample {
@@ -419,6 +456,8 @@ export interface RuntimeConfig {
   controller: ControllerEndpoint;
   dropped: DroppedNode[];
   notes: string[];
+  /** 契约 §27.j：渲染结果引用的附件（规则集正文等）。平台在 `zs_start` 前逐个写进内核目录（`zs_start` 的 home_dir）下的 `relativePath`；JSON 里就是这个相对路径（与桌面一致：相对内核工作目录）。mihomo 恒为空。 */
+  files: KernelFile[];
 }
 
 export interface RuntimeOptions {
@@ -653,8 +692,12 @@ export class MobileCore {
   updateSubscription(id: string, fetched: FetchedSubscription, progress: BuildProgressFn | undefined): Promise<SubscriptionDiff>;
   /** 嵌入式 mihomo 的运行时配置（zm_start / zm_reload 的输入）：该订阅正文 + Zephyr 设置。 只产出 mihomo YAML（§27.e）：`options.kernel = singbox` 时返回 kernel_unsupported，改调 `runtime_config_for`。 */
   runtimeConfig(subscriptionId: string, options: RuntimeOptions): Promise<string>;
-  /** 按 `options.kernel` 产出运行配置（契约 §27.e / §27.i）：mihomo → YAML + unix socket 控制面； sing-box → 桌面 zephyr-kernel 渲染的 JSON + `127.0.0.1:<controllerPort>` 与本次随机 secret。平台按 `kernel` 调 zm_* 或 zs_*。 */
+  /** 按 `options.kernel` 产出运行配置（契约 §27.e / §27.i）：mihomo → YAML + unix socket 控制面； sing-box → 桌面 zephyr-kernel 渲染的 JSON + `127.0.0.1:<controllerPort>` 与本次随机 secret。平台按 `kernel` 调 zm_* 或 zs_*。 sing-box 需要外部正文（§27.j：proxy-providers / 规则集）时请改用 `runtimeConfigForWith`；这里等于不带正文调用它。 */
   runtimeConfigFor(subscriptionId: string, options: RuntimeOptions): Promise<RuntimeConfig>;
+  /** 契约 §27.j：`runtimeConfigFor` + 平台按 `singboxResources` 拉到的正文。sing-box 缺任何一项 → kernel_unsupported， message 列出缺的 key（不含地址）；渲染结果的 `files` 由平台在 `zs_start` 前写进内核目录。mihomo 忽略 `resources`。 */
+  runtimeConfigForWith(subscriptionId: string, options: RuntimeOptions, resources: KernelResourceBody[]): Promise<RuntimeConfig>;
+  /** 契约 §27.j：sing-box 渲染这份订阅需要、由平台在本机拉取的外部正文（proxy-providers、RULE-SET 规则集、 GEOIP / GEOSITE 规则对应的 `.srs`）。`options` 与随后的 `runtimeConfigForWith` 相同；`options.kernel` 不是 sing-box → 空表。 core 不联网；本构建没有 sing-box 渲染器 → kernel_unavailable。 */
+  singboxResources(subscriptionId: string, options: RuntimeOptions): Promise<KernelResource[]>;
   /** 该订阅里被运行配置原样保留的解析 / 嗅探相关键（契约 §23.c），只有键名。平台在 start / reload 时打一行 info 日志。 */
   runtimeConfigNotes(subscriptionId: string): string[];
   deleteSubscription(id: string): Promise<void>;

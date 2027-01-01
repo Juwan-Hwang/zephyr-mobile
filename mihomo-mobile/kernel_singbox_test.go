@@ -3,6 +3,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -76,5 +78,39 @@ func TestSingboxStartReloadStopExclusive(t *testing.T) {
 	defer stop()
 	if err := singboxStart("", sbDirect, -1); err == nil || !strings.HasPrefix(err.Error(), errKernelBusy) {
 		t.Fatalf("zs_start while mihomo runs: want %q prefix, got %v", errKernelBusy, err)
+	}
+}
+
+// §27.j：core 渲染结果里的本地 rule_set 用相对路径（RuntimeConfig.files 的 relativePath），平台写进 home_dir 后 zs_start。
+// 相对路径按 home_dir 解析；zs_reload 时进程工作目录被改到别处也照样找得到（filemanager 基目录，不靠 chdir）。
+func TestSingboxRelativeRuleSetResolvesAgainstHome(t *testing.T) {
+	zsPlat.setHooks(nil)
+	defer zsPlat.reset()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(wd)
+	home := t.TempDir()
+	const name = "0123abcd.json"
+	cfg := `{"log":{"level":"warn"},"outbounds":[{"type":"direct","tag":"direct"}],` +
+		`"route":{"rule_set":[{"type":"local","tag":"ads","format":"source","path":"` + name + `"}],` +
+		`"rules":[{"rule_set":["ads"],"action":"reject"}],"final":"direct"}}`
+	if err := singboxStart(home, cfg, -1); err == nil {
+		singboxStop()
+		t.Fatal("start without the rule-set file should fail")
+	}
+	if err := os.WriteFile(filepath.Join(home, name), []byte(`{"version":3,"rules":[{"domain_suffix":["ads.example"]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := singboxStart(home, cfg, -1); err != nil {
+		t.Fatal(err)
+	}
+	defer singboxStop()
+	if err := os.Chdir(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if err := singboxReload(cfg); err != nil {
+		t.Fatalf("reload after cwd changed: %v", err)
 	}
 }

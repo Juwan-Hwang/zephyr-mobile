@@ -25,6 +25,7 @@ import (
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing/common/json"
 	"github.com/sagernet/sing/service"
+	"github.com/sagernet/sing/service/filemanager"
 )
 
 const hasSingbox = true
@@ -63,7 +64,8 @@ func singboxStart(homeDir, cfg string, tunFd int) error {
 	}
 	stopSingboxLocked()
 	if homeDir != "" {
-		// sing-box 按进程工作目录解析相对路径（cache_file、本地 rule_set）；core 渲染时尽量写绝对路径。
+		// 相对路径（core 渲染结果 RuntimeConfig.files 的本地 rule_set、cache_file，契约 §27.j）相对 home_dir：
+		// startSingboxLocked 把 home_dir 设为 sing-box 的 filemanager 基目录；这里再把进程工作目录也切过去（兜底其它相对路径）。
 		if err := os.MkdirAll(homeDir, 0o700); err != nil {
 			return err
 		}
@@ -79,9 +81,15 @@ func singboxStart(homeDir, cfg string, tunFd int) error {
 
 func startSingboxLocked(homeDir, cfg string, tunFd int) error {
 	// 先放好 service 注册表（box.New 发现已有就沿用），起来后才能从同一个 ctx 取到 trafficcontrol.Manager。
-	ctx, cancel := context.WithCancel(service.ContextWithDefaultRegistry(box.Context(context.Background(),
+	base := service.ContextWithDefaultRegistry(box.Context(context.Background(),
 		include.InboundRegistry(), include.OutboundRegistry(), include.EndpointRegistry(),
-		include.DNSTransportRegistry(), include.ServiceRegistry(), include.CertificateProviderRegistry())))
+		include.DNSTransportRegistry(), include.ServiceRegistry(), include.CertificateProviderRegistry()))
+	if homeDir != "" {
+		// §27.j：本地 rule_set 等相对路径按 home_dir 解析（filemanager.BasePath），不依赖进程工作目录——
+		// zs_reload 时工作目录可能已被别处改掉（chdir 是进程级的）。
+		base = filemanager.WithDefault(base, homeDir, "", os.Getuid(), os.Getgid())
+	}
+	ctx, cancel := context.WithCancel(base)
 	// §30：注册了平台回调就交给 sing-box（TUN 用平台的 fd、出站 protect、默认网络由平台推送）；box.New 从 ctx 取。
 	if h := zsPlat.currentHooks(); h != nil {
 		service.MustRegister[adapter.PlatformInterface](ctx, newZsPlatform(h, tunFd))
@@ -128,15 +136,21 @@ func platformPrefixed(err error) error {
 // sing-box 没有进程内换配置：reload = 停 + 用新配置起（会断开现有连接，§27.b reloadIsDisruptive）。
 // 新配置起不来时内核保持停止，返回错误，由平台按 §16.b③ 处理。
 func singboxReload(cfg string) error {
-	if err := libbox.CheckConfig(cfg); err != nil {
-		return fmt.Errorf("%s %w", errConfigInvalid, err)
-	}
 	mu.Lock()
 	defer mu.Unlock()
 	if sbInstance == nil {
 		return errors.New(errNotRunning + " sing-box is not running")
 	}
 	home, fd := sbHome, sbTunFd
+	if home != "" {
+		// libbox.CheckConfig 按进程工作目录解析相对路径（§27.j 的本地 rule_set）：先切回 home_dir
+		if err := os.Chdir(home); err != nil {
+			return err
+		}
+	}
+	if err := libbox.CheckConfig(cfg); err != nil {
+		return fmt.Errorf("%s %w", errConfigInvalid, err)
+	}
 	if fd >= 0 && zsPlat.currentHooks() == nil {
 		stopSingboxLocked() // §30.b④：内核保持停止（旧实例还握着已清除的回调）
 		return errors.New(errPlatformRequired + " platform callbacks were cleared while sing-box runs a tun (zs_set_platform)")

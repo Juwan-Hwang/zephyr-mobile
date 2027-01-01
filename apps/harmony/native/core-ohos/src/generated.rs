@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use napi_derive_ohos::napi;
-use napi_ohos::bindgen_prelude::BigInt;
+use napi_ohos::bindgen_prelude::{BigInt, Buffer};
 use napi_ohos::Result;
 use zephyr_mobile_core as zc;
 
@@ -139,6 +139,23 @@ pub fn kernel_kind_from_js(v: &str) -> Result<zc::kernel::KernelKind> {
         "mihomo" => zc::kernel::KernelKind::Mihomo,
         "singbox" => zc::kernel::KernelKind::Singbox,
         _ => return Err(invalid(format!("KernelKind: unknown value {v:?}"))),
+    })
+}
+
+/// 契约 §27.j：sing-box 渲染需要的外部正文种类。
+pub fn kernel_resource_kind_to_js(v: zc::kernel::KernelResourceKind) -> String {
+    match v {
+        zc::kernel::KernelResourceKind::ProxyProvider => "proxy_provider",
+        zc::kernel::KernelResourceKind::RuleSet => "rule_set",
+    }
+    .to_string()
+}
+
+pub fn kernel_resource_kind_from_js(v: &str) -> Result<zc::kernel::KernelResourceKind> {
+    Ok(match v {
+        "proxy_provider" => zc::kernel::KernelResourceKind::ProxyProvider,
+        "rule_set" => zc::kernel::KernelResourceKind::RuleSet,
+        _ => return Err(invalid(format!("KernelResourceKind: unknown value {v:?}"))),
     })
 }
 
@@ -908,6 +925,102 @@ pub fn kernel_caps_from_js(v: KernelCaps) -> Result<zc::kernel::KernelCaps> {
     })
 }
 
+/// 契约 §27.j：`RuntimeConfig.files` 的一项。
+#[napi(object)]
+pub struct KernelFile {
+    /// 相对内核目录的路径（目前总是单层文件名，如 `<sha256>.srs`），不含 `..`、不以 `/` 开头
+    pub relative_path: String,
+    pub bytes: Buffer,
+}
+
+pub fn kernel_file_to_js(v: zc::kernel::KernelFile) -> KernelFile {
+    KernelFile {
+        relative_path: v.relative_path,
+        bytes: Buffer::from(v.bytes),
+    }
+}
+
+pub fn kernel_file_from_js(v: KernelFile) -> Result<zc::kernel::KernelFile> {
+    Ok(zc::kernel::KernelFile {
+        relative_path: v.relative_path,
+        bytes: v.bytes.to_vec(),
+    })
+}
+
+/// 契约 §27.j：`singboxResources` 的一项。平台按 `mirrorUrl ?? url` 在本机拉取（失败再试 `url`），
+/// 把正文原样（不解压、不转码）经 `runtimeConfigForWith` 交回 core。
+#[napi(object)]
+pub struct KernelResource {
+    /// 稳定标识（`proxy-provider:<hex>` / `rule-set:<hex>`，由订阅 id + 地址 + 格式 + detour 派生）：同一订阅、同一地址不变，
+    /// 可作平台缓存键；不含地址本身，可以进日志。
+    pub key: String,
+    pub kind: String,
+    /// 完整地址（可能含订阅 token）：只在本机用于拉取，不进日志、不上传
+    pub url: String,
+    /// 国内可达的同内容镜像（目前只有 GitHub 上公开的 sing-geoip / sing-geosite / meta-rules-dat）；None = 只能用 `url`
+    pub mirror_url: Option<String>,
+    /// 正文格式：proxyProvider 为 `yaml`（mihomo provider 正文，原样交回）；ruleSet 为 `yaml` / `text`（mihomo rule-provider 正文）
+    /// 或 `srs`（sing-box 二进制）/ `json`（sing-box 源格式）
+    pub format: String,
+    /// `yaml` / `text` 规则集的 behavior：domain / ipcidr / classical；其余 None
+    pub behavior: Option<String>,
+    /// 正文字节上限（订阅 `size-limit`）；None = 无单项上限（全部正文合计仍不超过 128 MiB）。超限不要截断，交回会被拒
+    pub max_bytes: Option<i64>,
+    /// 建议的刷新间隔（秒，订阅 `interval`，默认 86400）
+    pub interval_secs: i64,
+    /// 订阅要求经这个策略 / 节点下载（`proxy` 字段）。内核启动前平台只能直连拉取；正文相同即可，detour 只是提示
+    pub detour: Option<String>,
+}
+
+pub fn kernel_resource_to_js(v: zc::kernel::KernelResource) -> KernelResource {
+    KernelResource {
+        key: v.key,
+        kind: kernel_resource_kind_to_js(v.kind),
+        url: v.url,
+        mirror_url: v.mirror_url,
+        format: v.format,
+        behavior: v.behavior,
+        max_bytes: v.max_bytes.map(|v| v as i64),
+        interval_secs: v.interval_secs as i64,
+        detour: v.detour,
+    }
+}
+
+pub fn kernel_resource_from_js(v: KernelResource) -> Result<zc::kernel::KernelResource> {
+    Ok(zc::kernel::KernelResource {
+        key: v.key,
+        kind: kernel_resource_kind_from_js(&v.kind)?,
+        url: v.url,
+        mirror_url: v.mirror_url,
+        format: v.format,
+        behavior: v.behavior,
+        max_bytes: v.max_bytes.map(|v| -> Result<_> { Ok(u64_from(v, "KernelResource.maxBytes")?) }).transpose()?,
+        interval_secs: u64_from(v.interval_secs, "KernelResource.intervalSecs")?,
+        detour: v.detour,
+    })
+}
+
+/// 契约 §27.j：平台拉到的一项正文，`key` 取自 `KernelResource.key`。
+#[napi(object)]
+pub struct KernelResourceBody {
+    pub key: String,
+    pub bytes: Buffer,
+}
+
+pub fn kernel_resource_body_to_js(v: zc::kernel::KernelResourceBody) -> KernelResourceBody {
+    KernelResourceBody {
+        key: v.key,
+        bytes: Buffer::from(v.bytes),
+    }
+}
+
+pub fn kernel_resource_body_from_js(v: KernelResourceBody) -> Result<zc::kernel::KernelResourceBody> {
+    Ok(zc::kernel::KernelResourceBody {
+        key: v.key,
+        bytes: v.bytes.to_vec(),
+    })
+}
+
 #[napi(object)]
 pub struct LatencySample {
     pub id: BigInt,
@@ -1539,6 +1652,9 @@ pub struct RuntimeConfig {
     pub controller: ControllerEndpoint,
     pub dropped: Vec<DroppedNode>,
     pub notes: Vec<String>,
+    /// 契约 §27.j：渲染结果引用的附件（规则集正文等）。平台在 `zs_start` 前逐个写进内核目录（`zs_start` 的 home_dir）下的
+    /// `relativePath`；JSON 里就是这个相对路径（与桌面一致：相对内核工作目录）。mihomo 恒为空。
+    pub files: Vec<KernelFile>,
 }
 
 pub fn runtime_config_to_js(v: zc::kernel::RuntimeConfig) -> RuntimeConfig {
@@ -1549,6 +1665,7 @@ pub fn runtime_config_to_js(v: zc::kernel::RuntimeConfig) -> RuntimeConfig {
         controller: controller_endpoint_to_js(v.controller),
         dropped: v.dropped.into_iter().map(|v| dropped_node_to_js(v)).collect(),
         notes: v.notes,
+        files: v.files.into_iter().map(|v| kernel_file_to_js(v)).collect(),
     }
 }
 
@@ -1560,6 +1677,7 @@ pub fn runtime_config_from_js(v: RuntimeConfig) -> Result<zc::kernel::RuntimeCon
         controller: controller_endpoint_from_js(v.controller)?,
         dropped: v.dropped.into_iter().map(|v| -> Result<_> { Ok(dropped_node_from_js(v)?) }).collect::<Result<Vec<_>>>()?,
         notes: v.notes,
+        files: v.files.into_iter().map(|v| -> Result<_> { Ok(kernel_file_from_js(v)?) }).collect::<Result<Vec<_>>>()?,
     })
 }
 
@@ -2181,7 +2299,7 @@ pub fn unlock_catalog() -> Result<Vec<UnlockSpec>> {
     Ok(r.into_iter().map(|v| unlock_spec_to_js(v)).collect())
 }
 
-// ── MobileCore（75 个方法）──
+// ── MobileCore（77 个方法）──
 #[napi]
 impl JsMobileCore {
     /// 由全部订阅重建节点库，返回与旧库的差异（"+1,204 节点 −318 节点"）。
@@ -2320,12 +2438,35 @@ impl JsMobileCore {
 
     /// 按 `options.kernel` 产出运行配置（契约 §27.e / §27.i）：mihomo → YAML + unix socket 控制面；
     /// sing-box → 桌面 zephyr-kernel 渲染的 JSON + `127.0.0.1:<controllerPort>` 与本次随机 secret。平台按 `kernel` 调 zm_* 或 zs_*。
+    /// sing-box 需要外部正文（§27.j：proxy-providers / 规则集）时请改用 `runtimeConfigForWith`；这里等于不带正文调用它。
     #[napi]
     pub async fn runtime_config_for(&self, subscription_id: String, options: RuntimeOptions) -> Result<RuntimeConfig> {
         let options = runtime_options_from_js(options)?;
         let inner = self.inner.clone();
         let r = blocking(move || inner.runtime_config_for(subscription_id, options)).await?;
         Ok(runtime_config_to_js(r))
+    }
+
+    /// 契约 §27.j：`runtimeConfigFor` + 平台按 `singboxResources` 拉到的正文。sing-box 缺任何一项 → kernel_unsupported，
+    /// message 列出缺的 key（不含地址）；渲染结果的 `files` 由平台在 `zs_start` 前写进内核目录。mihomo 忽略 `resources`。
+    #[napi]
+    pub async fn runtime_config_for_with(&self, subscription_id: String, options: RuntimeOptions, resources: Vec<KernelResourceBody>) -> Result<RuntimeConfig> {
+        let options = runtime_options_from_js(options)?;
+        let resources = resources.into_iter().map(|v| -> Result<_> { Ok(kernel_resource_body_from_js(v)?) }).collect::<Result<Vec<_>>>()?;
+        let inner = self.inner.clone();
+        let r = blocking(move || inner.runtime_config_for_with(subscription_id, options, resources)).await?;
+        Ok(runtime_config_to_js(r))
+    }
+
+    /// 契约 §27.j：sing-box 渲染这份订阅需要、由平台在本机拉取的外部正文（proxy-providers、RULE-SET 规则集、
+    /// GEOIP / GEOSITE 规则对应的 `.srs`）。`options` 与随后的 `runtimeConfigForWith` 相同；`options.kernel` 不是 sing-box → 空表。
+    /// core 不联网；本构建没有 sing-box 渲染器 → kernel_unavailable。
+    #[napi]
+    pub async fn singbox_resources(&self, subscription_id: String, options: RuntimeOptions) -> Result<Vec<KernelResource>> {
+        let options = runtime_options_from_js(options)?;
+        let inner = self.inner.clone();
+        let r = blocking(move || inner.singbox_resources(subscription_id, options)).await?;
+        Ok(r.into_iter().map(|v| kernel_resource_to_js(v)).collect())
     }
 
     /// 该订阅里被运行配置原样保留的解析 / 嗅探相关键（契约 §23.c），只有键名。平台在 start / reload 时打一行 info 日志。

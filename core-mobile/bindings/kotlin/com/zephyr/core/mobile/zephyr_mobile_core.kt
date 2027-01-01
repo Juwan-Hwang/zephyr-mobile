@@ -813,11 +813,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_for(
     ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_for_with(
+    ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_notes(
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_active_subscription(
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_subscription_auto_update(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_singbox_resources(
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscription_fetch_url(
     ): Int
@@ -1033,11 +1037,15 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config_for(`ptr`: Long,`subscriptionId`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config_for_with(`ptr`: Long,`subscriptionId`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,`resources`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config_notes(`ptr`: Long,`subscriptionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_active_subscription(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_subscription_auto_update(`ptr`: Long,`id`: RustBuffer.ByValue,`hours`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_singbox_resources(`ptr`: Long,`subscriptionId`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_subscription_fetch_url(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1412,7 +1420,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config() and 0xFFFF) != 63904) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_for() and 0xFFFF) != 1502) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_for() and 0xFFFF) != 45403) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_for_with() and 0xFFFF) != 18426) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_notes() and 0xFFFF) != 8216) {
@@ -1422,6 +1433,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_subscription_auto_update() and 0xFFFF) != 4402) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_singbox_resources() and 0xFFFF) != 12497) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscription_fetch_url() and 0xFFFF) != 35689) {
@@ -2073,6 +2087,25 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
         val byteBuf = toUtf8(value)
         buf.putInt(byteBuf.limit())
         buf.put(byteBuf)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
+    override fun read(buf: ByteBuffer): ByteArray {
+        val len = buf.getInt()
+        val byteArr = ByteArray(len)
+        buf.get(byteArr)
+        return byteArr
+    }
+    override fun allocationSize(value: ByteArray): ULong {
+        return 4UL + value.size.toULong()
+    }
+    override fun write(value: ByteArray, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        buf.put(value)
     }
 }
 
@@ -2770,8 +2803,15 @@ public interface MobileCoreInterface {
     /**
      * 按 `options.kernel` 产出运行配置（契约 §27.e / §27.i）：mihomo → YAML + unix socket 控制面；
      * sing-box → 桌面 zephyr-kernel 渲染的 JSON + `127.0.0.1:<controllerPort>` 与本次随机 secret。平台按 `kernel` 调 zm_* 或 zs_*。
+     * sing-box 需要外部正文（§27.j：proxy-providers / 规则集）时请改用 `runtimeConfigForWith`；这里等于不带正文调用它。
      */
     fun `runtimeConfigFor`(`subscriptionId`: kotlin.String, `options`: RuntimeOptions): RuntimeConfig
+    
+    /**
+     * 契约 §27.j：`runtimeConfigFor` + 平台按 `singboxResources` 拉到的正文。sing-box 缺任何一项 → kernel_unsupported，
+     * message 列出缺的 key（不含地址）；渲染结果的 `files` 由平台在 `zs_start` 前写进内核目录。mihomo 忽略 `resources`。
+     */
+    fun `runtimeConfigForWith`(`subscriptionId`: kotlin.String, `options`: RuntimeOptions, `resources`: List<KernelResourceBody>): RuntimeConfig
     
     /**
      * 该订阅里被运行配置原样保留的解析 / 嗅探相关键（契约 §23.c），只有键名。平台在 start / reload 时打一行 info 日志。
@@ -2789,6 +2829,13 @@ public interface MobileCoreInterface {
      * 平台对每个间隔 > 0 的订阅调用（契约 §16.c / §16.g）。返回更新后的订阅。
      */
     fun `setSubscriptionAutoUpdate`(`id`: kotlin.String, `hours`: kotlin.Int): Subscription
+    
+    /**
+     * 契约 §27.j：sing-box 渲染这份订阅需要、由平台在本机拉取的外部正文（proxy-providers、RULE-SET 规则集、
+     * GEOIP / GEOSITE 规则对应的 `.srs`）。`options` 与随后的 `runtimeConfigForWith` 相同；`options.kernel` 不是 sing-box → 空表。
+     * core 不联网；本构建没有 sing-box 渲染器 → kernel_unavailable。
+     */
+    fun `singboxResources`(`subscriptionId`: kotlin.String, `options`: RuntimeOptions): List<KernelResource>
     
     /**
      * 平台拉取用的完整 URL（不出现在 Subscription.url 里）。
@@ -3518,6 +3565,7 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface
     /**
      * 按 `options.kernel` 产出运行配置（契约 §27.e / §27.i）：mihomo → YAML + unix socket 控制面；
      * sing-box → 桌面 zephyr-kernel 渲染的 JSON + `127.0.0.1:<controllerPort>` 与本次随机 secret。平台按 `kernel` 调 zm_* 或 zs_*。
+     * sing-box 需要外部正文（§27.j：proxy-providers / 规则集）时请改用 `runtimeConfigForWith`；这里等于不带正文调用它。
      */
     @Throws(MobileException::class)override fun `runtimeConfigFor`(`subscriptionId`: kotlin.String, `options`: RuntimeOptions): RuntimeConfig {
             return FfiConverterTypeRuntimeConfig.lift(
@@ -3528,6 +3576,27 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface
         
         FfiConverterString.lower(`subscriptionId`),
         FfiConverterTypeRuntimeOptions.lower(`options`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 契约 §27.j：`runtimeConfigFor` + 平台按 `singboxResources` 拉到的正文。sing-box 缺任何一项 → kernel_unsupported，
+     * message 列出缺的 key（不含地址）；渲染结果的 `files` 由平台在 `zs_start` 前写进内核目录。mihomo 忽略 `resources`。
+     */
+    @Throws(MobileException::class)override fun `runtimeConfigForWith`(`subscriptionId`: kotlin.String, `options`: RuntimeOptions, `resources`: List<KernelResourceBody>): RuntimeConfig {
+            return FfiConverterTypeRuntimeConfig.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config_for_with(
+        it,
+        
+        FfiConverterString.lower(`subscriptionId`),
+        FfiConverterTypeRuntimeOptions.lower(`options`),
+        FfiConverterSequenceTypeKernelResourceBody.lower(`resources`),_status)
 }
     }
     )
@@ -3585,6 +3654,27 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface
         
         FfiConverterString.lower(`id`),
         FfiConverterInt.lower(`hours`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 契约 §27.j：sing-box 渲染这份订阅需要、由平台在本机拉取的外部正文（proxy-providers、RULE-SET 规则集、
+     * GEOIP / GEOSITE 规则对应的 `.srs`）。`options` 与随后的 `runtimeConfigForWith` 相同；`options.kernel` 不是 sing-box → 空表。
+     * core 不联网；本构建没有 sing-box 渲染器 → kernel_unavailable。
+     */
+    @Throws(MobileException::class)override fun `singboxResources`(`subscriptionId`: kotlin.String, `options`: RuntimeOptions): List<KernelResource> {
+            return FfiConverterSequenceTypeKernelResource.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_singbox_resources(
+        it,
+        
+        FfiConverterString.lower(`subscriptionId`),
+        FfiConverterTypeRuntimeOptions.lower(`options`),_status)
 }
     }
     )
@@ -5874,6 +5964,194 @@ public object FfiConverterTypeKernelCaps: FfiConverterRustBuffer<KernelCaps> {
 
 
 
+/**
+ * 契约 §27.j：`RuntimeConfig.files` 的一项。
+ */
+data class KernelFile (
+    /**
+     * 相对内核目录的路径（目前总是单层文件名，如 `<sha256>.srs`），不含 `..`、不以 `/` 开头
+     */
+    var `relativePath`: kotlin.String
+    , 
+    var `bytes`: kotlin.ByteArray
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeKernelFile: FfiConverterRustBuffer<KernelFile> {
+    override fun read(buf: ByteBuffer): KernelFile {
+        return KernelFile(
+            FfiConverterString.read(buf),
+            FfiConverterByteArray.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: KernelFile) = (
+            FfiConverterString.allocationSize(value.`relativePath`) +
+            FfiConverterByteArray.allocationSize(value.`bytes`)
+    )
+
+    override fun write(value: KernelFile, buf: ByteBuffer) {
+            FfiConverterString.write(value.`relativePath`, buf)
+            FfiConverterByteArray.write(value.`bytes`, buf)
+    }
+}
+
+
+
+/**
+ * 契约 §27.j：`singboxResources` 的一项。平台按 `mirrorUrl ?? url` 在本机拉取（失败再试 `url`），
+ * 把正文原样（不解压、不转码）经 `runtimeConfigForWith` 交回 core。
+ */
+data class KernelResource (
+    /**
+     * 稳定标识（`proxy-provider:<hex>` / `rule-set:<hex>`，由订阅 id + 地址 + 格式 + detour 派生）：同一订阅、同一地址不变，
+     * 可作平台缓存键；不含地址本身，可以进日志。
+     */
+    var `key`: kotlin.String
+    , 
+    var `kind`: KernelResourceKind
+    , 
+    /**
+     * 完整地址（可能含订阅 token）：只在本机用于拉取，不进日志、不上传
+     */
+    var `url`: kotlin.String
+    , 
+    /**
+     * 国内可达的同内容镜像（目前只有 GitHub 上公开的 sing-geoip / sing-geosite / meta-rules-dat）；None = 只能用 `url`
+     */
+    var `mirrorUrl`: kotlin.String?
+    , 
+    /**
+     * 正文格式：proxyProvider 为 `yaml`（mihomo provider 正文，原样交回）；ruleSet 为 `yaml` / `text`（mihomo rule-provider 正文）
+     * 或 `srs`（sing-box 二进制）/ `json`（sing-box 源格式）
+     */
+    var `format`: kotlin.String
+    , 
+    /**
+     * `yaml` / `text` 规则集的 behavior：domain / ipcidr / classical；其余 None
+     */
+    var `behavior`: kotlin.String?
+    , 
+    /**
+     * 正文字节上限（订阅 `size-limit`）；None = 无单项上限（全部正文合计仍不超过 128 MiB）。超限不要截断，交回会被拒
+     */
+    var `maxBytes`: kotlin.ULong?
+    , 
+    /**
+     * 建议的刷新间隔（秒，订阅 `interval`，默认 86400）
+     */
+    var `intervalSecs`: kotlin.ULong
+    , 
+    /**
+     * 订阅要求经这个策略 / 节点下载（`proxy` 字段）。内核启动前平台只能直连拉取；正文相同即可，detour 只是提示
+     */
+    var `detour`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeKernelResource: FfiConverterRustBuffer<KernelResource> {
+    override fun read(buf: ByteBuffer): KernelResource {
+        return KernelResource(
+            FfiConverterString.read(buf),
+            FfiConverterTypeKernelResourceKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: KernelResource) = (
+            FfiConverterString.allocationSize(value.`key`) +
+            FfiConverterTypeKernelResourceKind.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`url`) +
+            FfiConverterOptionalString.allocationSize(value.`mirrorUrl`) +
+            FfiConverterString.allocationSize(value.`format`) +
+            FfiConverterOptionalString.allocationSize(value.`behavior`) +
+            FfiConverterOptionalULong.allocationSize(value.`maxBytes`) +
+            FfiConverterULong.allocationSize(value.`intervalSecs`) +
+            FfiConverterOptionalString.allocationSize(value.`detour`)
+    )
+
+    override fun write(value: KernelResource, buf: ByteBuffer) {
+            FfiConverterString.write(value.`key`, buf)
+            FfiConverterTypeKernelResourceKind.write(value.`kind`, buf)
+            FfiConverterString.write(value.`url`, buf)
+            FfiConverterOptionalString.write(value.`mirrorUrl`, buf)
+            FfiConverterString.write(value.`format`, buf)
+            FfiConverterOptionalString.write(value.`behavior`, buf)
+            FfiConverterOptionalULong.write(value.`maxBytes`, buf)
+            FfiConverterULong.write(value.`intervalSecs`, buf)
+            FfiConverterOptionalString.write(value.`detour`, buf)
+    }
+}
+
+
+
+/**
+ * 契约 §27.j：平台拉到的一项正文，`key` 取自 `KernelResource.key`。
+ */
+data class KernelResourceBody (
+    var `key`: kotlin.String
+    , 
+    var `bytes`: kotlin.ByteArray
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeKernelResourceBody: FfiConverterRustBuffer<KernelResourceBody> {
+    override fun read(buf: ByteBuffer): KernelResourceBody {
+        return KernelResourceBody(
+            FfiConverterString.read(buf),
+            FfiConverterByteArray.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: KernelResourceBody) = (
+            FfiConverterString.allocationSize(value.`key`) +
+            FfiConverterByteArray.allocationSize(value.`bytes`)
+    )
+
+    override fun write(value: KernelResourceBody, buf: ByteBuffer) {
+            FfiConverterString.write(value.`key`, buf)
+            FfiConverterByteArray.write(value.`bytes`, buf)
+    }
+}
+
+
+
 data class LatencySample (
     var `id`: kotlin.ULong
     , 
@@ -7073,6 +7351,12 @@ data class RuntimeConfig (
     var `dropped`: List<DroppedNode>
     , 
     var `notes`: List<kotlin.String>
+    , 
+    /**
+     * 契约 §27.j：渲染结果引用的附件（规则集正文等）。平台在 `zs_start` 前逐个写进内核目录（`zs_start` 的 home_dir）下的
+     * `relativePath`；JSON 里就是这个相对路径（与桌面一致：相对内核工作目录）。mihomo 恒为空。
+     */
+    var `files`: List<KernelFile>
     
 ){
     
@@ -7095,6 +7379,7 @@ public object FfiConverterTypeRuntimeConfig: FfiConverterRustBuffer<RuntimeConfi
             FfiConverterTypeControllerEndpoint.read(buf),
             FfiConverterSequenceTypeDroppedNode.read(buf),
             FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceTypeKernelFile.read(buf),
         )
     }
 
@@ -7104,7 +7389,8 @@ public object FfiConverterTypeRuntimeConfig: FfiConverterRustBuffer<RuntimeConfi
             FfiConverterString.allocationSize(value.`text`) +
             FfiConverterTypeControllerEndpoint.allocationSize(value.`controller`) +
             FfiConverterSequenceTypeDroppedNode.allocationSize(value.`dropped`) +
-            FfiConverterSequenceString.allocationSize(value.`notes`)
+            FfiConverterSequenceString.allocationSize(value.`notes`) +
+            FfiConverterSequenceTypeKernelFile.allocationSize(value.`files`)
     )
 
     override fun write(value: RuntimeConfig, buf: ByteBuffer) {
@@ -7114,6 +7400,7 @@ public object FfiConverterTypeRuntimeConfig: FfiConverterRustBuffer<RuntimeConfi
             FfiConverterTypeControllerEndpoint.write(value.`controller`, buf)
             FfiConverterSequenceTypeDroppedNode.write(value.`dropped`, buf)
             FfiConverterSequenceString.write(value.`notes`, buf)
+            FfiConverterSequenceTypeKernelFile.write(value.`files`, buf)
     }
 }
 
@@ -8401,6 +8688,49 @@ public object FfiConverterTypeKernelKind: FfiConverterRustBuffer<KernelKind> {
     override fun allocationSize(value: KernelKind) = 4UL
 
     override fun write(value: KernelKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * 契约 §27.j：sing-box 渲染需要的外部正文种类。
+ */
+
+enum class KernelResourceKind {
+    
+    /**
+     * `proxy-providers` 的节点列表
+     */
+    PROXY_PROVIDER,
+    /**
+     * 规则集：`RULE-SET` 引用的 rule-providers，以及 `GEOIP` / `GEOSITE` 规则对应的 sing-box `.srs`
+     */
+    RULE_SET;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeKernelResourceKind: FfiConverterRustBuffer<KernelResourceKind> {
+    override fun read(buf: ByteBuffer) = try {
+        KernelResourceKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: KernelResourceKind) = 4UL
+
+    override fun write(value: KernelResourceKind, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -10055,6 +10385,90 @@ public object FfiConverterSequenceTypeImportItem: FfiConverterRustBuffer<List<Im
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeImportItem.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeKernelFile: FfiConverterRustBuffer<List<KernelFile>> {
+    override fun read(buf: ByteBuffer): List<KernelFile> {
+        val len = buf.getInt()
+        return List<KernelFile>(len) {
+            FfiConverterTypeKernelFile.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<KernelFile>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeKernelFile.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<KernelFile>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeKernelFile.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeKernelResource: FfiConverterRustBuffer<List<KernelResource>> {
+    override fun read(buf: ByteBuffer): List<KernelResource> {
+        val len = buf.getInt()
+        return List<KernelResource>(len) {
+            FfiConverterTypeKernelResource.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<KernelResource>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeKernelResource.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<KernelResource>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeKernelResource.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeKernelResourceBody: FfiConverterRustBuffer<List<KernelResourceBody>> {
+    override fun read(buf: ByteBuffer): List<KernelResourceBody> {
+        val len = buf.getInt()
+        return List<KernelResourceBody>(len) {
+            FfiConverterTypeKernelResourceBody.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<KernelResourceBody>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeKernelResourceBody.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<KernelResourceBody>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeKernelResourceBody.write(it, buf)
         }
     }
 }
