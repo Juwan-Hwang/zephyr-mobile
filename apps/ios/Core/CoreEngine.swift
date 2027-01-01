@@ -1053,6 +1053,17 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
 
     // MARK: §26 订阅覆写脚本
 
+    // 契约 §27.b / §27.e ①（实现细节见 CoreEngine+Singbox.swift）；fallback 是 private，只能写在本文件。
+    public func availableKernels() async -> [ZephyrKit.KernelKind] {
+        guard core != nil else { return await fallback.availableKernels() }
+        return CoreEngine.kernelChoices(rendererAvailable: isSingboxRendererAvailable, buildHasSingbox: CoreEngine.buildHasSingbox)
+    }
+
+    public func kernelUnsupportedNodes() async -> Set<String> {
+        guard core != nil else { return await fallback.kernelUnsupportedNodes() }
+        return locked { singboxDropped }
+    }
+
     public func overrideScriptSupported() async -> Bool {
         guard core != nil else { return await fallback.overrideScriptSupported() }
         return coreOverrideScriptSupported()
