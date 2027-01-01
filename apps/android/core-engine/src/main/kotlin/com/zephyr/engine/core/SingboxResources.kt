@@ -14,22 +14,60 @@ import java.nio.file.StandardCopyOption
  */
 class SingboxResources(private val clock: () -> Long = System::currentTimeMillis) {
     /** [seq] orders fetches by when they started, so an older fetch finishing last never replaces a newer body. */
-    private class Entry(val bytes: ByteArray, val at: Long, val seq: Long, val ttlMs: Long)
+    internal class Entry(val bytes: ByteArray, val at: Long, val seq: Long, val ttlMs: Long)
 
     private val cache = HashMap<String, Entry>()
     private val seq = java.util.concurrent.atomic.AtomicLong()
 
     /**
+     * What one [gather] produced. [bodies] go to core's `runtimeConfigForWith`; bodies fetched in this gather are not in
+     * the cache yet. Call [commit] once core accepted them, so a body core rejects is never reused until `intervalSecs`
+     * runs out: it is fetched again next time, and the last good cached body stays. [previous] is [bodies] with every
+     * freshly fetched body swapped for the cached body it would have replaced, for one retry when core rejects the new
+     * ones; null when nothing fresh replaced a cached body (a retry could not differ) or the swap would break the budget.
+     */
+    inner class Gathered internal constructor(
+        val bodies: List<KernelResourceBody>,
+        val previous: List<KernelResourceBody>?,
+        private val fresh: List<Pair<String, Entry>>,
+        private val used: Set<String>,
+    ) {
+        /**
+         * Core validation gates the cache: runs [build] (`runtimeConfigForWith`) with [bodies] and caches the fresh ones
+         * only when it succeeds. When it fails and [previous] exists, [build] runs once more with those last good bodies
+         * (nothing is cached: the rejected ones are fetched again next time); if that fails too the first error is thrown.
+         */
+        fun <T> validate(onRetry: (Throwable) -> Unit = {}, build: (List<KernelResourceBody>) -> T): T {
+            val result = try { build(bodies) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                val prev = previous ?: throw e
+                onRetry(e)
+                return try { build(prev) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (e2: Exception) { e.addSuppressed(e2); throw e }
+            }
+            commit()
+            return result
+        }
+
+        /** Core validated [bodies]: cache what was fetched. Newer entries win (older-concurrent-fetch rule); idempotent. */
+        fun commit() {
+            for ((k, e) in fresh) store(k, e)
+            evict(used)
+        }
+    }
+
+    /**
      * One body per resource, in order. A cached body younger than `intervalSecs` is reused without a request. Otherwise
      * `mirrorUrl ?: url` is fetched, `url` when the mirror fails; a body over its limit is dropped, never truncated. When
      * nothing could be fetched an older cached body is used; with none, the resource is left out and core reports what
-     * is missing (`kernel_unsupported`).
+     * is missing (`kernel_unsupported`). Fetched bodies are cached only by [Gathered.commit].
      *
      * §27.j: all bodies together stay within [DEFAULT_MAX_BYTES]. Each read is capped at the smaller of the resource's
      * `maxBytes` and what is left of that budget; once the budget is spent the remaining resources are not fetched.
      */
-    fun gather(list: List<KernelResource>, fetch: (url: String, maxBytes: Long) -> ByteArray): List<KernelResourceBody> {
+    fun gather(list: List<KernelResource>, fetch: (url: String, maxBytes: Long) -> ByteArray): Gathered {
         val out = ArrayList<KernelResourceBody>(list.size)
+        val prev = ArrayList<KernelResourceBody>(list.size)
+        val fresh = ArrayList<Pair<String, Entry>>()
+        var swapped = false
         var left = DEFAULT_MAX_BYTES
         for (r in list) {
             val now = clock()
@@ -38,17 +76,24 @@ class SingboxResources(private val clock: () -> Long = System::currentTimeMillis
             val limit = minOf(r.maxBytes?.toLong()?.takeIf { it > 0 } ?: DEFAULT_MAX_BYTES, DEFAULT_MAX_BYTES, left)
             if (limit <= 0) continue // budget spent: left out, core names the missing key
             if (hit != null && now - hit.at < ttl && hit.bytes.size <= limit) {
-                out += KernelResourceBody(r.key, hit.bytes); left -= hit.bytes.size
+                out += KernelResourceBody(r.key, hit.bytes); prev += KernelResourceBody(r.key, hit.bytes); left -= hit.bytes.size
                 continue
             }
             val mine = seq.incrementAndGet()
             val fetched = fetchOne(r, limit, fetch)
-            if (fetched != null) store(r.key, Entry(fetched, now, mine, ttl))
+            val old = hit?.bytes?.takeIf { it.size <= (r.maxBytes?.toLong()?.takeIf { m -> m > 0 } ?: DEFAULT_MAX_BYTES) }
+            if (fetched != null) {
+                fresh += r.key to Entry(fetched, now, mine, ttl)
+                if (old != null) swapped = true
+            }
             val body = fetched ?: hit?.bytes?.takeIf { it.size <= limit }
             if (body != null) { out += KernelResourceBody(r.key, body); left -= body.size }
+            (if (fetched != null) (old ?: fetched) else body)?.let { prev += KernelResourceBody(r.key, it) }
         }
-        evict(list.mapTo(HashSet()) { it.key })
-        return out
+        val used = list.mapTo(HashSet()) { it.key }
+        evict(used)
+        val previous = prev.takeIf { swapped && it.sumOf { b -> b.bytes.size.toLong() } <= DEFAULT_MAX_BYTES }
+        return Gathered(out, previous, fresh, used)
     }
 
     /** Keeps the newest fetch per key: an entry from a fetch that started later is never replaced by an older one. */

@@ -212,4 +212,57 @@ class SubscriptionFetcherTest {
         assertEquals("new", dest.readText())
         dir.deleteRecursively()
     }
+
+    // ── DNS timeout ─────────────────────────────────────────────────────────────────────────────────
+
+    /** A resolver that never answers until the test ends (like a hung `getAllByName`). */
+    private val hung = java.util.concurrent.CountDownLatch(1)
+    @After fun releaseHung() { hung.countDown() }
+    private fun hangs(t: Target) = Policy({ t }, { true }) { hung.await(); listOf("127.0.0.1") }
+
+    @Test fun dnsLookupIsBounded() {
+        val t = Target("sub.example", 443, true, false)
+        val start = System.nanoTime()
+        val e = try { SubscriptionFetcher.addresses(hangs(t), t, viaProxy = false, timeoutMs = 200); fail(); throw AssertionError() } catch (e: ZephyrException) { e }
+        val tookMs = (System.nanoTime() - start) / 1_000_000
+        assertEquals(ErrorCode.SUBSCRIPTION_FETCH_FAILED, e.code)
+        assertEquals("dns: timeout", e.message)
+        assertTrue("took $tookMs ms", tookMs in 150L..5_000L)
+        // Through the tunnel's proxy a local lookup that times out is left to mihomo, like one that fails.
+        assertEquals(emptyList<String>(), SubscriptionFetcher.addresses(hangs(t), t, viaProxy = true, timeoutMs = 100))
+        // A user-typed private host is resolved directly and bounded the same way.
+        val lan = Target("nas.local", 80, false, true)
+        assertEquals(ErrorCode.SUBSCRIPTION_FETCH_FAILED, code { SubscriptionFetcher.addresses(hangs(lan), lan, viaProxy = false, timeoutMs = 100) })
+    }
+
+    @Test fun dnsResultsAndErrorsPassThroughTheWorker() {
+        val t = Target("sub.example", 443, true, false)
+        assertEquals(listOf("1.1.1.1"), SubscriptionFetcher.addresses(Policy({ t }, { true }) { listOf("1.1.1.1") }, t, false, timeoutMs = 5_000))
+        val noDns = Policy({ t }, { true }) { throw java.net.UnknownHostException(it) }
+        assertEquals("dns: sub.example", try { SubscriptionFetcher.addresses(noDns, t, false, 5_000); null } catch (e: ZephyrException) { e.message })
+        // Not an IOException: rethrown as is, as before the worker.
+        try { SubscriptionFetcher.addresses(kotlinPolicy, t, false, 5_000); fail() } catch (e: IllegalStateException) { assertEquals("no dns in this test", e.message) }
+        // No time left: no lookup at all.
+        var asked = false
+        assertEquals(ErrorCode.SUBSCRIPTION_FETCH_FAILED, code { SubscriptionFetcher.addresses(Policy({ t }, { true }) { asked = true; listOf("1.1.1.1") }, t, false, timeoutMs = 0) })
+        assertFalse(asked)
+    }
+
+    @Test fun dnsSharesTheRequestDeadline_urlNotInError() {
+        // Total deadline 300 ms, well under DNS_TIMEOUT_MS: the request gives up at the total deadline.
+        val t = Target("sub.example", 80, false, false)
+        val o = SubscriptionFetcher.Options(hangs(t), "Zephyr/test", totalTimeoutMs = 300)
+        val start = System.nanoTime()
+        val e = try { SubscriptionFetcher.fetchBytes("http://sub.example/api?token=SECRET123", o, 1024); fail(); throw AssertionError() } catch (e: ZephyrException) { e }
+        val tookMs = (System.nanoTime() - start) / 1_000_000
+        assertEquals(ErrorCode.SUBSCRIPTION_FETCH_FAILED, e.code)
+        assertTrue("took $tookMs ms", tookMs < SubscriptionFetcher.DNS_TIMEOUT_MS)
+        assertFalse(e.message!!.contains("SECRET123"))
+        assertFalse(e.message!!.contains("token"))
+        // GEO downloads go through the same request path.
+        val dest = java.io.File.createTempFile("geo", ".dat").apply { writeText("old") }
+        assertEquals(ErrorCode.SUBSCRIPTION_FETCH_FAILED, code { SubscriptionFetcher.download("http://sub.example/g?token=SECRET123", dest, o) })
+        assertEquals("old", dest.readText())
+        dest.delete()
+    }
 }

@@ -26,7 +26,9 @@ import javax.net.ssl.SSLSocketFactory
  * - before any request: `fetchTarget(url)` (invalid → `subscription_invalid`, nothing is sent);
  * - `GET`, no cookies / cache / credentials, UA `Zephyr/<app> (Android <os>) clash.meta mihomo/<core>`, `Accept` any,
  *   `Accept-Encoding: gzip` (decompressed here; the 32 MB cap counts decompressed bytes);
- * - 15 s to connect, 30 s for the whole request including redirects and the body;
+ * - 15 s to connect, 30 s for the whole request including DNS, redirects and the body; each DNS lookup runs on a
+ *   worker and is given at most [DNS_TIMEOUT_MS] and never more than what is left of that 30 s
+ *   (`InetAddress.getAllByName` itself has no timeout);
  * - at most 5 redirects, followed by hand, each one validated again; https → http is refused;
  * - only 2xx; body must be UTF‑8 (BOM allowed) else `subscription_invalid`;
  * - SSRF: unless the user typed a private host (`userEnteredPrivate`), every DNS answer must pass
@@ -45,6 +47,15 @@ object SubscriptionFetcher {
     const val TOTAL_TIMEOUT_MS = 30_000L
     const val MAX_REDIRECTS = 5
     const val NAME_MAX_BYTES = 64
+    /** One DNS lookup, capped further by what is left of the request's total deadline. */
+    const val DNS_TIMEOUT_MS = 10_000L
+    /** Lookups that may hang at once; `getAllByName` cannot be interrupted, so a stuck one holds its thread until it ends. */
+    private const val DNS_MAX_THREADS = 16
+
+    /** Daemon workers for DNS, so a lookup that never returns can neither block a caller past its deadline nor the JVM exit. */
+    private val dnsPool = java.util.concurrent.ThreadPoolExecutor(
+        0, DNS_MAX_THREADS, 30L, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.SynchronousQueue<Runnable>(),
+    ) { r -> Thread(r, "zephyr-dns").apply { isDaemon = true } }
 
     data class Fetched(val body: String, val userInfo: String?, val fileName: String?)
 
@@ -103,9 +114,9 @@ object SubscriptionFetcher {
      * answer must be public. Through the tunnel's proxy a failed local lookup is allowed (mihomo resolves remotely; a
      * blocked domain may not resolve locally), but an answer that is private still refuses.
      */
-    fun addresses(policy: Policy, t: Target, viaProxy: Boolean): List<String> {
-        if (t.userEnteredPrivate) return if (viaProxy) emptyList() else resolveOrFail(policy, t.host)
-        val list = try { policy.resolve(t.host) } catch (e: IOException) {
+    fun addresses(policy: Policy, t: Target, viaProxy: Boolean, timeoutMs: Long = DNS_TIMEOUT_MS): List<String> {
+        if (t.userEnteredPrivate) return if (viaProxy) emptyList() else resolveOrFail(policy, t.host, timeoutMs)
+        val list = try { resolveBounded(policy, t.host, timeoutMs) } catch (e: IOException) {
             if (viaProxy) return emptyList() else throw failed("dns: ${e.message}")
         }
         if (list.isEmpty()) { if (viaProxy) return emptyList() else throw failed("dns: no address") }
@@ -113,8 +124,30 @@ object SubscriptionFetcher {
         return list
     }
 
-    private fun resolveOrFail(policy: Policy, host: String): List<String> =
-        try { policy.resolve(host).ifEmpty { throw failed("dns: no address") } } catch (e: IOException) { throw failed("dns: ${e.message}") }
+    private fun resolveOrFail(policy: Policy, host: String, timeoutMs: Long): List<String> =
+        try { resolveBounded(policy, host, timeoutMs).ifEmpty { throw failed("dns: no address") } } catch (e: IOException) { throw failed("dns: ${e.message}") }
+
+    /**
+     * [Policy.resolve] on a worker, waiting at most [timeoutMs]. A lookup still running then is abandoned (its daemon
+     * thread finishes on its own) and reported as [java.net.SocketTimeoutException], so the caller treats it like any
+     * other DNS failure: refused when direct, left to mihomo through the proxy. What [Policy.resolve] throws is
+     * rethrown as is. The message never names the URL.
+     */
+    internal fun resolveBounded(policy: Policy, host: String, timeoutMs: Long): List<String> {
+        if (timeoutMs <= 0) throw java.net.SocketTimeoutException("timeout")
+        val task = try { dnsPool.submit(java.util.concurrent.Callable { policy.resolve(host) }) } catch (_: java.util.concurrent.RejectedExecutionException) {
+            throw IOException("resolver busy")
+        }
+        return try {
+            task.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (_: java.util.concurrent.TimeoutException) {
+            task.cancel(true); throw java.net.SocketTimeoutException("timeout")
+        } catch (e: java.util.concurrent.ExecutionException) {
+            throw e.cause ?: e
+        } catch (e: InterruptedException) {
+            task.cancel(true); Thread.currentThread().interrupt(); throw java.io.InterruptedIOException("interrupted")
+        }
+    }
 
     /** UTF‑8 only (a BOM is dropped); anything else is not a subscription. */
     fun utf8(bytes: ByteArray): String {
@@ -213,7 +246,9 @@ object SubscriptionFetcher {
         val path = (u.rawPath?.ifEmpty { "/" } ?: "/") + (u.rawQuery?.let { "?$it" } ?: "")
         // A user-typed LAN host is fetched directly: the loopback proxy would only send it back to the LAN.
         val route = o.route?.takeIf { !t.userEnteredPrivate }
-        val addrs = addresses(o.policy, t, viaProxy = route != null)
+        // DNS shares the request's deadline: a hung resolver cannot hold a subscription / GEO / rule-set download past it.
+        if (o.clock() > deadline) throw failed("timeout")
+        val addrs = addresses(o.policy, t, viaProxy = route != null, timeoutMs = minOf(DNS_TIMEOUT_MS, deadline - o.clock()))
         val hostHeader = (if (t.host.contains(':')) "[${t.host}]" else t.host) + if ((t.https && t.port == 443) || (!t.https && t.port == 80)) "" else ":${t.port}"
         var sock = Socket()
         try {
