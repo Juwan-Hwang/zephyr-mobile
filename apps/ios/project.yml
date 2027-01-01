@@ -127,6 +127,9 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: en
         ZephyrKernels: $(ZEPHYR_KERNELS)
+        # §27.d：sing-box 控制面是 127.0.0.1 上的明文 HTTP（loopback，不出本机）。
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         # 出口合规：隧道协议（mihomo：TLS / Shadowsocks / VMess 等）使用非豁免加密，如实声明 YES。
         ITSAppUsesNonExemptEncryption: true
         CFBundleLocalizations:
@@ -273,6 +276,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ZephyrAppGroup: $(ZEPHYR_APP_GROUP)
         ZephyrKernels: $(ZEPHYR_KERNELS)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         NSExtension:
           NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ZephyrPacketTunnelProvider
@@ -391,6 +396,8 @@ targets:
       - path: PacketTunnel/ControllerSocket.swift
         group: PacketTunnel
       - path: PacketTunnel/SingboxFiles.swift
+        group: PacketTunnel
+      - path: PacketTunnel/PlatformInterfaces.swift
         group: PacketTunnel
       - path: App/ImportRequest.swift
         group: App

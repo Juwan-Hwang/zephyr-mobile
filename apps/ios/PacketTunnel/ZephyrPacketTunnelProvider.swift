@@ -233,7 +233,10 @@ final class ZephyrPacketTunnelProvider: NEPacketTunnelProvider, @unchecked Senda
             }
             do {
                 self.bridge.setMemoryLimit(bytes: Self.goMemoryLimitBytes)
-                try self.bridge.startSingbox(homeDir: SingboxFiles.home.path, config: json, tunFD: fd)
+                let ifaces = PlatformInterfaces.current()
+                try self.bridge.startSingbox(homeDir: SingboxFiles.home.path, config: json, tunFD: fd,
+                                             interfacesJSON: PlatformInterfaces.json(ifaces),
+                                             defaultInterface: PlatformInterfaces.guessDefault(ifaces))
                 self.logger.info("sing-box started: \(version, privacy: .public)")
             } catch MihomoBridge.BridgeError.core(let message) {
                 return self.fail(.coreFailed(message), completionHandler)
@@ -244,8 +247,7 @@ final class ZephyrPacketTunnelProvider: NEPacketTunnelProvider, @unchecked Senda
             SingboxFiles.publishRunning(SingboxFiles.Endpoint(tcp: endpoint.tcp, secret: endpoint.secret))
             // App 渲染时的模式与这次启动要求的模式不同（例如小组件改了模式）：启动后补一次 PATCH /configs。
             if SingboxFiles.defaultMode(configJSON: json) != config.mode.rawValue {
-                let mode = config.mode.rawValue
-                DispatchQueue.global(qos: .utility).async { _ = SingboxFiles.setMode(endpoint, mode) }
+                self.correctSingboxMode(endpoint, config.mode)
             }
             ReconnectBackoff.reset()
             TunnelFailureLog.clear()
@@ -274,16 +276,38 @@ final class ZephyrPacketTunnelProvider: NEPacketTunnelProvider, @unchecked Senda
             try bridge.reloadSingbox(config: json)
         } catch {
             logger.error("sing-box reload: \(String(describing: error), privacy: .public)")
+            if bridge.runningKernel == nil {
+                // zs_reload 停了旧实例、新配置起不来（§27.c）：隧道里已没有内核，结束隧道并把原因交给 App，不留一个黑洞。
+                SingboxFiles.clearRunning()
+                lock.withLock { singboxEndpoint = nil }
+                stopMonitors()
+                var detail = String(describing: error)
+                if case MihomoBridge.BridgeError.core(let m)? = error as? MihomoBridge.BridgeError { detail = m }
+                publish(status: .failed, mode: currentMode, errorCode: "core_crashed", errorMessage: detail)
+                cancelTunnelWithError(TunnelError.coreFailed(detail))
+            }
             var r = response(.failed); r.errorCode = "core_crashed"
             return r
         }
         lock.withLock { singboxEndpoint = endpoint }
         SingboxFiles.publishRunning(endpoint)
-        let mode = currentMode.rawValue
-        if SingboxFiles.defaultMode(configJSON: json) != mode {
-            DispatchQueue.global(qos: .utility).async { _ = SingboxFiles.setMode(endpoint, mode) }
-        }
+        let mode = currentMode
+        if SingboxFiles.defaultMode(configJSON: json) != mode.rawValue { correctSingboxMode(endpoint, mode) }
         return response(.ok)
+    }
+
+    /// 渲染时的模式与要求的不同：PATCH /configs，失败重试一次；仍失败按内核实际模式（配置里的 default_mode）上报，不谎报。
+    private func correctSingboxMode(_ endpoint: SingboxFiles.Endpoint, _ mode: SharedState.Mode) {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            if SingboxFiles.setMode(endpoint, mode.rawValue) || SingboxFiles.setMode(endpoint, mode.rawValue) { return }
+            guard let self else { return }
+            self.logger.error("sing-box: 切换到 \(mode.rawValue, privacy: .public) 模式失败")
+            guard let raw = (try? String(contentsOf: SingboxFiles.configURL, encoding: .utf8)).flatMap(SingboxFiles.defaultMode),
+                  let actual = SharedState.Mode(rawValue: raw) else { return }
+            self.setState { $0.mode = actual }
+            _ = try? self.store.update { $0.connection.mode = actual; $0.tunnel.mode = actual }
+            DarwinNotifier.post(.tunnelStatus)
+        }
     }
 
     // MARK: 地理数据（契约 §20、docs/geodata.md）
@@ -427,7 +451,14 @@ final class ZephyrPacketTunnelProvider: NEPacketTunnelProvider, @unchecked Senda
         let monitor = NWPathMonitor(prohibitedInterfaceTypes: [.other])
         monitor.pathUpdateHandler = { [weak self] path in
             // 回调就在 `queue` 上（start(queue:)）。
-            self?.handlePathUpdate(Self.fingerprint(path))
+            guard let self else { return }
+            // §30.b：sing-box 自己看不到底层网络，每次变化都推网卡列表与默认网卡（不去抖，出站要立刻换网卡）。
+            if self.bridge.runningKernel == .singbox {
+                let err = self.bridge.updateSingboxNetwork(interfacesJSON: PlatformInterfaces.json(PlatformInterfaces.current()),
+                                                           defaultInterface: PlatformInterfaces.defaultInterface(path))
+                if let err { self.logger.error("sing-box network update: \(err, privacy: .public)") }
+            }
+            self.handlePathUpdate(Self.fingerprint(path))
         }
         queue.async { [weak self] in self?.networkDetector.reset() }
         monitor.start(queue: queue)

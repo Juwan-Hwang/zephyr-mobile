@@ -19,6 +19,14 @@ final class TunnelController: ConnectionControlling, @unchecked Sendable {
     static let localizedDescription = "Zephyr"
     /// App 写、扩展读的 mihomo 配置（与 TunnelConfiguration.defaultConfigURL 一致）。
     static var defaultConfigURL: URL { AppGroup.coreDirectory.appendingPathComponent("config.yaml") }
+    /// §27：App 标记了 sing-box（core/kernel）时扩展读的是 singbox/config.json（约定见 CoreEngine+Singbox.swift）。
+    static var activeConfigURL: URL {
+        let marker = (try? String(contentsOf: AppGroup.coreDirectory.appendingPathComponent("kernel"), encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return marker == "singbox"
+            ? AppGroup.containerURL.appendingPathComponent("singbox", isDirectory: true).appendingPathComponent("config.json")
+            : defaultConfigURL
+    }
 
     enum TunnelError: Error, LocalizedError, Sendable {
         case permissionDenied
@@ -61,7 +69,7 @@ final class TunnelController: ConnectionControlling, @unchecked Sendable {
         #else
         if on {
             // 配置由 App 的 CoreEngine 在订阅 / 设置变更时写好；没有就明确提示，而不是启动后立刻失败。
-            guard let size = try? TunnelController.defaultConfigURL.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0 else {
+            guard let size = try? TunnelController.activeConfigURL.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0 else {
                 throw TunnelError.configMissing
             }
         }

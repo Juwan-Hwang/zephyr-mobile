@@ -68,14 +68,12 @@ final class NodeCell: UICollectionViewCell {
         skeleton.isHidden = true
         nodeId = node.id
         let markup = NodeNameMarkup(name: node.name, highlights: highlights)
-        nameLabel.attributedText = Self.attributed(markup, style: style)
+        nameLabel.attributedText = Self.attributed(markup, style: style, dimmed: unsupported)
         protocolLabel.font = style.protocolFont
         protocolLabel.textColor = style.textSecondary   // §9.2：10.5pt 协议名例外须 t2 或更深
         let proto = unsupported ? ZL.tr("当前内核不支持") : node.protocol
         protocolLabel.text = proto
         protocolLabel.isHidden = style.isXL && !unsupported
-        nameLabel.alpha = unsupported ? 0.45 : 1
-        latencyLabel.alpha = unsupported ? 0.45 : 1
         accessibilityParts = (markup.base, proto, "", markup.multiplier)
         setLatency(latency, style: style)
     }
@@ -103,8 +101,10 @@ final class NodeCell: UICollectionViewCell {
         accessibilityLabel = parts.joined(separator: ZL.tr("，"))
     }
 
-    private static func attributed(_ m: NodeNameMarkup, style: NodeListStyle) -> NSAttributedString {
-        let s = NSMutableAttributedString(string: m.base, attributes: [.font: style.nameFont, .foregroundColor: style.textPrimary])
+    /// `dimmed`：当前内核不支持的节点，名字用 t2（次要色，高对比度下也达标），不用透明度。
+    private static func attributed(_ m: NodeNameMarkup, style: NodeListStyle, dimmed: Bool = false) -> NSAttributedString {
+        let s = NSMutableAttributedString(string: m.base, attributes: [.font: style.nameFont,
+                                                                       .foregroundColor: dimmed ? style.textSecondary : style.textPrimary])
         for r in m.highlights {
             s.addAttribute(.foregroundColor, value: style.accent, range: NSRange(location: r.lowerBound, length: r.count))
         }
