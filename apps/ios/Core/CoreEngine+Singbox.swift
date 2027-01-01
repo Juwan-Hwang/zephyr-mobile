@@ -1,7 +1,8 @@
 // 契约 §27.i / §27.j / §27.k：sing-box 运行配置的 App 侧部分（iOS，B）。
 //
 // - 渲染在 App 进程做（扩展不链接 Rust 核心，省 NE 内存）：`singboxResources` → 平台拉正文（SingboxResources）→
-//   `runtimeConfigForWith` → `files` 原子写进 sing-box 专用目录 → JSON 与控制面（127.0.0.1 端口 + secret）经 App Group 原子写给扩展。
+//   `runtimeConfigForWith` → `files` 原子写进 sing-box 专用目录 → JSON 经 App Group 原子写给扩展。控制面（127.0.0.1 端口 + secret）
+//   就在这份 JSON 的 `experimental.clash_api` 里，App 与扩展都从它读（`singboxController(configJSON:)`），不另写文件，两者不会错开。
 // - **门控**（§27.b / #207）：PacketTunnel 内存实测通过、扩展链接合并变体（tools/build-mihomo.sh 目前对 ios + sing-box 直接报错）、
 //   mihomo-mobile 的 `zs_set_platform` 支持 iOS utun fd（目前只走 Linux TUNGETIFF）之前，`singboxGateOpen == false`，
 //   `availableKernels()` 只有 mihomo，连接路径不调这里。
@@ -42,9 +43,6 @@ extension CoreEngine {
         public var notes: [String]
     }
 
-    /// 控制面文件（与 config.json 同目录）：扩展与 App 都从这里读端口和 secret。
-    public static let singboxControllerFileName = "controller.json"
-
     /// 当前（第一个）订阅 + 设置 → sing-box 配置；`cfg.files` 已原子写进 `home`。
     /// `home`：sing-box 专用且持久的目录（`zs_start` 的 home_dir，§27.i），不与 mihomo 的内核目录共用。
     func singboxTunnelConfig(home: URL, controllerSocket: String,
@@ -63,7 +61,7 @@ extension CoreEngine {
         options.kernel = .singbox
         let opts = options
         let list = try await kernelCall { try c.singboxResources(subscriptionId: id, options: opts) }
-        let bodies = await resources.gather(list, fetch: fetch)
+        let bodies = try await resources.gather(list, fetch: fetch)
         let cfg = try await kernelCall { try c.runtimeConfigForWith(subscriptionId: id, options: opts, resources: bodies) }
         guard cfg.kernel == .singbox, let tcp = cfg.controller.tcp, let secret = cfg.controller.secret, !secret.isEmpty else {
             throw ZephyrError(code: .internal, message: "sing-box config without tcp controller")
@@ -75,18 +73,26 @@ extension CoreEngine {
                                    files: cfg.files.map(\.relativePath), dropped: cfg.dropped.map(\.name), notes: cfg.notes)
     }
 
-    /// 生成并原子写给扩展：附件与 `configURL`（如 App Group/singbox/config.json）同目录，控制面写 `controller.json`（仅本机可读）。
+    /// 生成并原子写给扩展：附件与 `configURL`（如 App Group/singbox/config.json）同目录；先写附件、后写 JSON（§27.j ④）。
+    /// JSON 里有控制面 secret：文件仅本机可读。
     @discardableResult
     func writeSingboxTunnelConfig(to configURL: URL, controllerSocket: String, resources: SingboxResources,
                                   fetch: @escaping @Sendable (URL, UInt64) async throws -> Data = SingboxResources.httpFetch) async throws -> SingboxTunnelConfig {
         let home = configURL.deletingLastPathComponent()
         let cfg = try await singboxTunnelConfig(home: home, controllerSocket: controllerSocket, resources: resources, fetch: fetch)
-        try Data(cfg.json.utf8).write(to: configURL, options: .atomic)
-        let ctl = try JSONSerialization.data(withJSONObject: ["tcp": cfg.controller, "secret": cfg.secret], options: [.sortedKeys])
-        let ctlURL = home.appendingPathComponent(CoreEngine.singboxControllerFileName)
-        try ctl.write(to: ctlURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: ctlURL.path)
+        try Task.checkCancellation()
+        try Data(cfg.json.utf8).write(to: configURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: configURL.path)
         return cfg
+    }
+
+    /// 从 sing-box JSON 读控制面：`experimental.clash_api.external_controller` 与 `secret`（§27.d）。读不到为 nil。
+    public static func singboxController(configJSON: String) -> (tcp: String, secret: String)? {
+        guard let root = try? JSONSerialization.jsonObject(with: Data(configJSON.utf8)) as? [String: Any],
+              let api = (root["experimental"] as? [String: Any])?["clash_api"] as? [String: Any],
+              let tcp = api["external_controller"] as? String, !tcp.isEmpty,
+              let secret = api["secret"] as? String, !secret.isEmpty else { return nil }
+        return (tcp, secret)
     }
 
     /// §27.i ⑤：`kernel_unsupported` / `kernel_unavailable` 在 `MobileError.Invalid` 的消息里，按子串映射成 §27.f 的 ErrorCode。

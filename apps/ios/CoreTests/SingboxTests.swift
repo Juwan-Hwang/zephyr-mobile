@@ -18,9 +18,9 @@ final class SingboxResourcesTests: XCTestCase {
         func with<R>(_ f: (inout T) -> R) -> R { lock.withLock { f(&value) } }
     }
 
-    func testMirrorFirstThenURL() async {
+    func testMirrorFirstThenURL() async throws {
         let calls = Box<[String]>([])
-        let out = await SingboxResources().gather([res("a", mirror: "https://m.example/a")]) { u, _ in
+        let out = try await SingboxResources().gather([res("a", mirror: "https://m.example/a")]) { u, _ in
             calls.with { $0.append(u.absoluteString) }
             if u.host == "m.example" { throw URLError(.timedOut) }
             return Data([1])
@@ -29,34 +29,66 @@ final class SingboxResourcesTests: XCTestCase {
         XCTAssertEqual(out.map(\.key), ["a"])
     }
 
-    func testCachedUntilInterval() async {
+    func testCachedUntilInterval() async throws {
         let now = Box(Date(timeIntervalSince1970: 0))
         let g = SingboxResources { now.value }
         let n = Box(0)
         let list = [res("a", interval: 10)]
-        _ = await g.gather(list) { _, _ in n.with { $0 += 1 }; return Data([1]) }
+        _ = try await g.gather(list) { _, _ in n.with { $0 += 1 }; return Data([1]) }
         now.with { $0 = Date(timeIntervalSince1970: 9) }
-        _ = await g.gather(list) { _, _ in n.with { $0 += 1 }; return Data([1]) }
+        _ = try await g.gather(list) { _, _ in n.with { $0 += 1 }; return Data([1]) }
         XCTAssertEqual(n.value, 1, "interval 内复用缓存")
         now.with { $0 = Date(timeIntervalSince1970: 11) }
-        let out = await g.gather(list) { _, _ in n.with { $0 += 1 }; return Data([2]) }
+        let out = try await g.gather(list) { _, _ in n.with { $0 += 1 }; return Data([2]) }
         XCTAssertEqual(n.value, 2)
         XCTAssertEqual(out.first?.bytes, Data([2]))
     }
 
-    func testStaleCacheWhenOffline_noCacheLeavesOut() async {
+    func testStaleCacheWhenOffline_noCacheLeavesOut() async throws {
         let now = Box(Date(timeIntervalSince1970: 0))
         let g = SingboxResources { now.value }
-        _ = await g.gather([res("a", interval: 1)]) { _, _ in Data([7]) }
+        _ = try await g.gather([res("a", interval: 1)]) { _, _ in Data([7]) }
         now.with { $0 = Date(timeIntervalSince1970: 5) }
-        let out = await g.gather([res("a", interval: 1), res("b")]) { _, _ in throw URLError(.notConnectedToInternet) }
+        let out = try await g.gather([res("a", interval: 1), res("b")]) { _, _ in throw URLError(.notConnectedToInternet) }
         XCTAssertEqual(out.map(\.key), ["a"], "拉不到：用过期缓存；没有缓存就不给，由 core 报缺哪个 key")
         XCTAssertEqual(out.first?.bytes, Data([7]))
     }
 
-    func testOverMaxBytesDropped() async {
-        let out = await SingboxResources().gather([res("a", max: 2)]) { _, _ in Data(count: 3) }
+    func testOverMaxBytesDropped() async throws {
+        let out = try await SingboxResources().gather([res("a", max: 2)]) { _, _ in Data(count: 3) }
         XCTAssertTrue(out.isEmpty, "超过 size-limit 不截断、不交回")
+    }
+
+    func testAggregateCapAndCachePrune() async throws {
+        let g = SingboxResources()
+        let half = Int(SingboxResources.defaultMaxBytes / 2) + 1
+        let out = try await g.gather([res("a"), res("b")]) { _, _ in Data(count: half) }
+        XCTAssertEqual(out.map(\.key), ["a"], "合计不超过 128 MiB")
+        // 列表里没有 a 了：a 的缓存丢掉，再要 a 必须重新拉
+        _ = try await g.gather([res("c")]) { _, _ in Data([1]) }
+        let n = Box(0)
+        _ = try await g.gather([res("a")]) { _, _ in n.with { $0 += 1 }; return Data([1]) }
+        XCTAssertEqual(n.value, 1)
+    }
+
+    func testOnlyHTTPSchemes() async throws {
+        let calls = Box(0)
+        let out = try await SingboxResources().gather([res("a", url: "file:///etc/passwd")]) { _, _ in calls.with { $0 += 1 }; return Data([1]) }
+        XCTAssertTrue(out.isEmpty)
+        XCTAssertEqual(calls.value, 0)
+    }
+
+    func testCancellationIsNotSwallowed() async {
+        let now = Box(Date(timeIntervalSince1970: 0))
+        let g = SingboxResources { now.value }
+        _ = try? await g.gather([res("a", interval: 1)]) { _, _ in Data([7]) }
+        now.with { $0 = Date(timeIntervalSince1970: 5) }
+        do {
+            _ = try await g.gather([res("a", interval: 1)]) { _, _ in throw CancellationError() }
+            XCTFail("取消不能退回过期缓存")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
     }
 
     func testSafePaths() {
@@ -165,9 +197,10 @@ final class CoreEngineSingboxTests: XCTestCase {
         let file = try XCTUnwrap(cfg.files.first)
         XCTAssertEqual(try Data(contentsOf: configURL.deletingLastPathComponent().appendingPathComponent(file)), CoreEngineSingboxTests.srs,
                        "附件与 config.json 同目录（zs_start 的 home_dir）")
-        let ctl = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: configURL.deletingLastPathComponent()
-            .appendingPathComponent(CoreEngine.singboxControllerFileName))) as? [String: String])
-        XCTAssertEqual(ctl, ["tcp": cfg.controller, "secret": cfg.secret])
+        // 控制面就在写给扩展的 JSON 里（不另写文件，不会错开）
+        let ctl = try XCTUnwrap(CoreEngine.singboxController(configJSON: String(decoding: Data(contentsOf: configURL), as: UTF8.self)))
+        XCTAssertEqual(ctl.tcp, cfg.controller)
+        XCTAssertEqual(ctl.secret, cfg.secret)
 
         // 每次渲染 secret 都换新（§27.i ③），第二次走缓存不再拉
         let again = try await e.writeSingboxTunnelConfig(to: configURL, controllerSocket: dir.appendingPathComponent("zm.sock").path,
