@@ -17,6 +17,9 @@ final class ReconnectBackoffTests: XCTestCase {
         let geo = ReconnectBackoff.onFailure(code: "core_crashed", message: "geodata missing: GeoSite.dat（GEOSITE 规则要用）", failures: 1)
         XCTAssertEqual(geo, .init(pause: true, retryAfter: nil))
         XCTAssertEqual(ReconnectBackoff.onFailure(code: "subscription_invalid", message: nil, failures: 1), .init(pause: true, retryAfter: nil))
+        // §27.f：内核不可用 / 订阅需要 mihomo，重试不会好
+        XCTAssertEqual(ReconnectBackoff.onFailure(code: "kernel_unsupported", message: nil, failures: 1), .init(pause: true, retryAfter: nil))
+        XCTAssertEqual(ReconnectBackoff.onFailure(code: "kernel_unavailable", message: nil, failures: 1), .init(pause: true, retryAfter: nil))
         XCTAssertEqual(ReconnectBackoff.onFailure(code: "subscription_not_found", message: "", failures: 1), .init(pause: true, retryAfter: nil))
     }
 

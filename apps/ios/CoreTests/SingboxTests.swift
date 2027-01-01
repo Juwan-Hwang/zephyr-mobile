@@ -1,0 +1,207 @@
+// 契约 §27.i / §27.j / §27.k：sing-box 运行配置的 App 侧（iOS 模拟器上跑真 Rust 核心，渲染器 feature singbox 默认开）。
+// 资源拉取由桩提供，不走网络；SingboxResources 的缓存 / 镜像 / 上限 / 落盘单独测。
+
+import XCTest
+import ZephyrKit
+
+final class SingboxResourcesTests: XCTestCase {
+
+    private func res(_ key: String, url: String? = nil, mirror: String? = nil, max: UInt64? = nil, interval: UInt64 = 3600) -> KernelResource {
+        KernelResource(key: key, kind: .ruleSet, url: url ?? "https://x.example/\(key)", mirrorUrl: mirror, format: "srs",
+                       behavior: nil, maxBytes: max, intervalSecs: interval, detour: nil)
+    }
+
+    private final class Box<T>: @unchecked Sendable {
+        let lock = NSLock()
+        var value: T
+        init(_ v: T) { value = v }
+        func with<R>(_ f: (inout T) -> R) -> R { lock.withLock { f(&value) } }
+    }
+
+    func testMirrorFirstThenURL() async {
+        let calls = Box<[String]>([])
+        let out = await SingboxResources().gather([res("a", mirror: "https://m.example/a")]) { u, _ in
+            calls.with { $0.append(u.absoluteString) }
+            if u.host == "m.example" { throw URLError(.timedOut) }
+            return Data([1])
+        }
+        XCTAssertEqual(calls.value, ["https://m.example/a", "https://x.example/a"])
+        XCTAssertEqual(out.map(\.key), ["a"])
+    }
+
+    func testCachedUntilInterval() async {
+        let now = Box(Date(timeIntervalSince1970: 0))
+        let g = SingboxResources { now.value }
+        let n = Box(0)
+        let list = [res("a", interval: 10)]
+        _ = await g.gather(list) { _, _ in n.with { $0 += 1 }; return Data([1]) }
+        now.with { $0 = Date(timeIntervalSince1970: 9) }
+        _ = await g.gather(list) { _, _ in n.with { $0 += 1 }; return Data([1]) }
+        XCTAssertEqual(n.value, 1, "interval 内复用缓存")
+        now.with { $0 = Date(timeIntervalSince1970: 11) }
+        let out = await g.gather(list) { _, _ in n.with { $0 += 1 }; return Data([2]) }
+        XCTAssertEqual(n.value, 2)
+        XCTAssertEqual(out.first?.bytes, Data([2]))
+    }
+
+    func testStaleCacheWhenOffline_noCacheLeavesOut() async {
+        let now = Box(Date(timeIntervalSince1970: 0))
+        let g = SingboxResources { now.value }
+        _ = await g.gather([res("a", interval: 1)]) { _, _ in Data([7]) }
+        now.with { $0 = Date(timeIntervalSince1970: 5) }
+        let out = await g.gather([res("a", interval: 1), res("b")]) { _, _ in throw URLError(.notConnectedToInternet) }
+        XCTAssertEqual(out.map(\.key), ["a"], "拉不到：用过期缓存；没有缓存就不给，由 core 报缺哪个 key")
+        XCTAssertEqual(out.first?.bytes, Data([7]))
+    }
+
+    func testOverMaxBytesDropped() async {
+        let out = await SingboxResources().gather([res("a", max: 2)]) { _, _ in Data(count: 3) }
+        XCTAssertTrue(out.isEmpty, "超过 size-limit 不截断、不交回")
+    }
+
+    func testSafePaths() {
+        XCTAssertTrue(SingboxResources.safePath("abc.srs"))
+        XCTAssertTrue(SingboxResources.safePath("d/abc.srs"))
+        for bad in ["", "/x", "../x", "a/../b", "./a", "a//b", "a\\b", "a\u{0}b", "a/"] {
+            XCTAssertFalse(SingboxResources.safePath(bad), bad)
+        }
+    }
+
+    func testWriteFilesAtomicAndRejectsUnsafe() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("sb-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        try SingboxResources.writeFiles(home: home, files: [KernelFile(relativePath: "a.srs", bytes: Data([1, 2]))])
+        try SingboxResources.writeFiles(home: home, files: [KernelFile(relativePath: "a.srs", bytes: Data([3]))])
+        XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent("a.srs")), Data([3]))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: home.path), ["a.srs"], "不留临时文件")
+        XCTAssertThrowsError(try SingboxResources.writeFiles(home: home, files: [KernelFile(relativePath: "ok", bytes: Data()),
+                                                                                  KernelFile(relativePath: "../e", bytes: Data())]))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: home.appendingPathComponent("ok").path), "有不安全路径就一个都不写")
+    }
+}
+
+final class CoreEngineSingboxTests: XCTestCase {
+
+    /// ss + vmess（udp: true）、select / url-test 组；snell 是 sing-box 跑不了的节点（桌面 submorph 判定，§27.e ①）；
+    /// GEOIP,CN 需要平台拉 geoip-cn.srs（§27.j），默认 fake-ip 下由 core 改 real-ip（§27.k）。
+    static let yaml = """
+    proxies:
+      - {name: ss1, type: ss, server: ss.example.com, port: 8388, cipher: aes-128-gcm, password: pw, udp: true}
+      - {name: vm1, type: vmess, server: vm.example.com, port: 443, uuid: 5a1f0c7e-8d3b-4c2a-9f6e-1b2c3d4e5f60, alterId: 0, cipher: auto, tls: true, udp: true}
+      - {name: odd, type: snell, server: sn.example.com, port: 443, psk: k, version: 3}
+    proxy-groups:
+      - {name: PROXY, type: select, proxies: [AUTO, ss1, vm1, odd]}
+      - {name: AUTO, type: url-test, proxies: [ss1, vm1], url: 'https://www.gstatic.com/generate_204', interval: 300}
+    rules:
+      - DOMAIN-SUFFIX,google.com,PROXY
+      - GEOIP,CN,DIRECT
+      - MATCH,PROXY
+    """
+
+    private var dir: URL!
+
+    override func setUpWithError() throws {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("sbcore-\(UUID().uuidString)", isDirectory: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    private func engine() -> CoreEngine {
+        CoreEngine(dataDir: dir.appendingPathComponent("data"), mockData: false, fetcher: { _ in
+            CoreEngine.FetchedBody(body: CoreEngineSingboxTests.yaml, fileName: "S.yaml")
+        }, credentialDefaults: UserDefaults(suiteName: "sb-\(UUID().uuidString)")!)
+    }
+
+    /// 最小 .srs：core 只认 "SRS" 魔数，完整性由 sing-box 在 zs_start 时校验。
+    private static let srs = Data("SRS".utf8) + Data([1, 0, 0, 0, 0])
+
+    func testGateKeepsSingboxHidden() {
+        XCTAssertFalse(CoreEngine.singboxGateOpen, "PacketTunnel 内存实测（#207）通过前不提供 sing-box")
+        XCTAssertEqual(CoreEngine.availableKernels(rendererAvailable: true, gateOpen: false), [.mihomo])
+        XCTAssertEqual(CoreEngine.availableKernels(rendererAvailable: false, gateOpen: true), [.mihomo])
+        XCTAssertEqual(CoreEngine.availableKernels(rendererAvailable: true, gateOpen: true), [.mihomo, .singbox])
+        let e = engine()
+        XCTAssertTrue(e.isSingboxRendererAvailable, "iOS 的 core-mobile 默认开 feature singbox（§27.i）")
+        XCTAssertEqual(e.availableKernels(), [.mihomo])
+    }
+
+    func testKernelErrorMapping() {
+        let u = CoreEngine.kernelError(ZephyrError(code: .ruleInputInvalid, message: "invalid: kernel_unsupported: 组 PROXY 没有成员"))
+        XCTAssertEqual(u.code, .kernelUnsupported)
+        XCTAssertTrue(u.message.contains("PROXY"), "原文保留进日志")
+        XCTAssertEqual(CoreEngine.kernelError(ZephyrError(code: .ruleInputInvalid, message: "invalid: kernel_unavailable: no renderer")).code, .kernelUnavailable)
+        XCTAssertEqual(CoreEngine.kernelError(ZephyrError(code: .subscriptionInvalid, message: "bad yaml")).code, .subscriptionInvalid)
+    }
+
+    func testRendersWritesFilesAndController() async throws {
+        let e = engine()
+        _ = try await e.importSubscription(source: .url, payload: "https://sub.example.com/s")
+        let configURL = dir.appendingPathComponent("singbox/config.json")
+        let fetched = SyncedURLs()
+        let cfg = try await e.writeSingboxTunnelConfig(to: configURL, controllerSocket: dir.appendingPathComponent("zm.sock").path,
+                                                        resources: SingboxResources()) { url, _ in
+            fetched.add(url)
+            return CoreEngineSingboxTests.srs
+        }
+        // §27.j：GEOIP,CN → geoip-cn.srs，镜像优先
+        XCTAssertEqual(fetched.all.count, 1, "\(fetched.all)")
+        XCTAssertEqual(fetched.all.first?.host, "testingcf.jsdelivr.net")
+        // §27.d / §27.i ③：loopback TCP 控制口 + 32 位 hex secret
+        XCTAssertEqual(cfg.controller, "127.0.0.1:19190")
+        XCTAssertEqual(cfg.secret.count, 32)
+        XCTAssertTrue(cfg.secret.allSatisfy { $0.isHexDigit && !$0.isUppercase })
+        // §27.e ①：snell 剔除
+        XCTAssertEqual(cfg.dropped, ["odd"])
+        // §27.k：默认 fake-ip 下改 real-ip 并记 note
+        XCTAssertTrue(cfg.notes.contains("dns: singbox uses real-ip (fake-ip off)"), "\(cfg.notes)")
+
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: configURL)) as? [String: Any])
+        let inbounds = try XCTUnwrap(json["inbounds"] as? [[String: Any]])
+        let tun = try XCTUnwrap(inbounds.first { $0["type"] as? String == "tun" }, "iOS 传哨兵 fd，渲染出 tun 入站（§30）")
+        XCTAssertEqual((tun["address"] as? [String])?.first, "198.18.0.1/30", "与 PacketTunnel 的 NEIPv4Settings 一致（§30.c）")
+        XCTAssertEqual(cfg.files.count, 1)
+        let file = try XCTUnwrap(cfg.files.first)
+        XCTAssertEqual(try Data(contentsOf: configURL.deletingLastPathComponent().appendingPathComponent(file)), CoreEngineSingboxTests.srs,
+                       "附件与 config.json 同目录（zs_start 的 home_dir）")
+        let ctl = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: configURL.deletingLastPathComponent()
+            .appendingPathComponent(CoreEngine.singboxControllerFileName))) as? [String: String])
+        XCTAssertEqual(ctl, ["tcp": cfg.controller, "secret": cfg.secret])
+
+        // 每次渲染 secret 都换新（§27.i ③），第二次走缓存不再拉
+        let again = try await e.writeSingboxTunnelConfig(to: configURL, controllerSocket: dir.appendingPathComponent("zm.sock").path,
+                                                          resources: SingboxResources()) { _, _ in CoreEngineSingboxTests.srs }
+        XCTAssertNotEqual(again.secret, cfg.secret)
+    }
+
+    func testMissingResourceIsKernelUnsupported() async throws {
+        let e = engine()
+        _ = try await e.importSubscription(source: .url, payload: "https://sub.example.com/s")
+        do {
+            _ = try await e.singboxTunnelConfig(home: dir.appendingPathComponent("singbox"), controllerSocket: "/tmp/zm.sock",
+                                                resources: SingboxResources()) { _, _ in throw URLError(.notConnectedToInternet) }
+            XCTFail("拉不到 geoip-cn.srs 应失败")
+        } catch let err as ZephyrError {
+            XCTAssertEqual(err.code, .kernelUnsupported)
+            XCTAssertFalse(err.message.contains("githubusercontent") || err.message.contains("jsdelivr"), "只列 key，不含地址：\(err.message)")
+        }
+    }
+
+    func testNoSubscription() async {
+        do {
+            _ = try await engine().singboxTunnelConfig(home: dir.appendingPathComponent("singbox"), controllerSocket: "/tmp/zm.sock",
+                                                       resources: SingboxResources()) { _, _ in Data() }
+            XCTFail("没有订阅")
+        } catch {
+            XCTAssertEqual((error as? ZephyrError)?.code, .subscriptionNotFound)
+        }
+    }
+}
+
+private final class SyncedURLs: @unchecked Sendable {
+    private let lock = NSLock()
+    private var urls: [URL] = []
+    func add(_ u: URL) { lock.withLock { urls.append(u) } }
+    var all: [URL] { lock.withLock { urls } }
+}

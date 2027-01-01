@@ -24,7 +24,7 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(try json(ZephyrError(code: .vpnPermissionDenied, message: "x"))["code"] as? String, "vpn_permission_denied")
         XCTAssertEqual(SceneSource.subscriptionGroup.rawValue, "subscription_group")
         XCTAssertEqual(CommandKind.openNodeQuery.rawValue, "open_node_query")
-        XCTAssertEqual(ErrorCode.allCases.count, 15)   // §26.e 追加 override_invalid
+        XCTAssertEqual(ErrorCode.allCases.count, 17)   // §26.e 追加 override_invalid；§27.f 追加 kernel_unavailable / kernel_unsupported
         XCTAssertEqual(ErrorCode.overrideInvalid.rawValue, "override_invalid")
         XCTAssertEqual(ErrorCode.subscriptionNotFound.rawValue, "subscription_not_found")
     }
