@@ -455,6 +455,12 @@ mod tests {
         assert_eq!(r.files.len(), 1, "geoip-cn.srs 附件");
         let j: serde_json::Value = serde_json::from_str(&r.text).unwrap();
         assert!(!j["dns"].to_string().contains("fakeip"), "{}", j["dns"]);
+        // GEOIP,CN,DIRECT 保留为 geoip-cn 规则集 → DIRECT，且之前有 resolve 动作（real-ip 下先解析再按 IP 匹配，同 mihomo）
+        let rules = j["route"]["rules"].as_array().unwrap();
+        let geo = rules.iter().position(|r| r["rule_set"] == serde_json::json!(["geoip-cn"])).expect("geoip-cn 规则");
+        assert_eq!(rules[geo]["outbound"], "DIRECT", "{}", rules[geo]);
+        assert!(rules[..geo].iter().any(|r| r["action"] == "resolve"), "{rules:?}");
+        assert_eq!(j["route"]["final"], "Proxy");
 
         // 用户已关 fake-ip：不改写、不加 note
         let mut off = o.clone();
