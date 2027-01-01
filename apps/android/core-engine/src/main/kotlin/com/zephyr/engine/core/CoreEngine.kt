@@ -482,16 +482,13 @@ class CoreEngine(
         return list
     }
 
-    /**
-     * Contract §27.e transition: core cannot render sing-box config until the desktop `zephyr-kernel` renderer is
-     * vendored (`runtimeConfigFor` / `singboxRendererAvailable()` are not in core-mobile yet). Until then sing-box is
-     * never offered, even in the merged library variant.
-     */
-    val singboxRendererAvailable: Boolean get() = false
+    /** Contract §27.i: whether core can render sing-box config (`singboxRendererAvailable()`); false without the core. */
+    val singboxRendererAvailable: Boolean
+        get() = core != null && runCatching { com.zephyr.core.mobile.singboxRendererAvailable() }.getOrDefault(false)
 
     /**
      * Contract §27.e ①: nodes core dropped from the sing-box config (`RuntimeConfig.dropped`), by name. Set by the
-     * sing-box bridge from each rendered config and cleared when mihomo runs; stays empty until `runtimeConfigFor` exists.
+     * sing-box bridge from each rendered config and cleared when mihomo runs.
      */
     @Volatile var droppedNodes: Set<String> = emptySet()
 
@@ -521,6 +518,26 @@ class CoreEngine(
 
     init { dataDir?.let { runCatching { java.io.File(it, "active-subscription").delete() } } }
 
+    private suspend fun runtimeOptions(tunFd: Int?, controllerSocket: String, settings: Settings, mode: ProxyMode, kernel: com.zephyr.core.mobile.KernelKind?): RuntimeOptions = RuntimeOptions(
+        dns = DnsConfig(settings.dns.fakeIp, settings.dns.nameservers, settings.dns.fallback, settings.dns.ipv6),
+        tun = TunConfig(
+            stack = when (settings.tun.stack) { TunStack.SYSTEM -> TunStackKind.SYSTEM; TunStack.GVISOR -> TunStackKind.GVISOR; TunStack.MIXED -> TunStackKind.MIXED },
+            mtu = tunMtu(settings.tun.mtu), ipv6 = settings.tun.ipv6, strictRoute = settings.tun.strictRoute, fileDescriptor = tunFd,
+        ),
+        mode = when (mode) { ProxyMode.RULE -> CoreMode.RULE; ProxyMode.GLOBAL -> CoreMode.GLOBAL; ProxyMode.DIRECT -> CoreMode.DIRECT },
+        controllerSocket = controllerSocket, findProcess = true, logLevel = LOG_LEVEL_DEFAULT, // §16.h
+        localProxy = com.zephyr.core.mobile.LocalProxy(proxyPort(settings).toUShort(), proxyAuth(settings)),
+        webrtcLeakProtection = settings.webrtcLeakProtection, // §28.c
+        kernelHome = kernelHomeFor(controllerSocket), // §25.b/§25.g: GeoSite.dat there → geosite:cn DNS policy
+        kernel = kernel,
+    )
+
+    /** §27.f: core answers kernel_unavailable / kernel_unsupported inside a MobileError message. */
+    private inline fun <T> kernelCall(block: () -> T): T = try { block() } catch (e: MobileException) {
+        SingboxErrors.fromCoreMessage(e.message ?: "")?.let { code -> throw ZephyrException(code, e.message ?: code.name) }
+        throw ErrorMapping.exception(e)
+    }
+
     /**
      * mihomo YAML for the active subscription with Zephyr's settings and the system TUN fd, or null when
      * there is nothing to run (no native core / no subscription). Control plane: unix socket only.
@@ -528,24 +545,11 @@ class CoreEngine(
     suspend fun runtimeConfig(tunFd: Int?, controllerSocket: String, settings: Settings, mode: ProxyMode): String? {
         val c = core ?: return null
         val id = refreshSubs().firstOrNull()?.id ?: return null
-        val opts = RuntimeOptions(
-            dns = DnsConfig(settings.dns.fakeIp, settings.dns.nameservers, settings.dns.fallback, settings.dns.ipv6),
-            tun = TunConfig(
-                stack = when (settings.tun.stack) { TunStack.SYSTEM -> TunStackKind.SYSTEM; TunStack.GVISOR -> TunStackKind.GVISOR; TunStack.MIXED -> TunStackKind.MIXED },
-                mtu = tunMtu(settings.tun.mtu), ipv6 = settings.tun.ipv6, strictRoute = settings.tun.strictRoute, fileDescriptor = tunFd,
-            ),
-            mode = when (mode) { ProxyMode.RULE -> CoreMode.RULE; ProxyMode.GLOBAL -> CoreMode.GLOBAL; ProxyMode.DIRECT -> CoreMode.DIRECT },
-            controllerSocket = controllerSocket, findProcess = true, logLevel = LOG_LEVEL_DEFAULT, // §16.h
-            localProxy = com.zephyr.core.mobile.LocalProxy(proxyPort(settings).toUShort(), proxyAuth(settings)),
-            webrtcLeakProtection = settings.webrtcLeakProtection, // §28.c
-            kernelHome = kernelHomeFor(controllerSocket), // §25.b/§25.g: GeoSite.dat there → geosite:cn DNS policy
-        )
+        val opts = runtimeOptions(tunFd, controllerSocket, settings, mode, null)
+        droppedNodes = emptySet()
         return withContext(io) {
             // §27.f: core answers kernel_unavailable / kernel_unsupported inside a MobileError message (e.g. kernel = singbox).
-            (try { c.runtimeConfig(id, opts) } catch (e: MobileException) {
-                SingboxErrors.fromCoreMessage(e.message ?: "")?.let { code -> throw ZephyrException(code, e.message ?: code.name) }
-                throw ErrorMapping.exception(e)
-            }).also {
+            kernelCall { c.runtimeConfig(id, opts) }.also {
                 // §23.c: tell the user's log which DNS/hosts/sniffer keys the subscription keeps (names only).
                 runCatching { c.runtimeConfigNotes(id) }.getOrNull()?.takeIf { n -> n.isNotEmpty() }
                     ?.let { n -> android.util.Log.i("Zephyr", "runtime config keeps subscription keys: ${n.joinToString(", ")}") }
@@ -553,21 +557,38 @@ class CoreEngine(
         }
     }
 
+    /** What the sing-box bridge runs: [json] for `zs_start` / `zs_reload` and where its clash_api listens (§27.d). */
+    class SingboxConfig(val json: String, val controller: ControllerEndpoint)
+
+    private val singboxResources = SingboxResources()
+
+    /**
+     * Contract §27.i / §27.j: sing-box JSON for [tunFd]. Order: `singboxResources` → fetch the bodies ([SingboxResources.gather],
+     * cached by key for `intervalSecs`, mirror first, `url` as fallback) → `runtimeConfigForWith` → `cfg.files` written
+     * atomically under [home] (sing-box's own persistent home_dir) before the caller starts or reloads. Null = no active
+     * subscription. Resource URLs may hold a token: they are never logged.
+     */
+    suspend fun singboxRuntimeConfig(tunFd: Int?, settings: Settings, mode: ProxyMode, home: java.io.File): SingboxConfig? {
+        val c = core ?: return null
+        val id = refreshSubs().firstOrNull()?.id ?: return null
+        val opts = runtimeOptions(tunFd, java.io.File(home, "controller.sock").path, settings, mode, com.zephyr.core.mobile.KernelKind.SINGBOX)
+        return withContext(io) {
+            val list = kernelCall { c.singboxResources(id, opts) }
+            val bodies = singboxResources.gather(list) { url, max -> SubscriptionFetcher.fetchBytes(url, fetchOptions(), max) }
+            val cfg = kernelCall { c.runtimeConfigForWith(id, opts, bodies) }
+            try { SingboxResources.writeFiles(home, cfg.files) } catch (e: java.io.IOException) {
+                throw ZephyrException(ErrorCode.INTERNAL, "kernel files: ${e.message}")
+            } catch (e: IllegalArgumentException) { throw ZephyrException(ErrorCode.INTERNAL, e.message ?: "kernel files") }
+            droppedNodes = cfg.dropped.map { it.name }.toSet() // §27.e ①
+            cfg.notes.takeIf { it.isNotEmpty() }?.let { n -> android.util.Log.i("Zephyr", "sing-box config notes: ${n.joinToString("; ")}") }
+            SingboxConfig(cfg.text, ControllerEndpoint(cfg.controller.unixPath, cfg.controller.tcp, cfg.controller.secret))
+        }
+    }
+
     /**
      * Contract §20.c: copies geo data core already holds (geo/geosite.dat → GeoSite.dat, geo/geoip.dat → GeoIP.dat) into
      * the mihomo home dir when absent there; returns the names copied. Called before every `zm_start`; empty without a core.
      */
-    /**
-     * Contract §27.e `runtimeConfigFor(kernel = singbox)`: sing-box JSON for [tunFd]. core-mobile does not export it
-     * yet (renderer not vendored), so this answers `kernel_unavailable:` — never reached while
-     * [availableKernels] leaves sing-box out. Null = no active subscription, as [runtimeConfig].
-     */
-    @Suppress("UNUSED_PARAMETER", "RedundantSuspendModifier")
-    suspend fun singboxRuntimeConfig(tunFd: Int?, settings: Settings, mode: ProxyMode): String? {
-        core ?: return null
-        throw ZephyrException(ErrorCode.KERNEL_UNAVAILABLE, "kernel_unavailable: renderer not vendored")
-    }
-
     suspend fun seedKernelGeodata(kernelHome: String): List<String> {
         val c = core ?: return emptyList()
         return withContext(io) { wrap { c.seedKernelGeodata(kernelHome) } }
