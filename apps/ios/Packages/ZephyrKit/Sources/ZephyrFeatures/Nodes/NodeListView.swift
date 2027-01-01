@@ -193,7 +193,8 @@ final class NodeListView: UIView, UICollectionViewDataSource, UICollectionViewDe
 
     func configure(_ cell: NodeCell, ordinal: Int64) {
         let node = store.node(atOrdinal: ordinal)
-        cell.configure(node: node, latency: node.flatMap { store.latencyState(for: $0) }, highlights: store.highlights, style: style)
+        cell.configure(node: node, latency: node.flatMap { store.latencyState(for: $0) }, highlights: store.highlights, style: style,
+                       unsupported: node.map { store.unsupportedNames.contains($0.name) } ?? false)
     }
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {

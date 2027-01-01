@@ -1,7 +1,8 @@
 // CoreEngine 的实时部分：连接、流量、策略组、连接列表来自 PacketTunnel 里的 mihomo。
 //
 // - 隧道生命周期经 `TunnelPort`（App 层实现：NETunnelProviderManager + provider message），本模块不依赖 NetworkExtension。
-// - 策略组 / 连接 / 选择经核心的 `MihomoClient`（unix socket REST，App Group/zm.sock），阻塞 FFI 一律在后台队列。
+// - 策略组 / 连接 / 选择经核心的 `MihomoClient`（unix socket REST，App Group/zm.sock）；扩展跑 sing-box 时经 `ClashTCPClient`
+//   （loopback TCP + Bearer，§27.d）。阻塞调用一律在后台队列。
 // - 没有 TunnelPort（模拟器、单测）时整段回落 fallback，行为与之前一致。
 // - 轮询：流量 1 Hz、连接 1 Hz、策略组 3 s；订阅方取消即停。未连接时给空，不报错。
 
@@ -246,11 +247,14 @@ extension CoreEngine {
 
     // MARK: 基础设施
 
-    /// 在后台并发队列上用一个新的 MihomoClient 执行阻塞 REST 调用。
-    func mihomo<T: Sendable>(_ socketPath: String, _ body: @escaping @Sendable (MihomoClient) throws -> T) async throws -> T {
-        try await withCheckedThrowingContinuation { (k: CheckedContinuation<T, Error>) in
+    /// 在后台并发队列上执行阻塞 REST 调用：扩展在跑 sing-box（写了 running.json，§27.d）时走 loopback TCP + Bearer，
+    /// 否则用核心的 MihomoClient（unix socket）。
+    func mihomo<T: Sendable>(_ socketPath: String, _ body: @escaping @Sendable (any LiveControl) throws -> T) async throws -> T {
+        let tcp = singboxRunningEndpoint()
+        return try await withCheckedThrowingContinuation { (k: CheckedContinuation<T, Error>) in
             liveQueue.async {
-                do { k.resume(returning: try body(MihomoClient(socketPath: socketPath))) } catch let e as MobileError {
+                let client: any LiveControl = tcp.map { ClashTCPClient($0) } ?? MihomoClient(socketPath: socketPath)
+                do { k.resume(returning: try body(client)) } catch let e as MobileError {
                     k.resume(throwing: CoreEngine.map(e, notFound: .nodeNotFound))
                 } catch {
                     k.resume(throwing: error)

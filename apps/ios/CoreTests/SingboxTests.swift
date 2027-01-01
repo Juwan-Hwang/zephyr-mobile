@@ -149,14 +149,56 @@ final class CoreEngineSingboxTests: XCTestCase {
     /// 最小 .srs：core 只认 "SRS" 魔数，完整性由 sing-box 在 zs_start 时校验。
     private static let srs = Data("SRS".utf8) + Data([1, 0, 0, 0, 0])
 
-    func testGateKeepsSingboxHidden() {
-        XCTAssertFalse(CoreEngine.singboxGateOpen, "PacketTunnel 内存实测（#207）通过前不提供 sing-box")
-        XCTAssertEqual(CoreEngine.availableKernels(rendererAvailable: true, gateOpen: false), [.mihomo])
-        XCTAssertEqual(CoreEngine.availableKernels(rendererAvailable: false, gateOpen: true), [.mihomo])
-        XCTAssertEqual(CoreEngine.availableKernels(rendererAvailable: true, gateOpen: true), [.mihomo, .singbox])
+    func testKernelChoices() async {
+        XCTAssertEqual(CoreEngine.kernelChoices(rendererAvailable: true, buildHasSingbox: false), [.mihomo])
+        XCTAssertEqual(CoreEngine.kernelChoices(rendererAvailable: false, buildHasSingbox: true), [.mihomo])
+        XCTAssertEqual(CoreEngine.kernelChoices(rendererAvailable: true, buildHasSingbox: true), [.mihomo, .singbox])
         let e = engine()
         XCTAssertTrue(e.isSingboxRendererAvailable, "iOS 的 core-mobile 默认开 feature singbox（§27.i）")
-        XCTAssertEqual(e.availableKernels(), [.mihomo])
+        XCTAssertFalse(CoreEngine.buildHasSingbox, "测试包的 Info.plist 没有 ZephyrKernels")
+        let kernels = await e.availableKernels()
+        XCTAssertEqual(kernels, [.mihomo])
+    }
+
+    func testPathsAndComparable() throws {
+        let cfg = URL(fileURLWithPath: "/g/core/config.yaml")
+        XCTAssertEqual(CoreEngine.kernelMarkerURL(configURL: cfg).path, "/g/core/kernel")
+        XCTAssertEqual(CoreEngine.singboxConfigURL(configURL: cfg).path, "/g/singbox/config.json")
+        XCTAssertEqual(CoreEngine.singboxRunningURL(configURL: cfg).path, "/g/singbox/running.json")
+        let a = #"{"b":1,"experimental":{"clash_api":{"external_controller":"127.0.0.1:19190","secret":"aaaa"}}}"#
+        let b = #"{"experimental":{"clash_api":{"secret":"bbbb","external_controller":"127.0.0.1:19190"}},"b":1}"#
+        XCTAssertEqual(CoreEngine.singboxComparable(a), CoreEngine.singboxComparable(b), "只差 secret 视为相同")
+        XCTAssertNotEqual(CoreEngine.singboxComparable(a), CoreEngine.singboxComparable(a.replacingOccurrences(of: "\"b\":1", with: "\"b\":2")))
+        XCTAssertNil(CoreEngine.singboxComparable("not json"))
+    }
+
+    func testRunningEndpointCache() throws {
+        let url = dir.appendingPathComponent("running.json")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let cache = RunningEndpointCache()
+        XCTAssertNil(cache.read(url))
+        try Data(#"{"tcp":"127.0.0.1:19190","secret":"s1"}"#.utf8).write(to: url)
+        XCTAssertEqual(cache.read(url), ClashEndpoint(tcp: "127.0.0.1:19190", secret: "s1"))
+        try FileManager.default.removeItem(at: url)
+        XCTAssertNil(cache.read(url), "扩展停了、删了 running.json → 回到 unix socket")
+    }
+
+    /// 选了 sing-box 但本构建没有：按 mihomo 写配置，标记写 mihomo（§27.a），设置本身保留。
+    func testSingboxSettingFallsBackToMihomoWithoutBuildSupport() async throws {
+        let e = engine()
+        _ = try await e.importSubscription(source: .url, payload: "https://sub.example.com/s")
+        var s = try XCTUnwrap(await e.currentSettings())
+        s.kernel = .singbox
+        try await e.updateSettings(patch: s)
+        let url = dir.appendingPathComponent("g/core/config.yaml")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try await e.writeTunnelConfig(to: url, controllerSocket: dir.appendingPathComponent("zm.sock").path)
+        XCTAssertTrue(try String(contentsOf: url, encoding: .utf8).contains("proxies"))
+        XCTAssertEqual(try String(contentsOf: CoreEngine.kernelMarkerURL(configURL: url), encoding: .utf8), "mihomo")
+        let kept = await e.currentSettings()?.kernel
+        XCTAssertEqual(kept, .singbox)
+        let dropped = await e.kernelUnsupportedNodes()
+        XCTAssertTrue(dropped.isEmpty)
     }
 
     func testKernelErrorMapping() {

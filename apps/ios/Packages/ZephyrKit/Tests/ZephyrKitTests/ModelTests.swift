@@ -95,6 +95,26 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(s.dns.fallback.count, 2)
     }
 
+    /// 契约 §27.a：内核设置。旧数据无此键 → mihomo；桌面写法 sing-box 视为 singbox；不认识的值按 mihomo。
+    func testKernelSetting() throws {
+        var stripped = try JSONSerialization.jsonObject(with: legacySettingsJSON(stack: "gvisor", nameservers: DnsSettings.defaultNameservers,
+                                                                                  fallback: [])) as! [String: Any]
+        stripped.removeValue(forKey: "kernel")
+        let base = try JSONSerialization.data(withJSONObject: stripped)
+        XCTAssertEqual(try JSONDecoder().decode(Settings.self, from: base).kernel, .mihomo)
+        for (raw, want) in [("singbox", KernelKind.singbox), ("sing-box", .singbox), ("mihomo", .mihomo), ("xray", .mihomo)] {
+            var obj = try JSONSerialization.jsonObject(with: base) as! [String: Any]
+            obj["kernel"] = raw
+            let s = try JSONDecoder().decode(Settings.self, from: JSONSerialization.data(withJSONObject: obj))
+            XCTAssertEqual(s.kernel, want, raw)
+        }
+        var st = try JSONDecoder().decode(Settings.self, from: base)
+        st.kernel = .singbox
+        let enc = try JSONSerialization.jsonObject(with: JSONEncoder().encode(st)) as! [String: Any]
+        XCTAssertEqual(enc["kernel"] as? String, "singbox")
+        XCTAssertEqual(KernelKind.singbox.displayName, "sing-box")
+    }
+
     func testLocateRow() {
         let secs = [RegionSection(region: "US", name: "美国", count: 3, rowOffset: 0),
                     RegionSection(region: "JP", name: "日本", count: 2, rowOffset: 4)]

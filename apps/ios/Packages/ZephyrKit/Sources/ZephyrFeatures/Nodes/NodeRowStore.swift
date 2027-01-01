@@ -26,6 +26,8 @@ final class NodeRowStore {
     private(set) var token: Int64 = -1
     private(set) var total: Int64 = 0
     private(set) var highlights: [String] = []
+    /// §27.e ①：当前内核不支持的节点名（灰显）。
+    var unsupportedNames: Set<String> = []
     private var pages = LRUCache<Int64, [NodeSummary]>(capacity: NodeRowStore.cachePages)
     private var inFlight: Set<Int64> = []
     /// 页请求失败后的重试次数（退避 0.4 s、0.8 s、1.6 s，之后放弃，等下次滚动再请求）。

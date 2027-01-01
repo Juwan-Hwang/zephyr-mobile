@@ -72,6 +72,9 @@ settings:
     DEAD_CODE_STRIPPING: YES
     # App Group / 通知名统一由这里注入到 Info.plist（ZephyrAppGroup 键），代码里也有同名常量兜底。
     ZEPHYR_APP_GROUP: group.com.juwanh.zephyr
+    # 契约 §27.g：扩展链接的 Zmihomo 带哪些内核（tools/build-mihomo.sh 的 ZEPHYR_KERNELS）。默认只有 mihomo；
+    # 合并变体构建时传 ZEPHYR_KERNELS=mihomo,singbox，注入 App 与扩展的 Info.plist（ZephyrKernels），设置页据此显示内核选择。
+    ZEPHYR_KERNELS: mihomo
   configs:
     Debug:
       SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG $(inherited)"
@@ -123,6 +126,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: en
+        ZephyrKernels: $(ZEPHYR_KERNELS)
         # 出口合规：隧道协议（mihomo：TLS / Shadowsocks / VMess 等）使用非豁免加密，如实声明 YES。
         ITSAppUsesNonExemptEncryption: true
         CFBundleLocalizations:
@@ -268,6 +272,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ZephyrAppGroup: $(ZEPHYR_APP_GROUP)
+        ZephyrKernels: $(ZEPHYR_KERNELS)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ZephyrPacketTunnelProvider
@@ -384,6 +389,8 @@ targets:
       - path: PacketTunnel/BundledGeodata.swift
         group: PacketTunnel
       - path: PacketTunnel/ControllerSocket.swift
+        group: PacketTunnel
+      - path: PacketTunnel/SingboxFiles.swift
         group: PacketTunnel
       - path: App/ImportRequest.swift
         group: App

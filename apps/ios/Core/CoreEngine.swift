@@ -24,6 +24,10 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
     /// 二进制下载（geosite.dat / geoip.dat）：(远端, 本地目标)。
     private let downloader: @Sendable (URL, URL) async throws -> Void
     private let queue = DispatchQueue(label: "com.juwanh.zephyr.core", qos: .userInitiated, attributes: .concurrent)
+    /// §27.j：sing-box 外部资源的正文缓存（按 key，intervalSecs 内复用）。
+    let singboxResources = SingboxResources()
+    /// §27.e ①：最近一次 sing-box 渲染剔除的节点名（用 `locked` 读写）；写 mihomo 配置时清空。
+    var singboxDropped: Set<String> = []
     private let lock = NSLock()
 
     // 受 lock 保护
@@ -999,9 +1003,21 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
     /// 断开时同样比较：配置没变就不必重写（控制中心直接起隧道读到的仍是最新配置）。
     func reloadTunnelAfterUpdates(_ t: any TunnelPort, diffs: [SubscriptionDiff]) async {
         if !CoreEngine.updatesNeedReload(diffs) {
-            let current = try? String(contentsOf: t.configURL, encoding: .utf8)
-            if let current, let fresh = try? await tunnelConfigText(configURL: t.configURL, controllerSocket: t.controllerSocketPath), fresh == current {
-                return
+            if await effectiveKernel(await currentSettings()) == .singbox {
+                // sing-box：每次渲染 secret 都换新，去掉 secret 再比（§27.i ③）；zs_reload 会断开现有连接，能省则省。
+                let url = CoreEngine.singboxConfigURL(configURL: t.configURL)
+                let current = (try? String(contentsOf: url, encoding: .utf8)).flatMap(CoreEngine.singboxComparable)
+                if let current, let fresh = try? await singboxTunnelConfig(home: url.deletingLastPathComponent(),
+                                                                           controllerSocket: t.controllerSocketPath,
+                                                                           resources: singboxResources),
+                   CoreEngine.singboxComparable(fresh.json) == current {
+                    return
+                }
+            } else {
+                let current = try? String(contentsOf: t.configURL, encoding: .utf8)
+                if let current, let fresh = try? await tunnelConfigText(configURL: t.configURL, controllerSocket: t.controllerSocketPath), fresh == current {
+                    return
+                }
             }
         }
         await reloadTunnelIfRunning(t)
@@ -1210,6 +1226,16 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
     /// tun.file-descriptor 写哨兵 -1，由 PacketTunnel 拿到 utun fd 后替换（扩展不链接 Rust 核心，省 NE 内存）。
     public func writeTunnelConfig(to url: URL, controllerSocket: String) async throws {
         guard let c = core else { throw ZephyrError(code: .notRunning, message: "core unavailable") }
+        // §27：选了 sing-box 且本构建可选 → 写 singbox/config.json（附件同目录），标记 core/kernel = singbox，扩展据此走 zs_*。
+        let settings = await currentSettings()
+        if await effectiveKernel(settings) == .singbox {
+            let cfg = try await writeSingboxTunnelConfig(to: CoreEngine.singboxConfigURL(configURL: url), controllerSocket: controllerSocket,
+                                                         resources: singboxResources)
+            try CoreEngine.writeKernelMarker(.singbox, configURL: url)
+            locked { singboxDropped = Set(cfg.dropped) }
+            return
+        }
+        if settings?.kernel == .singbox { appLog(.warning, "sing-box is not available in this build, using mihomo") }
         // 配置旁边就是 zm_start 的 home（App Group/core = AppGroup.coreDirectory）：每次写配置（连接前、订阅 / 设置变更后）
         // 先顺手补地理数据（契约 §20），再生成配置——§25.c 按该目录里有没有 GeoSite.dat 决定国内 DNS 分流的写法。
         let kernelHome = url.deletingLastPathComponent()
@@ -1217,6 +1243,8 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
         await seedKernelGeodata(kernelHome: kernelHome)
         let (id, yaml) = try await generateTunnelConfig(c, controllerSocket: controllerSocket, kernelHome: kernelHome)
         try Data(yaml.utf8).write(to: url, options: .atomic)
+        try CoreEngine.writeKernelMarker(.mihomo, configURL: url)
+        locked { singboxDropped = [] }
         // 契约 v0.11 §23.c：隧道 start / reload 都经这里重写配置；订阅里被原样保留的 DNS / hosts / sniffer 键（只有键名）记一行 info，
         // 用户导出日志即可看到。扩展不链接 Rust 核心，所以在 App 侧生成配置时记。查询失败忽略（与 Android CoreEngine.kt 一致）。
         let notes = await runQuiet { (try? c.runtimeConfigNotes(subscriptionId: id)) ?? [] }
@@ -1426,8 +1454,12 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
         if old.latencyTtlHours != patch.latencyTtlHours {
             core?.setLatencyTtlHours(hours: UInt32(max(1, patch.latencyTtlHours)))
         }
-        // 影响 mihomo 配置的字段变了：隧道运行中热重载。
-        if let t = tunnel, CoreEngine.affectsRuntime(old, patch) { await reloadTunnelIfRunning(t) }
+        // §27.a：换内核 = 重连（不热切换）；否则影响运行配置的字段变了：隧道运行中热重载。
+        if let t = tunnel, old.kernel != patch.kernel {
+            await reconnectForKernelChange(t)
+        } else if let t = tunnel, CoreEngine.affectsRuntime(old, patch) {
+            await reloadTunnelIfRunning(t)
+        }
         if let t = tunnel, old.onDemand != patch.onDemand || old.trustedWifi != patch.trustedWifi
             || old.disconnectOnTrusted != patch.disconnectOnTrusted {
             await t.applyOnDemand(onDemand: patch.onDemand, trustedNetworks: patch.trustedWifi,

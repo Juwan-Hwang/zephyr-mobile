@@ -17,6 +17,8 @@ public struct SettingsView: View {
     @State private var storage: StorageInfo?
     /// 被子页（受信任的 Wi‑Fi / 本地代理端口）盖住时不显示横幅，由子页自己显示。
     @State private var isOnTop = true
+    /// 契约 §27.b：本构建可选的内核；只有 mihomo 时不显示内核选择。
+    @State private var kernels: [KernelKind] = [.mihomo]
 
     public init(engine: any ZephyrEngine) {
         self.init(engine: engine, iconSwitcher: SystemAppIconSwitcher.shared)
@@ -55,6 +57,7 @@ public struct SettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await store.start() }
         .task { storage = await store.engine.storage() }
+        .task { kernels = await store.engine.availableKernels() }
         .onAppear { isOnTop = true }
         .onDisappear { isOnTop = false }
         .pageErrorBanner(Bindable(store).lastError, isActive: isOnTop)
@@ -82,6 +85,21 @@ public struct SettingsView: View {
             // 契约 v0.15 §28：WebRTC 防泄漏（默认关；隧道运行中引擎重写配置并热重载）。文案按定稿 copy-3.0 §28。
             ZSettingsRow("WebRTC 防泄漏", subtitle: ZL.tr("规则模式下让 STUN 请求走代理，网页无法借此获取你的真实 IP。部分语音或视频通话可能受影响。"),
                          isOn: store.binding(\.webrtcLeakProtection, fallback: false))
+            kernelRow
+        }
+    }
+
+    /// 契约 §27.a / §27.h：内核选择（有两项时才显示，改动后引擎重连）；选了本构建没有的内核时只说明已改用 mihomo（文案 copy-3.0）。
+    @ViewBuilder private var kernelRow: some View {
+        if kernels.count > 1 {
+            ZDivider()
+            MenuPickerRow(title: "内核", subtitle: ZL.tr("更改后将重新连接。"),
+                          options: kernels.map { MenuOption(value: $0, title: $0.displayName) },
+                          selection: store.binding(\.kernel, fallback: .mihomo))
+        } else if let s = store.settings, s.kernel != .mihomo {
+            ZDivider()
+            ZSettingsRow("内核", subtitle: ZL.s("此设备不支持 %1$@，已改用 %2$@。", s.kernel.displayName, KernelKind.mihomo.displayName),
+                         accessory: .value(KernelKind.mihomo.displayName))
         }
     }
 

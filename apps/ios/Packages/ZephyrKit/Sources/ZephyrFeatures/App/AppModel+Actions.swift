@@ -24,6 +24,18 @@ extension AppModel {
         do { try await engine.disconnect() } catch { report(error) }
     }
 
+    /// 契约 §27.e ②：订阅有节点 / 规则只有 mihomo 能保真运行（kernel_unsupported）时，不自动回落；用户点「改用 mihomo 连接」
+    /// 后才把设置改回 mihomo 并连接（已连接时引擎因换内核自行重连）。
+    public func switchToMihomoAndConnect() async {
+        guard var s = settings else { return }
+        lastError = nil
+        if s.kernel != .mihomo {
+            s.kernel = .mihomo
+            do { try await engine.updateSettings(patch: s) } catch { report(error); return }
+        }
+        if !isOn { await connect() }
+    }
+
     public func setMode(_ mode: ProxyMode) async {
         guard mode != connection.mode else { return }
         let old = connection.mode

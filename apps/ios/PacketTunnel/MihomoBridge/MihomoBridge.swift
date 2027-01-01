@@ -44,13 +44,18 @@ final class MihomoBridge: @unchecked Sendable {
     /// 生成配置时写入的 fd 哨兵（契约 §14：iOS 由扩展替换为真实 utun fd）。
     static let fdSentinel = "file-descriptor: -1"
 
+    /// 正在跑的内核（§27：同一时刻只跑一个；sing-box 的 zs_* 与 mihomo 的 zm_* 在同一个库里）。
+    enum Kernel: String, Sendable { case mihomo, singbox }
+
     private let lock = NSLock()
     private var running = false
+    private var kernel: Kernel = .mihomo
     private var config = ""
     private var homeDir = ""
     private var controllerSocket = ""
 
     var isRunning: Bool { lock.lock(); defer { lock.unlock() }; return running }
+    var runningKernel: Kernel? { lock.lock(); defer { lock.unlock() }; return running ? kernel : nil }
 
     var currentMode: String {
         lock.lock(); defer { lock.unlock() }
@@ -133,6 +138,7 @@ final class MihomoBridge: @unchecked Sendable {
         self.homeDir = homeDir
         self.config = config
         self.controllerSocket = controllerSocket
+        kernel = .mihomo
         running = true
     }
 
@@ -140,7 +146,12 @@ final class MihomoBridge: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         guard running else { return }
         #if MIHOMO_LINKED
-        zm_stop()
+        switch kernel {
+        case .mihomo: zm_stop()
+        case .singbox:
+            zs_stop()
+            _ = Self.take(zs_set_platform(nil, nil, nil))   // §30.b ⑤：停了之后才清回调
+        }
         #endif
         running = false
     }
@@ -148,7 +159,7 @@ final class MihomoBridge: @unchecked Sendable {
     /// 用新的 YAML（已注入 fd）热重载。
     func reload(config newConfig: String) throws {
         lock.lock(); defer { lock.unlock() }
-        guard running else { throw BridgeError.notRunning }
+        guard running, kernel == .mihomo else { throw BridgeError.notRunning }
         #if MIHOMO_LINKED
         if let err = Self.call1(newConfig, zm_reload) { throw BridgeError.core(message: err) }
         #endif
@@ -159,11 +170,62 @@ final class MihomoBridge: @unchecked Sendable {
     func setMode(_ newMode: String) throws {
         let next: String
         lock.lock()
+        if running && kernel == .singbox { lock.unlock(); throw BridgeError.invalidArgument }   // sing-box 走 clash_api PATCH /configs
         let wasRunning = running
         next = Self.settingMode(config, newMode)
         if !wasRunning { config = next }
         lock.unlock()
         if wasRunning { try reload(config: next) }
+    }
+
+    // MARK: sing-box（契约 §27.c / §30）
+
+    /// `sing-box 1.14.13`；本构建没编 sing-box（默认构建的桩）为空串。
+    var singboxVersion: String {
+        #if MIHOMO_LINKED
+        guard let p = zs_version() else { return "" }
+        defer { zm_free(p) }
+        return String(cString: p)
+        #else
+        return ""
+        #endif
+    }
+
+    /// 注册平台回调（§30.a）后用 utun fd 起 sing-box。iOS 上扩展自己的 socket 本就不进隧道，protect 直接返回 0；
+    /// 不识别连接所属应用（find_owner = NULL）。fd 归平台（§30.c：Go 用 dup 的副本）。
+    func startSingbox(homeDir: String, config: String, tunFD: Int32) throws {
+        guard !homeDir.isEmpty, !config.isEmpty else { throw BridgeError.invalidArgument }
+        lock.lock(); defer { lock.unlock() }
+        guard !running else { throw BridgeError.alreadyRunning }
+        #if MIHOMO_LINKED
+        if let err = Self.take(zs_set_platform({ _, _ in 0 }, nil, nil)) { throw BridgeError.core(message: err) }
+        let err = homeDir.withCString { ph in config.withCString { pc in
+            Self.take(zs_start(UnsafeMutablePointer(mutating: ph), UnsafeMutablePointer(mutating: pc), tunFD))
+        } }
+        if let err {
+            _ = Self.take(zs_set_platform(nil, nil, nil))
+            throw BridgeError.core(message: err)
+        }
+        #endif
+        self.homeDir = homeDir
+        self.config = config
+        self.controllerSocket = ""
+        kernel = .singbox
+        running = true
+    }
+
+    /// zs_reload：先检查再停 + 起（会断开现有连接，§27.b reloadIsDisruptive）；沿用 zs_start 的 home 与 fd。
+    /// 新配置起不来时内核保持停止（§27.c）。
+    func reloadSingbox(config newConfig: String) throws {
+        lock.lock(); defer { lock.unlock() }
+        guard running, kernel == .singbox else { throw BridgeError.notRunning }
+        #if MIHOMO_LINKED
+        if let err = Self.call1(newConfig, zs_reload) {
+            if zs_running() == 0 { zs_stop(); _ = Self.take(zs_set_platform(nil, nil, nil)); running = false }
+            throw BridgeError.core(message: err)
+        }
+        #endif
+        config = newConfig
     }
 
     // MARK: 运行时
@@ -172,7 +234,7 @@ final class MihomoBridge: @unchecked Sendable {
         #if MIHOMO_LINKED
         guard isRunning else { return .zero }
         var up: Int64 = 0, down: Int64 = 0, upTotal: Int64 = 0, downTotal: Int64 = 0
-        zm_traffic(&up, &down, &upTotal, &downTotal)
+        if runningKernel == .singbox { zs_traffic(&up, &down, &upTotal, &downTotal) } else { zm_traffic(&up, &down, &upTotal, &downTotal) }
         return Traffic(up: up, down: down, upTotal: upTotal, downTotal: downTotal)
         #else
         return .zero

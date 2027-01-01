@@ -103,6 +103,10 @@ public protocol ZephyrEngine: AnyObject, Sendable {
     func redactDiagnostic(text: String) -> String
     /// 契约 v0.13 §26：本构建是否带脚本引擎；false → 隐藏「覆写脚本」入口。
     func overrideScriptSupported() async -> Bool
+    /// 契约 v0.14 §27.b：本构建可选的内核（总含 mihomo）。只有一项时设置页不显示内核选择。
+    func availableKernels() async -> [KernelKind]
+    /// 契约 §27.e ①：当前内核跑不了、渲染时被剔除的节点名（节点页灰显「当前内核不支持」）。mihomo 恒为空。
+    func kernelUnsupportedNodes() async -> Set<String>
     /// 该订阅当前的覆写脚本源码；没有为 nil。
     func overrideScript(subscriptionId: String) async throws -> String?
     /// 最近一次物化时的执行记录（`ok == false` = 最近一次订阅更新时脚本失败、已跳过）；没有脚本为 nil。
@@ -216,6 +220,9 @@ public extension ZephyrEngine {
 
     /// 没有实现即不支持覆写脚本（入口隐藏）。
     func overrideScriptSupported() async -> Bool { false }
+    /// 没有实现即只有 mihomo（§27.h MockEngine 同）。
+    func availableKernels() async -> [KernelKind] { [.mihomo] }
+    func kernelUnsupportedNodes() async -> Set<String> { [] }
     func overrideScript(subscriptionId: String) async throws -> String? { nil }
     func overrideScriptStatus(subscriptionId: String) async -> OverrideScriptRun? { nil }
     func testOverrideScript(subscriptionId: String, source: String) async throws -> OverrideScriptRun {
