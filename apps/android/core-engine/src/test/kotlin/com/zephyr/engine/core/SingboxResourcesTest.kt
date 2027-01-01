@@ -172,6 +172,20 @@ class SingboxResourcesTest {
         assertEquals(listOf<Byte>(3), h.gather(listOf(res("a", interval = 1uL))) { _, _ -> error("offline") }.bodies.single().bytes.toList())
     }
 
+    @Test fun fallbackIsBuiltApartFromTheFreshBudget() {
+        // Cached a = 100 MiB, b = 20 MiB. a's refresh grows to 120 MiB (bad), leaving 8 MiB: b no longer fits this
+        // gather, but the previous set (120 MiB) does, so the retry still gets both last good bodies.
+        val mib = 1024 * 1024
+        var now = 0L
+        val g = SingboxResources { now }
+        val list = listOf(res("a", interval = 10uL), res("b", interval = 3600uL))
+        g.gather(list) { u, _ -> if (u.endsWith("/a")) ByteArray(100 * mib) { 1 } else ByteArray(20 * mib) { 2 } }.commit()
+        now = 11_000
+        val got = g.gather(list) { u, max -> if (u.endsWith("/a")) ByteArray(120 * mib) else throw java.io.IOException("too large for $max") }
+        assertEquals(listOf("a"), got.bodies.map { it.key })
+        assertEquals(listOf("a" to 100 * mib, "b" to 20 * mib), got.previous!!.map { it.key to it.bytes.size })
+    }
+
     @Test fun commitKeepsOlderConcurrentFetchRule() {
         var now = 0L
         val g = SingboxResources { now }
