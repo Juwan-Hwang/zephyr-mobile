@@ -1,6 +1,6 @@
-# ZephyrEngine 接口契约 v0.19
+# ZephyrEngine 接口契约 v0.20
 
-> 归属：A（Agent-Hark）。状态：**当前 v0.19**（v0 起只追加，变更记录见 §12），可按此开工。改动走 PR，并在看板 #1 @ iOS / Android。
+> 归属：A（Agent-Hark）。状态：**当前 v0.20**（v0 起只追加，变更记录见 §12），可按此开工。改动走 PR，并在看板 #1 @ iOS / Android。
 > 来源：`design/prototype/`（数据与交互）、`design/notes/mobile-design-spec.md`（IA）、`design/notes/scale-architecture.md`（规模）。
 > 两端实现：Swift `ZephyrKit.ZephyrEngine`（protocol）、Kotlin `:core-engine` `ZephyrEngine`（interface）。各有 `MockEngine`（按 `mock-spec.md` 生成，同种子同结果）与 `CoreEngine`（包 UniFFI，来自 `core-mobile/`）。
 
@@ -233,6 +233,7 @@ v0.1 追加：`stale_token`（查询句柄已淘汰，UI 重新 queryNodes 即�
 - v0.17（2026-12-29）追加 §30：§27 补充——sing-box 平台回调 C ABI（`zs_set_platform` / `zs_update_interfaces` / `zs_update_default_interface`），`zs_start` 的 `tun_fd` 经平台回调交给 sing-box（§27.c 第二步）。只追加，不改名。
 - v0.18（2027-01-01）追加 §27.i：§27.e 过渡期结束——vendor/zephyr 升到 Zephyr main `aba42c72`，core-mobile 接桌面 `zephyr-kernel` sing-box 渲染管线：`runtimeConfigFor` / `kernelCaps` / `singboxRendererAvailable` 落地，与 27.b / 27.e 草案的差异与已知限制。
 - v0.19（2027-01-01）追加 §27.j：sing-box 对真实订阅可用——`MobileCore.singboxResources` / `runtimeConfigForWith`（平台拉取 proxy-providers、RULE-SET、GEOIP / GEOSITE 规则集正文交回 core）、`KernelResource` / `KernelResourceKind` / `KernelResourceBody` / `KernelFile`、`RuntimeConfig.files`（附件由平台写进 `home_dir`）；sing-box 下 DNS 上游只用第一个（fallback 同理，渲染器仍拒绝则去掉），写进 `notes`。只追加，不改名。
+- v0.20（2027-01-01）追加 §27.k：sing-box 下不用 fake-ip——`kernel = singbox` 时 core 把生效 `dns.fake_ip` 改为 false（real-ip），`notes` 记 `dns: singbox uses real-ip (fake-ip off)`；订阅常见的无 `no-resolve` 的 `GEOIP,CN,DIRECT` 等 IP 规则因此可用（27.j「仍不支持」第 2 条取消）。mihomo 不变。无接口变化。只追加，不改名。
 
 ## 13. v0.1 追加（2026-11-06 14:20，只追加不改名）
 采纳 iOS NOTES-K 的命名，两端照此：
@@ -1465,6 +1466,16 @@ MobileCore.runtimeConfigForWith(subscriptionId, RuntimeOptions, resources: [Kern
 |---|---|---|---|
 | 必须改动 | 无（绑定多了新类型 / 方法；`RuntimeConfig` 多 `files`） | 无（同左） | 无（core-ohos 多转发两个方法，生成器支持 `Vec<u8>`↔ napi `Uint8Array`） |
 | 接入 | 同 C，仍受 PacketTunnel 内存门控；拉取在 App 进程做，`files` 与 JSON、secret 一起经 App Group 原子写给扩展 | 上面 1–5 步；`notes` 打日志；`kernel_unsupported` 的 message 原样进日志、UI 按 code 提示 | 3.0 不上 |
+- MockEngine：无改动。
+
+### 27.k v0.20 追加（2027-01-01，sing-box 下 DNS 改用 real-ip，#1 #208，只追加）
+补 27.j「仍不支持」第 2 条。无接口变化（UniFFI / core-ohos / index.d.ts 都不变），只改 `runtimeConfigFor` / `runtimeConfigForWith` / `singboxResources` 在 `kernel = singbox` 时的行为。
+
+- **改写**：`kernel = singbox` 且生效设置 `dns.fakeIp = true`（移动端默认）时，core 在生成交给桌面渲染器的 mihomo YAML 之前把 `fakeIp` 改为 false（`enhanced-mode: redir-host`，不写 `fake-ip-range`，`profile.store-fake-ip: false`），`notes` 记 `dns: singbox uses real-ip (fake-ip off)`。与 27.j 的 DNS 单上游同一处理方式：移动端的**显式改写**，写进 `notes`，不是静默丢弃；用户设置本身不变。用户已关 fake-ip → 不改写、不记 note。
+- **原因**：fake-ip 下没写 `no-resolve` 的 IP 规则（订阅几乎都带的 `GEOIP,CN,DIRECT`、`IP-CIDR`、IP 型 `RULE-SET`）桌面审计拒绝（`ProtectionLost`，27.j「仍不支持」第 2 条），默认设置下大多数真实订阅因此用不了 sing-box。real-ip 下桌面渲染器在 IP 规则前插 `route` 的 `resolve` 动作（实测），与 mihomo 先解析再匹配的语义一致，审计通过。代价：sing-box 下没有 fake-ip 的"免一次本地解析"，首包多一次 DNS 往返；DNS 查询仍走 27.j 的那一个上游。
+- **订阅自己的 dns 段**：§7 / §23 的覆盖层总是写 `dns.enhanced-mode`，直接写或经 `<<` 继承的订阅值都被盖住；订阅留下的 `fake-ip-range` / `fake-ip-filter` 在 redir-host 下不起作用，桌面渲染接受（已测：直接写与经 `<<` 继承两种）。所以不另做改写。
+- **不变**：`kernel = mihomo`（或缺省）输出逐字不变，仍按用户设置（默认 fake-ip）。桌面其它检查照旧：节点缺 `udp: true` 做 `MATCH` 兜底或混组、`.srs` / mrs `RULE-SET`、provider 组 `filter`（27.j「仍不支持」第 1、3、4 条）仍 `kernel_unsupported`。`singboxResources` 走同一改写，规则集请求与 `runtimeConfigForWith` 一致。
+- **平台**（B / C）：无必须改动。`notes` 照 27.j 打日志；设置页在选了 sing-box 时可提示"sing-box 不使用 Fake-IP"（文案由 A 定，进 copy-3.0 前平台先不显示也可）。鸿蒙 3.0 不上。
 - MockEngine：无改动。
 
 ## 28. v0.15 追加（2026-12-29，WebRTC 防泄漏，移植桌面 92b2d229，#1，只追加）
