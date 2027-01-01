@@ -91,6 +91,62 @@ pub struct RuntimeConfig {
     pub controller: ControllerEndpoint,
     pub dropped: Vec<DroppedNode>,
     pub notes: Vec<String>,
+    /// 契约 §27.j：渲染结果引用的附件（规则集正文等）。平台在 `zs_start` 前逐个写进内核目录（`zs_start` 的 home_dir）下的
+    /// `relativePath`；JSON 里就是这个相对路径（与桌面一致：相对内核工作目录）。mihomo 恒为空。
+    pub files: Vec<KernelFile>,
+}
+
+/// 契约 §27.j：`RuntimeConfig.files` 的一项。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct KernelFile {
+    /// 相对内核目录的路径（目前总是单层文件名，如 `<sha256>.srs`），不含 `..`、不以 `/` 开头
+    pub relative_path: String,
+    pub bytes: Vec<u8>,
+}
+
+/// 契约 §27.j：sing-box 渲染需要的外部正文种类。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum KernelResourceKind {
+    /// `proxy-providers` 的节点列表
+    ProxyProvider,
+    /// 规则集：`RULE-SET` 引用的 rule-providers，以及 `GEOIP` / `GEOSITE` 规则对应的 sing-box `.srs`
+    RuleSet,
+}
+
+/// 契约 §27.j：`singboxResources` 的一项。平台按 `mirrorUrl ?? url` 在本机拉取（失败再试 `url`），
+/// 把正文原样（不解压、不转码）经 `runtimeConfigForWith` 交回 core。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct KernelResource {
+    /// 稳定标识（`proxy-provider:<hex>` / `rule-set:<hex>`，由订阅 id + 地址 + 格式 + detour 派生）：同一订阅、同一地址不变，
+    /// 可作平台缓存键；不含地址本身，可以进日志。
+    pub key: String,
+    pub kind: KernelResourceKind,
+    /// 完整地址（可能含订阅 token）：只在本机用于拉取，不进日志、不上传
+    pub url: String,
+    /// 国内可达的同内容镜像（目前只有 GitHub 上公开的 sing-geoip / sing-geosite / meta-rules-dat）；None = 只能用 `url`
+    pub mirror_url: Option<String>,
+    /// 正文格式：proxyProvider 为 `yaml`（mihomo provider 正文，原样交回）；ruleSet 为 `yaml` / `text`（mihomo rule-provider 正文）
+    /// 或 `srs`（sing-box 二进制）/ `json`（sing-box 源格式）
+    pub format: String,
+    /// `yaml` / `text` 规则集的 behavior：domain / ipcidr / classical；其余 None
+    pub behavior: Option<String>,
+    /// 正文字节上限（订阅 `size-limit`）；None = 无单项上限（全部正文合计仍不超过 128 MiB）。超限不要截断，交回会被拒
+    pub max_bytes: Option<u64>,
+    /// 建议的刷新间隔（秒，订阅 `interval`，默认 86400）
+    pub interval_secs: u64,
+    /// 订阅要求经这个策略 / 节点下载（`proxy` 字段）。内核启动前平台只能直连拉取；正文相同即可，detour 只是提示
+    pub detour: Option<String>,
+}
+
+/// 契约 §27.j：平台拉到的一项正文，`key` 取自 `KernelResource.key`。
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct KernelResourceBody {
+    pub key: String,
+    pub bytes: Vec<u8>,
 }
 
 /// sing-box 控制面默认端口（契约 §27.d）。
@@ -238,5 +294,176 @@ mod tests {
         let j: serde_json::Value = serde_json::from_str(&s.text).unwrap();
         assert!(j["inbounds"].as_array().unwrap().iter().any(|i| i["type"] == "tun"));
         assert!(core.runtime_config_for("nope".into(), o).is_err());
+    }
+
+    #[cfg(feature = "singbox")]
+    fn core_with(body: &str) -> (tempfile::TempDir, std::sync::Arc<crate::MobileCore>, String) {
+        use crate::subs::FetchedSubscription;
+        let d = tempfile::tempdir().unwrap();
+        let core = crate::MobileCore::new(d.path().to_string_lossy().into()).unwrap();
+        let f = FetchedSubscription { body: body.into(), userinfo: None, now_millis: 1 };
+        let id = core.import_subscription("S".into(), None, f, 0, None).unwrap().id;
+        (d, core, id)
+    }
+
+    /// §27.j ①：默认 DNS 设置（两个 DoH，§13）在 sing-box 下只用第一个，写进 notes；fallback 同理，渲染器仍拒绝时去掉。
+    #[cfg(feature = "singbox")]
+    #[test]
+    fn default_dns_renders_with_first_nameserver_only() {
+        let (_d, core, id) = core_with(singbox::tests::SUB);
+        let mut o = singbox::tests::opts(None);
+        o.dns.nameservers = vec!["https://dns.alidns.com/dns-query".into(), "https://doh.pub/dns-query".into()];
+        let r = core.runtime_config_for(id.clone(), o.clone()).unwrap();
+        assert!(r.notes.iter().any(|n| n == "dns: singbox uses first nameserver only"), "{:?}", r.notes);
+        let j: serde_json::Value = serde_json::from_str(&r.text).unwrap();
+        let servers = j["dns"]["servers"].to_string();
+        assert!(servers.contains("dns.alidns.com") && !servers.contains("doh.pub"), "{servers}");
+        // 一个上游：不改写、不加 note
+        o.dns.nameservers.truncate(1);
+        let r = core.runtime_config_for(id.clone(), o.clone()).unwrap();
+        assert!(!r.notes.iter().any(|n| n.starts_with("dns:")), "{:?}", r.notes);
+        // fallback：只留第一个仍被渲染器拒绝 → 去掉 fallback
+        o.dns.nameservers = vec!["https://dns.alidns.com/dns-query".into(), "https://doh.pub/dns-query".into()];
+        o.dns.fallback = vec!["https://1.0.0.1/dns-query".into(), "https://8.8.8.8/dns-query".into()];
+        let r = core.runtime_config_for(id.clone(), o.clone()).unwrap();
+        assert!(r.notes.iter().any(|n| n == "dns: singbox uses first nameserver only"), "{:?}", r.notes);
+        assert!(r.notes.iter().any(|n| n == "dns: singbox ignores fallback"), "{:?}", r.notes);
+        assert!(!r.text.contains("1.0.0.1") && !r.text.contains("8.8.8.8"));
+        // 旧默认 fallback（§23.a）按空处理：不触发
+        o.dns.fallback = crate::runtime_config::LEGACY_DEFAULT_FALLBACK.iter().map(|s| s.to_string()).collect();
+        let r = core.runtime_config_for(id, o).unwrap();
+        assert!(!r.notes.iter().any(|n| n.contains("fallback")), "{:?}", r.notes);
+    }
+
+    /// §27.j ②：GEOIP + http RULE-SET + proxy-provider 由平台拉取正文交回。
+    #[cfg(feature = "singbox")]
+    #[test]
+    fn external_resources_are_fetched_by_the_platform() {
+        let sub = singbox::tests::SUB
+            .replace(
+                "proxy-groups:\n",
+                "proxy-providers:\n  p1: {type: http, url: 'https://p.example/sub?token=SECRET1', interval: 3600, size-limit: 4096}\n\
+                 rule-providers:\n  ads: {type: http, behavior: domain, url: 'https://r.example/ads.yaml?token=SECRET2', interval: 600}\nproxy-groups:\n",
+            )
+            .replace("[AUTO, ss1, vm1, odd]", "[AUTO, ss1, vm1, odd], use: [p1]")
+            .replace("  - MATCH,PROXY", "  - RULE-SET,ads,REJECT\n  - GEOIP,CN,DIRECT\n  - MATCH,PROXY");
+        let (_d, core, id) = core_with(&sub);
+        // GEOIP 按目标 IP 匹配：fake-ip 下桌面拒绝（见 geoip_under_fake_ip_is_unsupported），这里用 redir-host
+        let mut o = singbox::tests::opts(Some(9));
+        o.dns.fake_ip = false;
+        let mut m = o.clone();
+        m.kernel = None;
+        assert!(core.singbox_resources(id.clone(), m).unwrap().is_empty(), "mihomo 不需要");
+
+        let res = core.singbox_resources(id.clone(), o.clone()).unwrap();
+        assert_eq!(res.len(), 3, "{res:?}");
+        let provider = res.iter().find(|r| r.kind == KernelResourceKind::ProxyProvider).unwrap();
+        assert_eq!(provider.url, "https://p.example/sub?token=SECRET1");
+        assert_eq!((provider.format.as_str(), provider.max_bytes, provider.interval_secs), ("yaml", Some(4096), 3600));
+        assert!(provider.key.starts_with("proxy-provider:") && provider.mirror_url.is_none());
+        let ads = res.iter().find(|r| r.url.contains("ads.yaml")).unwrap();
+        assert_eq!((ads.kind, ads.format.as_str(), ads.behavior.as_deref(), ads.max_bytes), (KernelResourceKind::RuleSet, "yaml", Some("domain"), None));
+        let geo = res.iter().find(|r| r.format == "srs").unwrap();
+        assert_eq!(geo.url, "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs", "桌面 submorph 的源");
+        assert_eq!(geo.mirror_url.as_deref(), Some("https://testingcf.jsdelivr.net/gh/SagerNet/sing-geoip@rule-set/geoip-cn.srs"));
+        assert!(geo.key.starts_with("rule-set:"));
+        // key 稳定（与 secret / 端口无关），互不相同，不含地址
+        let mut o2 = o.clone();
+        o2.controller_port = Some(23456);
+        assert_eq!(core.singbox_resources(id.clone(), o2).unwrap(), res);
+        let mut keys: Vec<&str> = res.iter().map(|r| r.key.as_str()).collect();
+        keys.dedup();
+        assert_eq!(keys.len(), 3);
+        assert!(res.iter().all(|r| !r.key.contains("example") && !r.key.contains("SECRET")));
+
+        // 不给正文：列出缺的 key，不泄露地址
+        let e = core.runtime_config_for(id.clone(), o.clone()).unwrap_err().to_string();
+        assert!(e.contains("kernel_unsupported") && e.contains("singboxResources"), "{e}");
+        for r in &res {
+            assert!(e.contains(&r.key), "{e}");
+        }
+        assert!(!e.contains("SECRET") && !e.contains("example"), "{e}");
+        // 只给一部分：只列缺的
+        let body = |r: &KernelResource| -> Vec<u8> {
+            match (r.kind, r.format.as_str()) {
+                (KernelResourceKind::ProxyProvider, _) => {
+                    b"proxies:\n  - {name: pp1, type: trojan, server: t.example.com, port: 443, password: pw, udp: true}\n".to_vec()
+                }
+                (_, "yaml") => b"payload:\n  - '+.ads.example'\n".to_vec(),
+                // 最小 .srs：core 只认 "SRS" 魔数，正文由 sing-box 在 zs_start 时校验
+                (_, "srs") => b"SRS\x01\x00\x00\x00\x00".to_vec(),
+                _ => unreachable!(),
+            }
+        };
+        let partial: Vec<KernelResourceBody> = res.iter().take(1).map(|r| KernelResourceBody { key: r.key.clone(), bytes: body(r) }).collect();
+        let e = core.runtime_config_for_with(id.clone(), o.clone(), partial).unwrap_err().to_string();
+        assert!(!e.contains(&res[0].key) && e.contains(&res[1].key) && e.contains(&res[2].key), "{e}");
+
+        let all: Vec<KernelResourceBody> = res.iter().map(|r| KernelResourceBody { key: r.key.clone(), bytes: body(r) }).collect();
+        let r = core.runtime_config_for_with(id.clone(), o.clone(), all.clone()).unwrap();
+        assert_eq!(r.files.len(), 1, "geoip-cn.srs 作为附件");
+        let f = &r.files[0];
+        assert!(f.relative_path.ends_with(".srs") && !f.relative_path.contains('/'), "{}", f.relative_path);
+        assert_eq!(f.bytes, body(geo));
+        let j: serde_json::Value = serde_json::from_str(&r.text).unwrap();
+        let sets = j["route"]["rule_set"].as_array().unwrap();
+        let local: Vec<&str> = sets.iter().filter(|s| s["type"] == "local").map(|s| s["path"].as_str().unwrap()).collect();
+        assert_eq!(local, vec![f.relative_path.as_str()], "JSON 里的路径 = files 的相对路径：{sets:?}");
+        assert!(sets.iter().all(|s| s["type"] != "remote"), "不再有远程规则集：{sets:?}");
+        assert!(r.text.contains("pp1") && r.text.contains("ads.example"), "provider 节点与规则集已内联");
+        assert!(!r.text.contains("SECRET"));
+
+        // 超过 size-limit：拒绝（不截断）
+        let mut big = all.clone();
+        let i = res.iter().position(|r| r.kind == KernelResourceKind::ProxyProvider).unwrap();
+        big[i].bytes = [big[i].bytes.clone(), vec![b'#'; 5000]].concat();
+        let e = core.runtime_config_for_with(id.clone(), o.clone(), big).unwrap_err().to_string();
+        assert!(e.contains("kernel_unsupported") && e.contains("size-limit"), "{e}");
+        // 坏的 .srs
+        let mut bad = all;
+        let i = res.iter().position(|r| r.format == "srs").unwrap();
+        bad[i].bytes = b"not srs".to_vec();
+        let e = core.runtime_config_for_with(id, o, bad).unwrap_err().to_string();
+        assert!(e.contains("kernel_unsupported") && e.contains("InvalidContent"), "{e}");
+    }
+
+    /// GEOIP,CN 在 fake-ip 下：桌面要求先解析域名的 IP 规则不能在 fake-ip 下保真 → kernel_unsupported 并给出可行的改法；no-resolve 可用。
+    #[cfg(feature = "singbox")]
+    #[test]
+    fn geoip_under_fake_ip_is_unsupported() {
+        let geo = |rule: &str| singbox::tests::SUB.replace("  - MATCH,PROXY", &format!("  - {rule}\n  - MATCH,PROXY"));
+        let o = singbox::tests::opts(None);
+        let srs = |core: &crate::MobileCore, id: &str| -> Vec<KernelResourceBody> {
+            core.singbox_resources(id.into(), o.clone())
+                .unwrap()
+                .into_iter()
+                .map(|r| KernelResourceBody { key: r.key, bytes: b"SRS\x01\x00\x00\x00\x00".to_vec() })
+                .collect()
+        };
+        let (_d, core, id) = core_with(&geo("GEOIP,CN,DIRECT"));
+        let e = core.runtime_config_for_with(id.clone(), o.clone(), srs(&core, &id)).unwrap_err().to_string();
+        assert!(e.contains("kernel_unsupported") && e.contains("GEOIP,CN,DIRECT") && e.contains("fake-ip"), "{e}");
+        let (_d, core, id) = core_with(&geo("GEOIP,CN,DIRECT,no-resolve"));
+        let r = core.runtime_config_for_with(id.clone(), o.clone(), srs(&core, &id)).unwrap();
+        assert_eq!(r.files.len(), 1);
+    }
+
+    /// §27.j ③：节点没写 udp: true（mihomo 默认不转发 UDP）且作为 MATCH 兜底 / 与支持 UDP 的成员同组：桌面拒绝（ProtectionLost），
+    /// 保持 kernel_unsupported 并说清是哪条规则；只出现在非兜底规则时桌面把该规则限制为 TCP，可以渲染。
+    #[cfg(feature = "singbox")]
+    #[test]
+    fn nodes_without_udp_follow_the_desktop_verdict() {
+        let o = singbox::tests::opts(None);
+        let node = "proxies:\n  - {name: ss1, type: ss, server: ss.example.com, port: 8388, cipher: aes-128-gcm, password: pw}\n";
+        let (_d, core, id) = core_with(&format!("{node}proxy-groups:\n  - {{name: PROXY, type: select, proxies: [ss1]}}\nrules:\n  - MATCH,PROXY\n"));
+        let e = core.runtime_config_for(id, o.clone()).unwrap_err().to_string();
+        assert!(e.contains("kernel_unsupported") && e.contains("MATCH,PROXY") && e.contains("udp: true"), "{e}");
+        let (_d, core, id) = core_with(&format!(
+            "{node}proxy-groups:\n  - {{name: PROXY, type: select, proxies: [ss1]}}\nrules:\n  - DOMAIN,a.example,PROXY\n  - MATCH,DIRECT\n"
+        ));
+        let r = core.runtime_config_for(id, o).unwrap();
+        let j: serde_json::Value = serde_json::from_str(&r.text).unwrap();
+        let rule = j["route"]["rules"].as_array().unwrap().iter().find(|r| r["outbound"] == "PROXY").unwrap().clone();
+        assert_eq!(rule["network"], serde_json::json!(["tcp"]), "{rule}");
     }
 }

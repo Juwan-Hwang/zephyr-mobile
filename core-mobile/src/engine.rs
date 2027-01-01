@@ -477,10 +477,22 @@ impl MobileCore {
 
     /// 按 `options.kernel` 产出运行配置（契约 §27.e / §27.i）：mihomo → YAML + unix socket 控制面；
     /// sing-box → 桌面 zephyr-kernel 渲染的 JSON + `127.0.0.1:<controllerPort>` 与本次随机 secret。平台按 `kernel` 调 zm_* 或 zs_*。
+    /// sing-box 需要外部正文（§27.j：proxy-providers / 规则集）时请改用 `runtimeConfigForWith`；这里等于不带正文调用它。
     pub fn runtime_config_for(
         &self,
         subscription_id: String,
         options: crate::runtime_config::RuntimeOptions,
+    ) -> Result<crate::kernel::RuntimeConfig, MobileError> {
+        self.runtime_config_for_with(subscription_id, options, vec![])
+    }
+
+    /// 契约 §27.j：`runtimeConfigFor` + 平台按 `singboxResources` 拉到的正文。sing-box 缺任何一项 → kernel_unsupported，
+    /// message 列出缺的 key（不含地址）；渲染结果的 `files` 由平台在 `zs_start` 前写进内核目录。mihomo 忽略 `resources`。
+    pub fn runtime_config_for_with(
+        &self,
+        subscription_id: String,
+        options: crate::runtime_config::RuntimeOptions,
+        resources: Vec<crate::kernel::KernelResourceBody>,
     ) -> Result<crate::kernel::RuntimeConfig, MobileError> {
         use crate::kernel::{ConfigFormat, ControllerEndpoint, KernelKind, RuntimeConfig};
         match options.kernel.unwrap_or_default() {
@@ -491,9 +503,24 @@ impl MobileCore {
                 controller: ControllerEndpoint { unix_path: Some(options.controller_socket.clone()), tcp: None, secret: None },
                 dropped: vec![],
                 notes: self.runtime_config_notes(subscription_id)?,
+                files: vec![],
             }),
-            KernelKind::Singbox => self.singbox_runtime_config(subscription_id, options),
+            KernelKind::Singbox => self.singbox_runtime_config(subscription_id, options, resources),
         }
+    }
+
+    /// 契约 §27.j：sing-box 渲染这份订阅需要、由平台在本机拉取的外部正文（proxy-providers、RULE-SET 规则集、
+    /// GEOIP / GEOSITE 规则对应的 `.srs`）。`options` 与随后的 `runtimeConfigForWith` 相同；`options.kernel` 不是 sing-box → 空表。
+    /// core 不联网；本构建没有 sing-box 渲染器 → kernel_unavailable。
+    pub fn singbox_resources(
+        &self,
+        subscription_id: String,
+        options: crate::runtime_config::RuntimeOptions,
+    ) -> Result<Vec<crate::kernel::KernelResource>, MobileError> {
+        if options.kernel != Some(crate::kernel::KernelKind::Singbox) {
+            return Ok(vec![]);
+        }
+        self.singbox_resources_inner(subscription_id, options)
     }
 
     /// 该订阅里被运行配置原样保留的解析 / 嗅探相关键（契约 §23.c），只有键名。平台在 start / reload 时打一行 info 日志。
@@ -667,22 +694,81 @@ impl MobileCore {
         crate::runtime_config::build_runtime_config_with(&body, options, &plan)
     }
 
+    /// sing-box 的 mihomo 源 YAML（§27.j ①）：生效 DNS 上游只留第一个（sing-box 不能像 mihomo 那样并发查询多个上游，
+    /// 桌面渲染器因此拒绝多上游；这是移动端显式改写，写进 notes）。`clear_fallback`：连 fallback 也去掉。
+    #[cfg(feature = "singbox")]
+    fn singbox_source(
+        &self,
+        subscription_id: &str,
+        options: &crate::runtime_config::RuntimeOptions,
+        clear_fallback: bool,
+    ) -> Result<(String, Vec<String>), MobileError> {
+        let mut o = options.clone();
+        // sing-box 不读 GeoSite.dat（§27.b geodata = rule_set_srs）：§25 DNS 分流按没有 GeoSite.dat 生成（后缀策略），不引出 geosite 规则集
+        o.kernel_home = None;
+        let mut notes = vec![];
+        if o.dns.nameservers.len() > 1 {
+            o.dns.nameservers.truncate(1);
+            notes.push("dns: singbox uses first nameserver only".to_string());
+        }
+        let fallback = crate::runtime_config::effective_fallback(&o.dns.fallback).to_vec();
+        o.dns.fallback = fallback;
+        if clear_fallback {
+            o.dns.fallback.clear();
+            notes.push("dns: singbox ignores fallback".to_string());
+        } else if o.dns.fallback.len() > 1 {
+            o.dns.fallback.truncate(1);
+            notes.push("dns: singbox uses first fallback only".to_string());
+        }
+        Ok((self.mihomo_yaml(subscription_id, &o)?, notes))
+    }
+
+    /// 先按"各只留第一个"渲染；有 fallback 且被拒时去掉 fallback 再试一次（§27.j ①）。
+    #[cfg(feature = "singbox")]
+    fn with_singbox_source<T>(
+        &self,
+        subscription_id: &str,
+        options: &crate::runtime_config::RuntimeOptions,
+        f: impl Fn(&str) -> Result<T, MobileError>,
+    ) -> Result<(T, Vec<String>), MobileError> {
+        let (yaml, notes) = self.singbox_source(subscription_id, options, false)?;
+        match f(&yaml) {
+            Ok(v) => Ok((v, notes)),
+            Err(first) => {
+                if crate::runtime_config::effective_fallback(&options.dns.fallback).is_empty() {
+                    return Err(first);
+                }
+                let (yaml, notes) = self.singbox_source(subscription_id, options, true)?;
+                Ok((f(&yaml)?, notes))
+            }
+        }
+    }
+
     #[cfg(feature = "singbox")]
     fn singbox_runtime_config(
         &self,
         subscription_id: String,
         options: crate::runtime_config::RuntimeOptions,
+        resources: Vec<crate::kernel::KernelResourceBody>,
     ) -> Result<crate::kernel::RuntimeConfig, MobileError> {
-        // sing-box 不读 GeoSite.dat（§27.b geodata = rule_set_srs）：§25 DNS 分流按没有 GeoSite.dat 生成（后缀策略），不引出 geosite 规则集
-        let mut mihomo_opts = options.clone();
-        mihomo_opts.kernel_home = None;
-        let yaml = self.mihomo_yaml(&subscription_id, &mihomo_opts)?;
         let protected = self.selected_members();
-        let mut r = crate::kernel::singbox::render(&yaml, &subscription_id, &options, &protected)?;
+        let bodies = crate::kernel::singbox::bodies(resources);
+        let (mut r, mut dns_notes) =
+            self.with_singbox_source(&subscription_id, &options, |yaml| crate::kernel::singbox::render(yaml, &subscription_id, &options, &protected, &bodies))?;
         let mut notes = self.runtime_config_notes(subscription_id)?;
+        notes.append(&mut dns_notes);
         notes.append(&mut r.notes);
         r.notes = notes;
         Ok(r)
+    }
+
+    #[cfg(feature = "singbox")]
+    fn singbox_resources_inner(
+        &self,
+        subscription_id: String,
+        options: crate::runtime_config::RuntimeOptions,
+    ) -> Result<Vec<crate::kernel::KernelResource>, MobileError> {
+        Ok(self.with_singbox_source(&subscription_id, &options, |yaml| crate::kernel::singbox::resources(yaml, &subscription_id, &options))?.0)
     }
 
     #[cfg(not(feature = "singbox"))]
@@ -690,7 +776,17 @@ impl MobileCore {
         &self,
         _subscription_id: String,
         _options: crate::runtime_config::RuntimeOptions,
+        _resources: Vec<crate::kernel::KernelResourceBody>,
     ) -> Result<crate::kernel::RuntimeConfig, MobileError> {
+        Err(crate::kernel::kernel_unavailable("renderer not in this build (core-mobile 未开 feature singbox)"))
+    }
+
+    #[cfg(not(feature = "singbox"))]
+    fn singbox_resources_inner(
+        &self,
+        _subscription_id: String,
+        _options: crate::runtime_config::RuntimeOptions,
+    ) -> Result<Vec<crate::kernel::KernelResource>, MobileError> {
         Err(crate::kernel::kernel_unavailable("renderer not in this build (core-mobile 未开 feature singbox)"))
     }
 }

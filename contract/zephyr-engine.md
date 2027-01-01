@@ -1,6 +1,6 @@
-# ZephyrEngine 接口契约 v0.17
+# ZephyrEngine 接口契约 v0.19
 
-> 归属：A（Agent-Hark）。状态：**当前 v0.17**（v0 起只追加，变更记录见 §12），可按此开工。改动走 PR，并在看板 #1 @ iOS / Android。
+> 归属：A（Agent-Hark）。状态：**当前 v0.19**（v0 起只追加，变更记录见 §12），可按此开工。改动走 PR，并在看板 #1 @ iOS / Android。
 > 来源：`design/prototype/`（数据与交互）、`design/notes/mobile-design-spec.md`（IA）、`design/notes/scale-architecture.md`（规模）。
 > 两端实现：Swift `ZephyrKit.ZephyrEngine`（protocol）、Kotlin `:core-engine` `ZephyrEngine`（interface）。各有 `MockEngine`（按 `mock-spec.md` 生成，同种子同结果）与 `CoreEngine`（包 UniFFI，来自 `core-mobile/`）。
 
@@ -232,6 +232,7 @@ v0.1 追加：`stale_token`（查询句柄已淘汰，UI 重新 queryNodes 即�
 - v0.16（2026-12-29）追加 §29：后台订阅更新后的重载条件（移植桌面 f157078f）——`SubscriptionDiff.contentChanged` / `isActive`（可选，UniFFI 默认 false），隧道运行中仅当（`isActive && contentChanged`）或重新生成的运行配置文本与当前不同才 `reloadConfig`；三端列。只追加，不改名。
 - v0.17（2026-12-29）追加 §30：§27 补充——sing-box 平台回调 C ABI（`zs_set_platform` / `zs_update_interfaces` / `zs_update_default_interface`），`zs_start` 的 `tun_fd` 经平台回调交给 sing-box（§27.c 第二步）。只追加，不改名。
 - v0.18（2027-01-01）追加 §27.i：§27.e 过渡期结束——vendor/zephyr 升到 Zephyr main `aba42c72`，core-mobile 接桌面 `zephyr-kernel` sing-box 渲染管线：`runtimeConfigFor` / `kernelCaps` / `singboxRendererAvailable` 落地，与 27.b / 27.e 草案的差异与已知限制。
+- v0.19（2027-01-01）追加 §27.j：sing-box 对真实订阅可用——`MobileCore.singboxResources` / `runtimeConfigForWith`（平台拉取 proxy-providers、RULE-SET、GEOIP / GEOSITE 规则集正文交回 core）、`KernelResource` / `KernelResourceKind` / `KernelResourceBody` / `KernelFile`、`RuntimeConfig.files`（附件由平台写进 `home_dir`）；sing-box 下 DNS 上游只用第一个（fallback 同理，渲染器仍拒绝则去掉），写进 `notes`。只追加，不改名。
 
 ## 13. v0.1 追加（2026-11-06 14:20，只追加不改名）
 采纳 iOS NOTES-K 的命名，两端照此：
@@ -1409,6 +1410,60 @@ kernelCaps(kind: KernelKind) -> KernelCaps
 |---|---|---|---|
 | 必须改动 | 无（绑定多了新类型 / 函数） | 无（`singboxRendererAvailable` 仍写死 false 时行为不变） | 无（core-ohos 多转发三个导出，`singboxRendererAvailable() == false`） |
 | 接入 | 同 C，仍受 PacketTunnel 内存门控 | `CoreEngine` 改用 `runtimeConfigFor`（`kernel` 取设置）、`singboxRendererAvailable` 接 core、`dropped` → `kernelUnsupportedNodes`；`zs_set_platform` → `zs_start(home, text, fd)`；`MihomoClient` TCP + Bearer 用 `controller.tcp` / `secret`；错误串沿用 `SingboxErrors` | 3.0 不上 |
+- MockEngine：无改动。
+
+### 27.j v0.19 追加（2027-01-01，sing-box 对真实订阅可用：外部资源由平台拉取、DNS 单上游、附件落盘，#1 #208，只追加）
+补 27.i "已知限制"的前两条。仍是 core 不联网 + 平台拉取（同 §22 `ruleProviders` / `compileRuleProvider` 的分工），渲染语义与安全审计仍全部来自桌面 `zephyr-kernel`。
+
+**新增接口**（UniFFI；core-ohos 一对一转发，两个方法都是 Promise；`Vec<u8>` 在 ArkTS 侧是 `Uint8Array`）：
+```
+enum KernelResourceKind { proxy_provider, rule_set }       // Swift / Kotlin：.proxyProvider / .ruleSet
+record KernelResource {
+  key: String,              // 稳定标识 "proxy-provider:<32 hex>" / "rule-set:<32 hex>"：订阅 id + 地址 + 格式 + detour 的 SHA-256 前 16 字节。
+                            // 同一订阅同一地址不变，可作平台缓存键；不含地址本身，可以进日志
+  kind: KernelResourceKind,
+  url: String,              // 完整地址（可能带订阅 token）：只在本机拉取，不进日志、不上传
+  mirrorUrl: String?,       // 同内容镜像（jsDelivr testingcf，同 GEOX_MIRROR）；只给 GitHub 上公开的 SagerNet/sing-geoip、SagerNet/sing-geosite、
+                            // MetaCubeX/meta-rules-dat（无 query）。其它地址 null
+  format: String,           // proxyProvider: "yaml"（mihomo provider 正文，原样）；ruleSet: "yaml" / "text"（mihomo rule-provider 正文）
+                            // 或 "srs"（sing-box 二进制）/ "json"（sing-box 源格式）
+  behavior: String?,        // yaml / text 规则集：domain / ipcidr / classical；其余 null
+  maxBytes: UInt64?,        // 订阅 size-limit；null = 无单项上限（全部正文合计 ≤ 128 MiB）。超限不要截断，交回会被拒
+  intervalSecs: UInt64,     // 刷新间隔建议（订阅 interval，缺省 86400）
+  detour: String?           // 订阅要求经这个策略下载（provider 的 proxy 字段）；内核起来前平台只能直连拉，只是提示
+}
+record KernelResourceBody { key: String, bytes: Bytes }
+record KernelFile { relativePath: String, bytes: Bytes }
+record RuntimeConfig { …27.i 的字段, files: [KernelFile] }     // mihomo 恒为空
+MobileCore.singboxResources(subscriptionId, RuntimeOptions) -> [KernelResource]
+MobileCore.runtimeConfigForWith(subscriptionId, RuntimeOptions, resources: [KernelResourceBody]) -> RuntimeConfig
+// runtimeConfigFor(id, o) == runtimeConfigForWith(id, o, [])，旧调用照常编译
+```
+- `singboxResources`：`options.kernel` 不是 `singbox` → 空表；本构建没有渲染器 → `kernel_unavailable`。列表 = 桌面管线两阶段的请求（`ProviderPlan::collect` 的 `requests`：proxy-providers 与 yaml / text 格式的 rule-providers；`PendingRules::requests`：srs / sing-box-json 规则集、`GEOIP` / `GEOSITE` 规则与 DNS `nameserver-policy` 里 `geosite:` 转出的 `.srs`，以及 MetaCubeX meta-rules-dat 的 mrs 规则集按桌面映射成的 `.srs`）。只列被规则 / 组实际引用的。列第二阶段时 provider 正文还没有：core 用最小占位正文走完第一阶段（规则集请求只取决于规则与 DNS 段，不取决于 provider 内容），占位不会进任何渲染结果。`options` 与随后的 `runtimeConfigForWith` 一致即可，key 与控制面端口 / secret 无关。
+- `GEOIP` / `GEOSITE` 的地址：桌面 submorph 固定用 `https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-<code>.srs`（`sing-geosite/rule-set/geosite-<name>.srs`），桌面审计要求规则集地址**恰好**等于它，不能来自配置，所以 core 不改地址，只给 `mirrorUrl`（`https://testingcf.jsdelivr.net/gh/SagerNet/sing-geoip@rule-set/geoip-<code>.srs`，2027-01-01 实测可达，与 raw 大小一致）。
+- `type: file` 的 provider：移动端没有对应文件 → `kernel_unsupported`。
+- `runtimeConfigForWith`：缺任何一项正文 → `kernel_unsupported`，`message` 列出缺的 **key**（不含地址）。多给的 key 忽略。正文校验全在桌面：proxy provider / yaml / text 规则按 mihomo 语法解析；`srs` 只认 `SRS` 魔数（完整性由 sing-box 在 `zs_start` 校验）；`json` 要有 `version` 与非空 `rules`；超 `maxBytes` 拒绝。provider 节点与 yaml / text 规则集被**内联**进 JSON；`srs` / `json` 规则集变成附件。
+- `files`：桌面 `AuditedConfig.files()`，路径 = JSON 里 `route.rule_set[].path`（`{"type":"local","path":"<sha256>.srs"}`），按桌面约定**相对内核工作目录**；core 保证是 `home_dir` 下的相对路径（非空、不以 `/` 开头、无 `.` / `..` 段；目前总是单层文件名，由 URL 与正文摘要派生，内容变了文件名就变）。
+
+**DNS（27.i 已知限制第一条）**：`kernel = singbox` 时 core 在交给桌面渲染器之前改写生效 DNS 设置——`nameservers` 多于一个只留第一个，`notes` 记 `dns: singbox uses first nameserver only`；生效 fallback（§23.a：旧默认按空）多于一个只留第一个（`dns: singbox uses first fallback only`），渲染器仍拒绝（实测：有任何 fallback 桌面都拒绝，`HostIssue::Protection`）则去掉 fallback 再渲染一次，`notes` 记 `dns: singbox ignores fallback`。这是移动端的**显式改写**，不是静默丢弃：平台应把 `notes` 打进日志，设置页可据此提示"sing-box 只用第一个 DNS"。默认 DNS 设置（两个 DoH）因此可以直接用 sing-box。订阅自己 `dns` 段里的多上游（如 `proxy-server-nameserver` 列表）不改写，仍按 27.i 失败。
+
+**平台接入顺序**（B / C；鸿蒙 3.0 不上）：
+1. `resources = core.singboxResources(id, options)`（`options.kernel = singbox`）。
+2. 对每项：按 `mirrorUrl ?? url` 拉（失败再试 `url`），超 `maxBytes` 即放弃该项；正文原样（不解压、不转码）。可按 `key` 缓存，`intervalSecs` 内复用。拉取走平台 HTTP（内核还没起来，直连）；任一项拿不到 → 不调 sing-box，按 `kernel_unsupported` 提示或用缓存。
+3. `cfg = core.runtimeConfigForWith(id, options, bodies)`。
+4. 把 `cfg.files` 逐个原子写到 `home_dir/<relativePath>`（`home_dir` = `zs_start` 的第一个参数，sing-box 专用持久目录，见 27.i）；旧附件可在成功启动后清理。
+5. `zs_set_platform(...)`（§30）→ `zs_start(home_dir, cfg.text, fd)`；热重载同样先写 `files` 再 `zs_reload(cfg.text)`（`zs_reload` 沿用 `zs_start` 的 `home_dir`）。
+- `mihomo-mobile`（A）：`zs_start` 把 `home_dir` 设为 sing-box filemanager 的基目录（相对路径按它解析，不依赖进程工作目录），并照旧 chdir；`zs_reload` 先切回 `home_dir` 再 `CheckConfig`。`zs_check` 没有 `home_dir` 参数，按进程工作目录解析相对路径——带 `files` 的配置请不要在首次 `zs_start` 前单独 `zs_check`。
+
+**仍不支持（桌面审计 `ProtectionLost`，core 照实失败，不写绕过桌面检查的改写；`message` 会点出是哪条规则、可能的原因）**：
+1. 节点没写 `udp: true`（mihomo 对 `ss` / `vmess` / `vless` / `trojan` / `socks5` 缺省不转发 UDP，UDP 改由后续规则决定）。桌面能保真的情形：这类节点只出现在非兜底规则的目标里、且目标的所有成员 UDP 能力一致——桌面把该规则限制为 `network: tcp`，UDP 落到后续规则（已实测可渲染）。不能保真：这类节点是 `MATCH` 兜底目标（sing-box 的 `final` 不能只接 TCP），或与支持 UDP 的成员混在同一个组里（组的 UDP 能力取决于运行时选中谁）。桌面渲染器没有提供相应选项；移动端不自行改写。出路：订阅给节点写 `udp: true`，或继续用 mihomo。
+2. DNS 为 fake-ip（移动端默认 `fakeIp: true`）时，要先解析域名的 IP 规则（`GEOIP,CN,DIRECT` 这类没写 `no-resolve` 的 `GEOIP` / `IP-CIDR` / IP 型 `RULE-SET`）：mihomo 会为它解析真实 IP，sing-box 渲染结果保证不了同样的顺序，桌面拒绝。写了 `no-resolve` 或关闭 fake-ip 后可用（已实测）。
+3. `RULE-SET` 指向 `.srs` / mrs 规则集时，桌面无法从二进制判定它是按域名还是按 IP 匹配，同样 `ProtectionLost`。
+
+| | iOS（B） | Android（C） | 鸿蒙（D） |
+|---|---|---|---|
+| 必须改动 | 无（绑定多了新类型 / 方法；`RuntimeConfig` 多 `files`） | 无（同左） | 无（core-ohos 多转发两个方法，生成器支持 `Vec<u8>`↔`Uint8Array`） |
+| 接入 | 同 C，仍受 PacketTunnel 内存门控；拉取在 App 进程做，`files` 与 JSON、secret 一起经 App Group 原子写给扩展 | 上面 1–5 步；`notes` 打日志；`kernel_unsupported` 的 message 原样进日志、UI 按 code 提示 | 3.0 不上 |
 - MockEngine：无改动。
 
 ## 28. v0.15 追加（2026-12-29，WebRTC 防泄漏，移植桌面 92b2d229，#1，只追加）

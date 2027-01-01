@@ -42,6 +42,8 @@ rquickjs = { version = "0.15", default-features = false, features = ["std"], opt
 zephyr-kernel = { path = "../vendor/zephyr/crates/kernel", default-features = false }
 # singbox：控制面 secret 的随机数（与 zephyr-core 已用的同一版本，不新增 crate）
 getrandom = { version = "0.4", optional = true }
+# singbox：§27.j 资源 key 的摘要（zephyr-kernel 已用的同一版本，不新增 crate）
+sha2 = { version = "0.11", optional = true }
 
 # rquickjs-sys 0.15 自带的绑定不含 iOS / Android / OpenHarmony 目标，这些目标用 bindgen 现生成（需要 libclang，见 contract §26.f）；
 # 主机（macOS / Linux x86_64 / aarch64）用自带绑定，本地与 CI core 任务不需要 libclang。
@@ -56,7 +58,7 @@ tempfile = "3"
 default = ["uniffi", "unlock", "script", "singbox"]
 uniffi = ["dep:uniffi", "zephyr-core/uniffi"]
 script = ["dep:clash-prism-script", "dep:rquickjs", "dep:rquickjs-sys"]
-singbox = ["zephyr-kernel/singbox", "dep:getrandom"]
+singbox = ["zephyr-kernel/singbox", "dep:getrandom", "dep:sha2"]
 unlock = ["dep:zephyr-unlock", "dep:reqwest", "dep:tokio", "dep:futures-util", "dep:webpki-root-certs"]
 
 [profile.release]

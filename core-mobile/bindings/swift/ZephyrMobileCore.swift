@@ -672,6 +672,24 @@ fileprivate struct FfiConverterString: FfiConverter {
     }
 }
 
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterData: FfiConverterRustBuffer {
+    typealias SwiftType = Data
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Data {
+        let len: Int32 = try readInt(&buf)
+        return Data(try readBytes(&buf, count: Int(len)))
+    }
+
+    public static func write(_ value: Data, into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        writeBytes(&buf, value)
+    }
+}
+
 
 
 
@@ -1074,8 +1092,15 @@ public protocol MobileCoreProtocol: AnyObject, Sendable {
     /**
      * 按 `options.kernel` 产出运行配置（契约 §27.e / §27.i）：mihomo → YAML + unix socket 控制面；
      * sing-box → 桌面 zephyr-kernel 渲染的 JSON + `127.0.0.1:<controllerPort>` 与本次随机 secret。平台按 `kernel` 调 zm_* 或 zs_*。
+     * sing-box 需要外部正文（§27.j：proxy-providers / 规则集）时请改用 `runtimeConfigForWith`；这里等于不带正文调用它。
      */
     func runtimeConfigFor(subscriptionId: String, options: RuntimeOptions) throws  -> RuntimeConfig
+    
+    /**
+     * 契约 §27.j：`runtimeConfigFor` + 平台按 `singboxResources` 拉到的正文。sing-box 缺任何一项 → kernel_unsupported，
+     * message 列出缺的 key（不含地址）；渲染结果的 `files` 由平台在 `zs_start` 前写进内核目录。mihomo 忽略 `resources`。
+     */
+    func runtimeConfigForWith(subscriptionId: String, options: RuntimeOptions, resources: [KernelResourceBody]) throws  -> RuntimeConfig
     
     /**
      * 该订阅里被运行配置原样保留的解析 / 嗅探相关键（契约 §23.c），只有键名。平台在 start / reload 时打一行 info 日志。
@@ -1093,6 +1118,13 @@ public protocol MobileCoreProtocol: AnyObject, Sendable {
      * 平台对每个间隔 > 0 的订阅调用（契约 §16.c / §16.g）。返回更新后的订阅。
      */
     func setSubscriptionAutoUpdate(id: String, hours: Int32) throws  -> Subscription
+    
+    /**
+     * 契约 §27.j：sing-box 渲染这份订阅需要、由平台在本机拉取的外部正文（proxy-providers、RULE-SET 规则集、
+     * GEOIP / GEOSITE 规则对应的 `.srs`）。`options` 与随后的 `runtimeConfigForWith` 相同；`options.kernel` 不是 sing-box → 空表。
+     * core 不联网；本构建没有 sing-box 渲染器 → kernel_unavailable。
+     */
+    func singboxResources(subscriptionId: String, options: RuntimeOptions) throws  -> [KernelResource]
     
     /**
      * 平台拉取用的完整 URL（不出现在 Subscription.url 里）。
@@ -1674,6 +1706,7 @@ open func runtimeConfig(subscriptionId: String, options: RuntimeOptions)throws  
     /**
      * 按 `options.kernel` 产出运行配置（契约 §27.e / §27.i）：mihomo → YAML + unix socket 控制面；
      * sing-box → 桌面 zephyr-kernel 渲染的 JSON + `127.0.0.1:<controllerPort>` 与本次随机 secret。平台按 `kernel` 调 zm_* 或 zs_*。
+     * sing-box 需要外部正文（§27.j：proxy-providers / 规则集）时请改用 `runtimeConfigForWith`；这里等于不带正文调用它。
      */
 open func runtimeConfigFor(subscriptionId: String, options: RuntimeOptions)throws  -> RuntimeConfig  {
     return try  FfiConverterTypeRuntimeConfig_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
@@ -1682,6 +1715,22 @@ open func runtimeConfigFor(subscriptionId: String, options: RuntimeOptions)throw
             self.uniffiCloneHandle(),
         FfiConverterString.lower(subscriptionId),
         FfiConverterTypeRuntimeOptions_lower(options),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 契约 §27.j：`runtimeConfigFor` + 平台按 `singboxResources` 拉到的正文。sing-box 缺任何一项 → kernel_unsupported，
+     * message 列出缺的 key（不含地址）；渲染结果的 `files` 由平台在 `zs_start` 前写进内核目录。mihomo 忽略 `resources`。
+     */
+open func runtimeConfigForWith(subscriptionId: String, options: RuntimeOptions, resources: [KernelResourceBody])throws  -> RuntimeConfig  {
+    return try  FfiConverterTypeRuntimeConfig_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config_for_with(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(subscriptionId),
+        FfiConverterTypeRuntimeOptions_lower(options),
+        FfiConverterSequenceTypeKernelResourceBody.lower(resources),uniffiCallStatus
     )
 })
 }
@@ -1724,6 +1773,22 @@ open func setSubscriptionAutoUpdate(id: String, hours: Int32)throws  -> Subscrip
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterInt32.lower(hours),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 契约 §27.j：sing-box 渲染这份订阅需要、由平台在本机拉取的外部正文（proxy-providers、RULE-SET 规则集、
+     * GEOIP / GEOSITE 规则对应的 `.srs`）。`options` 与随后的 `runtimeConfigForWith` 相同；`options.kernel` 不是 sing-box → 空表。
+     * core 不联网；本构建没有 sing-box 渲染器 → kernel_unavailable。
+     */
+open func singboxResources(subscriptionId: String, options: RuntimeOptions)throws  -> [KernelResource]  {
+    return try  FfiConverterSequenceTypeKernelResource.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_singbox_resources(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(subscriptionId),
+        FfiConverterTypeRuntimeOptions_lower(options),uniffiCallStatus
     )
 })
 }
@@ -3907,6 +3972,264 @@ public func FfiConverterTypeKernelCaps_lift(_ buf: RustBuffer) throws -> KernelC
 }
 
 
+/**
+ * 契约 §27.j：`RuntimeConfig.files` 的一项。
+ */
+public struct KernelFile: Equatable, Hashable {
+    /**
+     * 相对内核目录的路径（目前总是单层文件名，如 `<sha256>.srs`），不含 `..`、不以 `/` 开头
+     */
+    public var relativePath: String
+    public var bytes: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * 相对内核目录的路径（目前总是单层文件名，如 `<sha256>.srs`），不含 `..`、不以 `/` 开头
+         */relativePath: String, bytes: Data) {
+        self.relativePath = relativePath
+        self.bytes = bytes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension KernelFile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeKernelFile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> KernelFile {
+        return
+            try KernelFile(
+                relativePath: FfiConverterString.read(from: &buf), 
+                bytes: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: KernelFile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.relativePath, into: &buf)
+        FfiConverterData.write(value.bytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKernelFile_lift(_ buf: RustBuffer) throws -> KernelFile {
+    return try FfiConverterTypeKernelFile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeKernelFile_lower(_ value: KernelFile) -> RustBuffer {
+    return FfiConverterTypeKernelFile.lower(value)
+}
+
+
+/**
+ * 契约 §27.j：`singboxResources` 的一项。平台按 `mirrorUrl ?? url` 在本机拉取（失败再试 `url`），
+ * 把正文原样（不解压、不转码）经 `runtimeConfigForWith` 交回 core。
+ */
+public struct KernelResource: Equatable, Hashable {
+    /**
+     * 稳定标识（`proxy-provider:<hex>` / `rule-set:<hex>`，由订阅 id + 地址 + 格式 + detour 派生）：同一订阅、同一地址不变，
+     * 可作平台缓存键；不含地址本身，可以进日志。
+     */
+    public var key: String
+    public var kind: KernelResourceKind
+    /**
+     * 完整地址（可能含订阅 token）：只在本机用于拉取，不进日志、不上传
+     */
+    public var url: String
+    /**
+     * 国内可达的同内容镜像（目前只有 GitHub 上公开的 sing-geoip / sing-geosite / meta-rules-dat）；None = 只能用 `url`
+     */
+    public var mirrorUrl: String?
+    /**
+     * 正文格式：proxyProvider 为 `yaml`（mihomo provider 正文，原样交回）；ruleSet 为 `yaml` / `text`（mihomo rule-provider 正文）
+     * 或 `srs`（sing-box 二进制）/ `json`（sing-box 源格式）
+     */
+    public var format: String
+    /**
+     * `yaml` / `text` 规则集的 behavior：domain / ipcidr / classical；其余 None
+     */
+    public var behavior: String?
+    /**
+     * 正文字节上限（订阅 `size-limit`）；None = 无单项上限（全部正文合计仍不超过 128 MiB）。超限不要截断，交回会被拒
+     */
+    public var maxBytes: UInt64?
+    /**
+     * 建议的刷新间隔（秒，订阅 `interval`，默认 86400）
+     */
+    public var intervalSecs: UInt64
+    /**
+     * 订阅要求经这个策略 / 节点下载（`proxy` 字段）。内核启动前平台只能直连拉取；正文相同即可，detour 只是提示
+     */
+    public var detour: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * 稳定标识（`proxy-provider:<hex>` / `rule-set:<hex>`，由订阅 id + 地址 + 格式 + detour 派生）：同一订阅、同一地址不变，
+         * 可作平台缓存键；不含地址本身，可以进日志。
+         */key: String, kind: KernelResourceKind, 
+        /**
+         * 完整地址（可能含订阅 token）：只在本机用于拉取，不进日志、不上传
+         */url: String, 
+        /**
+         * 国内可达的同内容镜像（目前只有 GitHub 上公开的 sing-geoip / sing-geosite / meta-rules-dat）；None = 只能用 `url`
+         */mirrorUrl: String?, 
+        /**
+         * 正文格式：proxyProvider 为 `yaml`（mihomo provider 正文，原样交回）；ruleSet 为 `yaml` / `text`（mihomo rule-provider 正文）
+         * 或 `srs`（sing-box 二进制）/ `json`（sing-box 源格式）
+         */format: String, 
+        /**
+         * `yaml` / `text` 规则集的 behavior：domain / ipcidr / classical；其余 None
+         */behavior: String?, 
+        /**
+         * 正文字节上限（订阅 `size-limit`）；None = 无单项上限（全部正文合计仍不超过 128 MiB）。超限不要截断，交回会被拒
+         */maxBytes: UInt64?, 
+        /**
+         * 建议的刷新间隔（秒，订阅 `interval`，默认 86400）
+         */intervalSecs: UInt64, 
+        /**
+         * 订阅要求经这个策略 / 节点下载（`proxy` 字段）。内核启动前平台只能直连拉取；正文相同即可，detour 只是提示
+         */detour: String?) {
+        self.key = key
+        self.kind = kind
+        self.url = url
+        self.mirrorUrl = mirrorUrl
+        self.format = format
+        self.behavior = behavior
+        self.maxBytes = maxBytes
+        self.intervalSecs = intervalSecs
+        self.detour = detour
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension KernelResource: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeKernelResource: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> KernelResource {
+        return
+            try KernelResource(
+                key: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterTypeKernelResourceKind.read(from: &buf), 
+                url: FfiConverterString.read(from: &buf), 
+                mirrorUrl: FfiConverterOptionString.read(from: &buf), 
+                format: FfiConverterString.read(from: &buf), 
+                behavior: FfiConverterOptionString.read(from: &buf), 
+                maxBytes: FfiConverterOptionUInt64.read(from: &buf), 
+                intervalSecs: FfiConverterUInt64.read(from: &buf), 
+                detour: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: KernelResource, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.key, into: &buf)
+        FfiConverterTypeKernelResourceKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.url, into: &buf)
+        FfiConverterOptionString.write(value.mirrorUrl, into: &buf)
+        FfiConverterString.write(value.format, into: &buf)
+        FfiConverterOptionString.write(value.behavior, into: &buf)
+        FfiConverterOptionUInt64.write(value.maxBytes, into: &buf)
+        FfiConverterUInt64.write(value.intervalSecs, into: &buf)
+        FfiConverterOptionString.write(value.detour, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKernelResource_lift(_ buf: RustBuffer) throws -> KernelResource {
+    return try FfiConverterTypeKernelResource.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeKernelResource_lower(_ value: KernelResource) -> RustBuffer {
+    return FfiConverterTypeKernelResource.lower(value)
+}
+
+
+/**
+ * 契约 §27.j：平台拉到的一项正文，`key` 取自 `KernelResource.key`。
+ */
+public struct KernelResourceBody: Equatable, Hashable {
+    public var key: String
+    public var bytes: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(key: String, bytes: Data) {
+        self.key = key
+        self.bytes = bytes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension KernelResourceBody: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeKernelResourceBody: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> KernelResourceBody {
+        return
+            try KernelResourceBody(
+                key: FfiConverterString.read(from: &buf), 
+                bytes: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: KernelResourceBody, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.key, into: &buf)
+        FfiConverterData.write(value.bytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKernelResourceBody_lift(_ buf: RustBuffer) throws -> KernelResourceBody {
+    return try FfiConverterTypeKernelResourceBody.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeKernelResourceBody_lower(_ value: KernelResourceBody) -> RustBuffer {
+    return FfiConverterTypeKernelResourceBody.lower(value)
+}
+
+
 public struct LatencySample: Equatable, Hashable {
     public var id: UInt64
     /**
@@ -5466,16 +5789,26 @@ public struct RuntimeConfig: Equatable, Hashable {
     public var controller: ControllerEndpoint
     public var dropped: [DroppedNode]
     public var notes: [String]
+    /**
+     * 契约 §27.j：渲染结果引用的附件（规则集正文等）。平台在 `zs_start` 前逐个写进内核目录（`zs_start` 的 home_dir）下的
+     * `relativePath`；JSON 里就是这个相对路径（与桌面一致：相对内核工作目录）。mihomo 恒为空。
+     */
+    public var files: [KernelFile]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(kernel: KernelKind, format: ConfigFormat, text: String, controller: ControllerEndpoint, dropped: [DroppedNode], notes: [String]) {
+    public init(kernel: KernelKind, format: ConfigFormat, text: String, controller: ControllerEndpoint, dropped: [DroppedNode], notes: [String], 
+        /**
+         * 契约 §27.j：渲染结果引用的附件（规则集正文等）。平台在 `zs_start` 前逐个写进内核目录（`zs_start` 的 home_dir）下的
+         * `relativePath`；JSON 里就是这个相对路径（与桌面一致：相对内核工作目录）。mihomo 恒为空。
+         */files: [KernelFile]) {
         self.kernel = kernel
         self.format = format
         self.text = text
         self.controller = controller
         self.dropped = dropped
         self.notes = notes
+        self.files = files
     }
 
     
@@ -5499,7 +5832,8 @@ public struct FfiConverterTypeRuntimeConfig: FfiConverterRustBuffer {
                 text: FfiConverterString.read(from: &buf), 
                 controller: FfiConverterTypeControllerEndpoint.read(from: &buf), 
                 dropped: FfiConverterSequenceTypeDroppedNode.read(from: &buf), 
-                notes: FfiConverterSequenceString.read(from: &buf)
+                notes: FfiConverterSequenceString.read(from: &buf), 
+                files: FfiConverterSequenceTypeKernelFile.read(from: &buf)
         )
     }
 
@@ -5510,6 +5844,7 @@ public struct FfiConverterTypeRuntimeConfig: FfiConverterRustBuffer {
         FfiConverterTypeControllerEndpoint.write(value.controller, into: &buf)
         FfiConverterSequenceTypeDroppedNode.write(value.dropped, into: &buf)
         FfiConverterSequenceString.write(value.notes, into: &buf)
+        FfiConverterSequenceTypeKernelFile.write(value.files, into: &buf)
     }
 }
 
@@ -7347,6 +7682,81 @@ public func FfiConverterTypeKernelKind_lift(_ buf: RustBuffer) throws -> KernelK
 #endif
 @Sendable public func FfiConverterTypeKernelKind_lower(_ value: KernelKind) -> RustBuffer {
     return FfiConverterTypeKernelKind.lower(value)
+}
+
+
+
+/**
+ * 契约 §27.j：sing-box 渲染需要的外部正文种类。
+ */
+
+public enum KernelResourceKind: Equatable, Hashable {
+    
+    /**
+     * `proxy-providers` 的节点列表
+     */
+    case proxyProvider
+    /**
+     * 规则集：`RULE-SET` 引用的 rule-providers，以及 `GEOIP` / `GEOSITE` 规则对应的 sing-box `.srs`
+     */
+    case ruleSet
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension KernelResourceKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeKernelResourceKind: FfiConverterRustBuffer {
+    typealias SwiftType = KernelResourceKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> KernelResourceKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .proxyProvider
+        
+        case 2: return .ruleSet
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: KernelResourceKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .proxyProvider:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .ruleSet:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKernelResourceKind_lift(_ buf: RustBuffer) throws -> KernelResourceKind {
+    return try FfiConverterTypeKernelResourceKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeKernelResourceKind_lower(_ value: KernelResourceKind) -> RustBuffer {
+    return FfiConverterTypeKernelResourceKind.lower(value)
 }
 
 
@@ -9369,6 +9779,81 @@ fileprivate struct FfiConverterSequenceTypeImportItem: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeKernelFile: FfiConverterRustBuffer {
+    typealias SwiftType = [KernelFile]
+
+    public static func write(_ value: [KernelFile], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeKernelFile.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [KernelFile] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [KernelFile]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeKernelFile.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeKernelResource: FfiConverterRustBuffer {
+    typealias SwiftType = [KernelResource]
+
+    public static func write(_ value: [KernelResource], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeKernelResource.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [KernelResource] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [KernelResource]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeKernelResource.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeKernelResourceBody: FfiConverterRustBuffer {
+    typealias SwiftType = [KernelResourceBody]
+
+    public static func write(_ value: [KernelResourceBody], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeKernelResourceBody.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [KernelResourceBody] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [KernelResourceBody]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeKernelResourceBody.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeLatencySample: FfiConverterRustBuffer {
     typealias SwiftType = [LatencySample]
 
@@ -10060,7 +10545,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config() != 63904) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_for() != 1502) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_for() != 45403) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_for_with() != 18426) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_notes() != 8216) {
@@ -10070,6 +10558,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_set_subscription_auto_update() != 4402) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_singbox_resources() != 12497) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_subscription_fetch_url() != 35689) {

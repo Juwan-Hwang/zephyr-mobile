@@ -3,8 +3,9 @@ package main
 // sing-box 的 C 导出（契约 §27.c），与 zm_* 并列、同一个库。返回的 char* 一律由调用方 zm_free。
 //
 //	char* zs_version(void)                                                   // "sing-box 1.14.13"；没编进来 = ""
-//	char* zs_check(const char* config_json)                                  // NULL = 通过，否则错误串
-//	char* zs_start(const char* home_dir, const char* config_json, int tun_fd) // NULL = 成功；tun_fd < 0 = 不接 TUN
+//	char* zs_check(const char* config_json)                                  // NULL = 通过，否则错误串；相对路径按进程工作目录解析
+//	char* zs_start(const char* home_dir, const char* config_json, int tun_fd) // NULL = 成功；tun_fd < 0 = 不接 TUN；
+//	                                                                         // 配置里的相对路径（§27.j RuntimeConfig.files）相对 home_dir
 //	char* zs_reload(const char* config_json)                                 // 停 + 起（断开现有连接）
 //	void  zs_stop(void)
 //	int   zs_running(void)
