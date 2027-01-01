@@ -28,6 +28,8 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
     let singboxResources = SingboxResources()
     /// §27.e ①：最近一次 sing-box 渲染剔除的节点名（用 `locked` 读写）；写 mihomo 配置时清空。
     var singboxDropped: Set<String> = []
+    /// 每次 writeTunnelConfig +1（用 `locked`）；渲染完成时已有更新的写入开始 → 本次不落盘，避免旧内核的配置 / 标记盖掉新的。
+    var configGeneration: UInt64 = 0
     private let lock = NSLock()
 
     // 受 lock 保护
@@ -1238,12 +1240,19 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
     public func writeTunnelConfig(to url: URL, controllerSocket: String) async throws {
         guard let c = core else { throw ZephyrError(code: .notRunning, message: "core unavailable") }
         // §27：选了 sing-box 且本构建可选 → 写 singbox/config.json（附件同目录），标记 core/kernel = singbox，扩展据此走 zs_*。
+        let gen = locked { () -> UInt64 in configGeneration &+= 1; return configGeneration }
+        let isCurrent: @Sendable () -> Bool = { [weak self] in self?.locked { self?.configGeneration == gen } ?? false }
         let settings = await currentSettings()
         if await effectiveKernel(settings) == .singbox {
-            let cfg = try await writeSingboxTunnelConfig(to: CoreEngine.singboxConfigURL(configURL: url), controllerSocket: controllerSocket,
-                                                         resources: singboxResources)
-            try CoreEngine.writeKernelMarker(.singbox, configURL: url)
-            locked { singboxDropped = Set(cfg.dropped) }
+            do {
+                let cfg = try await writeSingboxTunnelConfig(to: CoreEngine.singboxConfigURL(configURL: url), controllerSocket: controllerSocket,
+                                                             resources: singboxResources, shouldCommit: isCurrent)
+                guard isCurrent() else { return }
+                try CoreEngine.writeKernelMarker(.singbox, configURL: url)
+                locked { singboxDropped = Set(cfg.dropped) }
+            } catch is StaleConfigWrite {
+                return
+            }
             return
         }
         if settings?.kernel == .singbox { appLog(.warning, "sing-box is not available in this build, using mihomo") }
@@ -1253,6 +1262,7 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
         try FileManager.default.createDirectory(at: kernelHome, withIntermediateDirectories: true)
         await seedKernelGeodata(kernelHome: kernelHome)
         let (id, yaml) = try await generateTunnelConfig(c, controllerSocket: controllerSocket, kernelHome: kernelHome)
+        guard isCurrent() else { return }
         try Data(yaml.utf8).write(to: url, options: .atomic)
         try CoreEngine.writeKernelMarker(.mihomo, configURL: url)
         locked { singboxDropped = [] }
@@ -1451,23 +1461,27 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
             throw ZephyrError(code: .internal, message: "invalid settings value")
         }
         let old = loadSettings()
-        do {
-            try FileManager.default.createDirectory(at: settingsURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try SharedJSON.encoder.encode(patch).write(to: settingsURL, options: .atomic)
-        } catch {
-            throw ZephyrError(code: .storageFull, message: "\(error)")
-        }
-        let watchers = locked { () -> [AsyncStream<ZephyrKit.Settings>.Continuation] in
-            cachedSettings = patch
-            return Array(settingsWatchers.values)
-        }
-        for w in watchers { w.yield(patch) }
+        try persistSettings(patch)
         if old.latencyTtlHours != patch.latencyTtlHours {
             core?.setLatencyTtlHours(hours: UInt32(max(1, patch.latencyTtlHours)))
         }
         // §27.a：换内核 = 重连（不热切换）；否则影响运行配置的字段变了：隧道运行中热重载。
         if let t = tunnel, old.kernel != patch.kernel {
-            await reconnectForKernelChange(t)
+            let before = await t.currentStatus()
+            do {
+                try await reconnectForKernelChange(t)
+            } catch {
+                // 换不过去（如 kernel_unsupported）：设置退回原内核，配置写回原内核；原来连着而现在断了就用原内核重连。
+                // 错误交给调用方（设置页横幅 + 回滚）。
+                var back = patch
+                back.kernel = old.kernel
+                try? persistSettings(back)
+                try? await writeTunnelConfig(to: t.configURL, controllerSocket: t.controllerSocketPath)
+                if before == .connected || before == .connecting, await t.currentStatus() == .disconnected {
+                    try? await liveConnect(t)
+                }
+                throw error
+            }
         } else if let t = tunnel, CoreEngine.affectsRuntime(old, patch) {
             await reloadTunnelIfRunning(t)
         }
@@ -1476,6 +1490,21 @@ public final class CoreEngine: ZephyrEngine, @unchecked Sendable {
             await t.applyOnDemand(onDemand: patch.onDemand, trustedNetworks: patch.trustedWifi,
                                   disconnectOnTrusted: patch.disconnectOnTrusted, create: false)
         }
+    }
+
+    /// 落盘并推给 settings() 的订阅方。
+    func persistSettings(_ s: ZephyrKit.Settings) throws {
+        do {
+            try FileManager.default.createDirectory(at: settingsURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try SharedJSON.encoder.encode(s).write(to: settingsURL, options: .atomic)
+        } catch {
+            throw ZephyrError(code: .storageFull, message: "\(error)")
+        }
+        let watchers = locked { () -> [AsyncStream<ZephyrKit.Settings>.Continuation] in
+            cachedSettings = s
+            return Array(settingsWatchers.values)
+        }
+        for w in watchers { w.yield(s) }
     }
 
     static func affectsRuntime(_ a: ZephyrKit.Settings, _ b: ZephyrKit.Settings) -> Bool {

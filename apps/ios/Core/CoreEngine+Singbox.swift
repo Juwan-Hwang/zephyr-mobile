@@ -103,11 +103,14 @@ extension CoreEngine {
     /// 生成并原子写给扩展：附件与 `configURL`（如 App Group/singbox/config.json）同目录；先写附件、后写 JSON（§27.j ④）。
     /// JSON 里有控制面 secret：文件仅本机可读。
     @discardableResult
+    /// `shouldCommit` 在写 JSON 前再问一次：已有更新的写入开始 → 抛 `StaleConfigWrite`，不落盘。
     func writeSingboxTunnelConfig(to configURL: URL, controllerSocket: String, resources: SingboxResources,
-                                  fetch: @escaping @Sendable (URL, UInt64) async throws -> Data = SingboxResources.httpFetch) async throws -> SingboxTunnelConfig {
+                                  fetch: @escaping @Sendable (URL, UInt64) async throws -> Data = SingboxResources.httpFetch,
+                                  shouldCommit: @Sendable () -> Bool = { true }) async throws -> SingboxTunnelConfig {
         let home = configURL.deletingLastPathComponent()
         let cfg = try await singboxTunnelConfig(home: home, controllerSocket: controllerSocket, resources: resources, fetch: fetch)
         try Task.checkCancellation()
+        guard shouldCommit() else { throw StaleConfigWrite() }
         try Data(cfg.json.utf8).write(to: configURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: configURL.path)
         return cfg
@@ -135,19 +138,24 @@ extension CoreEngine {
     }
 
     /// §27.a：改了内核 = 停当前内核再用新配置起（不热切换）。未连接只重写配置，下次连接生效。
-    func reconnectForKernelChange(_ t: any TunnelPort) async {
+    /// 停不下来、新配置渲染失败（如 kernel_unsupported）或起不来都抛给调用方。
+    func reconnectForKernelChange(_ t: any TunnelPort) async throws {
         let st = await t.currentStatus()
         guard st == .connected || st == .connecting else {
-            try? await writeTunnelConfig(to: t.configURL, controllerSocket: t.controllerSocketPath)
+            try await writeTunnelConfig(to: t.configURL, controllerSocket: t.controllerSocketPath)
             return
         }
+        // 先渲染新配置：渲染不了就不动现有连接。
+        try await writeTunnelConfig(to: t.configURL, controllerSocket: t.controllerSocketPath)
         appLog(.info, "kernel changed: reconnecting")
-        try? await t.stop()
-        for _ in 0..<20 {
-            if await t.currentStatus() == .disconnected { break }
+        try await t.stop()
+        var stopped = false
+        for _ in 0..<40 {
+            if await t.currentStatus() == .disconnected { stopped = true; break }
             try? await Task.sleep(nanoseconds: 250_000_000)
         }
-        try? await liveConnect(t)
+        guard stopped else { throw ZephyrError(code: .internal, message: "tunnel did not stop for kernel change") }
+        try await liveConnect(t)
     }
 
     /// §27.i ⑤：`kernel_unsupported` / `kernel_unavailable` 在 `MobileError.Invalid` 的消息里，按子串映射成 §27.f 的 ErrorCode。
@@ -185,3 +193,6 @@ final class RunningEndpointCache: @unchecked Sendable {
         return v
     }
 }
+
+/// 渲染期间已有更新的 writeTunnelConfig 开始：本次结果作废（不是错误，调用方静默返回）。
+struct StaleConfigWrite: Error {}

@@ -193,12 +193,15 @@ final class MihomoBridge: @unchecked Sendable {
 
     /// 注册平台回调（§30.a）后用 utun fd 起 sing-box。iOS 上扩展自己的 socket 本就不进隧道，protect 直接返回 0；
     /// 不识别连接所属应用（find_owner = NULL）。fd 归平台（§30.c：Go 用 dup 的副本）。
-    func startSingbox(homeDir: String, config: String, tunFD: Int32) throws {
+    /// `interfacesJSON` / `defaultInterface`：§30.b 的首次推送（zs_set_platform 之后、zs_start 之前）。
+    func startSingbox(homeDir: String, config: String, tunFD: Int32, interfacesJSON: String,
+                      defaultInterface: PlatformInterfaces.Default) throws {
         guard !homeDir.isEmpty, !config.isEmpty else { throw BridgeError.invalidArgument }
         lock.lock(); defer { lock.unlock() }
         guard !running else { throw BridgeError.alreadyRunning }
         #if MIHOMO_LINKED
         if let err = Self.take(zs_set_platform({ _, _ in 0 }, nil, nil)) { throw BridgeError.core(message: err) }
+        Self.pushNetwork(interfacesJSON, defaultInterface)
         let err = homeDir.withCString { ph in config.withCString { pc in
             Self.take(zs_start(UnsafeMutablePointer(mutating: ph), UnsafeMutablePointer(mutating: pc), tunFD))
         } }
@@ -227,6 +230,28 @@ final class MihomoBridge: @unchecked Sendable {
         #endif
         config = newConfig
     }
+
+    /// §30.b：底层网络变了（NWPathMonitor）→ 先推网卡列表再推默认网卡。sing-box 没在跑时不推。返回错误串（nil = 成功）。
+    @discardableResult
+    func updateSingboxNetwork(interfacesJSON: String, defaultInterface: PlatformInterfaces.Default) -> String? {
+        guard runningKernel == .singbox else { return nil }
+        #if MIHOMO_LINKED
+        return Self.pushNetwork(interfacesJSON, defaultInterface)
+        #else
+        return nil
+        #endif
+    }
+
+    #if MIHOMO_LINKED
+    @discardableResult
+    private static func pushNetwork(_ json: String, _ d: PlatformInterfaces.Default) -> String? {
+        let a = call1(json, zs_update_interfaces)
+        let b = d.name.withCString { pn in
+            take(zs_update_default_interface(UnsafeMutablePointer(mutating: pn), d.index, d.expensive ? 1 : 0, d.constrained ? 1 : 0))
+        }
+        return a ?? b
+    }
+    #endif
 
     // MARK: 运行时
 
