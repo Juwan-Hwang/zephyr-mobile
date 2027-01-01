@@ -158,6 +158,10 @@ object SubscriptionFetcher {
         }
     }
 
+    /** Raw body (sing-box resources, §27.j), at most [maxBytes]; same request rules as [fetch], no UTF-8 check. */
+    fun fetchBytes(url: String, o: Options, maxBytes: Long): ByteArray =
+        request(url, o).use { resp -> readCapped(resp.body, maxBytes, resp.deadline, o.clock) }
+
     /**
      * Streams a binary file (geosite / geoip .dat) to [dest] through a temp file; on any failure the old file stays
      * (contract §14.v). Same rules as [fetch] (§16.i: GEO URLs come from subscriptions).

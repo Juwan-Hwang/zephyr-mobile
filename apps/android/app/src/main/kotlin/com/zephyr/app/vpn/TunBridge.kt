@@ -138,10 +138,13 @@ interface TunBridge {
         private var platform: SingboxPlatform? = null
         private var pusher: SingboxNetworkPusher? = null
 
+        /** sing-box's own persistent home_dir (rule-set files from `RuntimeConfig.files` live here); never mihomo's. */
+        private fun singboxHome(): java.io.File = java.io.File(controllerSocket(service).parentFile!!, "singbox").apply { mkdirs() }
+
         override suspend fun preflight(): ZephyrError? {
             if (!Mihomo.available) return kernelError(Mihomo.LIB_MISSING)
             if (Mihomo.singboxVersion.isNullOrEmpty()) return SingboxErrors.error("kernel_unavailable: sing-box is not in this build")
-            return configCheck { engine.singboxRuntimeConfig(null, settings, mode) }
+            return configCheck { engine.singboxRuntimeConfig(null, settings, mode, singboxHome())?.json }
         }
 
         override suspend fun attach(fd: ParcelFileDescriptor): ZephyrError? {
@@ -150,23 +153,26 @@ interface TunBridge {
         }
 
         private suspend fun start(fd: ParcelFileDescriptor): ZephyrError? {
-            var cfg: String? = null
-            configCheck { engine.singboxRuntimeConfig(fd.fd, settings, mode).also { cfg = it } }?.let { return it }
-            val config = cfg!!
-            val home = controllerSocket(service).parentFile!!.path
+            val home = singboxHome()
+            var rendered: CoreEngine.SingboxConfig? = null // files are already under [home] (§27.j: written before zs_start)
+            configCheck { engine.singboxRuntimeConfig(fd.fd, settings, mode, home).also { rendered = it }?.json }?.let { return it }
+            val config = rendered!!.json
             Mihomo.setMemoryLimit(MEMORY_LIMIT)
             val err = withContext(Dispatchers.IO) {
                 val p = SingboxPlatform(service).also { platform = it }
                 Mihomo.setSingboxPlatform(p)
-                    ?: run { pusher = SingboxNetworkPusher(service, Sink).also { it.start() }; Mihomo.singboxStart(home, config, fd.fd) }
+                    ?: run { pusher = SingboxNetworkPusher(service, Sink).also { it.start() }; Mihomo.singboxStart(home.path, config, fd.fd) }
             }
             if (err != null) { release(); return SingboxErrors.error(err) }
+            // §27.d: sing-box's clash_api is loopback TCP + Bearer; the app's LivePort dials this endpoint while it runs.
+            com.zephyr.engine.core.ActiveController.singbox = rendered!!.controller
             engine.tunnelStarted()
             loaded.record(config)
             engine.reloader = { onlyIfChanged ->
                 val s = engine.settings().first(); val m = engine.connectionState().first().mode
                 // zs_reload keeps the tun fd of zs_start (§30.b ④).
-                reloadWith(engine.singboxRuntimeConfig(fd.fd, s, m)) { json ->
+                // Files first (written inside singboxRuntimeConfig), then zs_reload.
+                reloadWith(engine.singboxRuntimeConfig(fd.fd, s, m, home)?.json) { json ->
                     when (val o = loaded.reload(json, onlyIfChanged) { withContext(Dispatchers.IO) { Mihomo.singboxReload(it) } }) {
                         LoadedConfig.Outcome.Skipped -> null
                         LoadedConfig.Outcome.Reloaded -> null
