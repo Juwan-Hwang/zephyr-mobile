@@ -1067,8 +1067,15 @@ public protocol MobileCoreProtocol: AnyObject, Sendable {
     
     /**
      * 嵌入式 mihomo 的运行时配置（zm_start / zm_reload 的输入）：该订阅正文 + Zephyr 设置。
+     * 只产出 mihomo YAML（§27.e）：`options.kernel = singbox` 时返回 kernel_unsupported，改调 `runtime_config_for`。
      */
     func runtimeConfig(subscriptionId: String, options: RuntimeOptions) throws  -> String
+    
+    /**
+     * 按 `options.kernel` 产出运行配置（契约 §27.e / §27.i）：mihomo → YAML + unix socket 控制面；
+     * sing-box → 桌面 zephyr-kernel 渲染的 JSON + `127.0.0.1:<controllerPort>` 与本次随机 secret。平台按 `kernel` 调 zm_* 或 zs_*。
+     */
+    func runtimeConfigFor(subscriptionId: String, options: RuntimeOptions) throws  -> RuntimeConfig
     
     /**
      * 该订阅里被运行配置原样保留的解析 / 嗅探相关键（契约 §23.c），只有键名。平台在 start / reload 时打一行 info 日志。
@@ -1651,11 +1658,27 @@ open func ruleStats() -> RuleStats  {
     
     /**
      * 嵌入式 mihomo 的运行时配置（zm_start / zm_reload 的输入）：该订阅正文 + Zephyr 设置。
+     * 只产出 mihomo YAML（§27.e）：`options.kernel = singbox` 时返回 kernel_unsupported，改调 `runtime_config_for`。
      */
 open func runtimeConfig(subscriptionId: String, options: RuntimeOptions)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
         uniffiCallStatus in
     uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(subscriptionId),
+        FfiConverterTypeRuntimeOptions_lower(options),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 按 `options.kernel` 产出运行配置（契约 §27.e / §27.i）：mihomo → YAML + unix socket 控制面；
+     * sing-box → 桌面 zephyr-kernel 渲染的 JSON + `127.0.0.1:<controllerPort>` 与本次随机 secret。平台按 `kernel` 调 zm_* 或 zs_*。
+     */
+open func runtimeConfigFor(subscriptionId: String, options: RuntimeOptions)throws  -> RuntimeConfig  {
+    return try  FfiConverterTypeRuntimeConfig_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config_for(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(subscriptionId),
         FfiConverterTypeRuntimeOptions_lower(options),uniffiCallStatus
@@ -2796,6 +2819,79 @@ public func FfiConverterTypeConnectionInfo_lift(_ buf: RustBuffer) throws -> Con
 }
 
 
+/**
+ * 契约 §27.e：mihomo 只有 `unix_path`；sing-box 只有 `tcp` + `secret`。
+ */
+public struct ControllerEndpoint: Equatable, Hashable {
+    public var unixPath: String?
+    /**
+     * `"127.0.0.1:<port>"`
+     */
+    public var tcp: String?
+    /**
+     * `Authorization: Bearer <secret>`
+     */
+    public var secret: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(unixPath: String?, 
+        /**
+         * `"127.0.0.1:<port>"`
+         */tcp: String?, 
+        /**
+         * `Authorization: Bearer <secret>`
+         */secret: String?) {
+        self.unixPath = unixPath
+        self.tcp = tcp
+        self.secret = secret
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ControllerEndpoint: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeControllerEndpoint: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ControllerEndpoint {
+        return
+            try ControllerEndpoint(
+                unixPath: FfiConverterOptionString.read(from: &buf), 
+                tcp: FfiConverterOptionString.read(from: &buf), 
+                secret: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ControllerEndpoint, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.unixPath, into: &buf)
+        FfiConverterOptionString.write(value.tcp, into: &buf)
+        FfiConverterOptionString.write(value.secret, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeControllerEndpoint_lift(_ buf: RustBuffer) throws -> ControllerEndpoint {
+    return try FfiConverterTypeControllerEndpoint.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeControllerEndpoint_lower(_ value: ControllerEndpoint) -> RustBuffer {
+    return FfiConverterTypeControllerEndpoint.lower(value)
+}
+
+
 public struct DnsConfig: Equatable, Hashable {
     public var fakeIp: Bool
     public var nameservers: [String]
@@ -2855,6 +2951,73 @@ public func FfiConverterTypeDnsConfig_lift(_ buf: RustBuffer) throws -> DnsConfi
 #endif
 @Sendable public func FfiConverterTypeDnsConfig_lower(_ value: DnsConfig) -> RustBuffer {
     return FfiConverterTypeDnsConfig.lower(value)
+}
+
+
+/**
+ * 契约 §27.e ①：渲染时剔除的节点。字段 `node_type` 即契约里的 `type`（`type` 是 Rust 关键字，记录字段用 node_type，平台侧为 nodeType）。
+ */
+public struct DroppedNode: Equatable, Hashable {
+    public var name: String
+    public var nodeType: String
+    /**
+     * 恒为 "kernel_unsupported"
+     */
+    public var reason: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, nodeType: String, 
+        /**
+         * 恒为 "kernel_unsupported"
+         */reason: String) {
+        self.name = name
+        self.nodeType = nodeType
+        self.reason = reason
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DroppedNode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDroppedNode: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DroppedNode {
+        return
+            try DroppedNode(
+                name: FfiConverterString.read(from: &buf), 
+                nodeType: FfiConverterString.read(from: &buf), 
+                reason: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DroppedNode, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.nodeType, into: &buf)
+        FfiConverterString.write(value.reason, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDroppedNode_lift(_ buf: RustBuffer) throws -> DroppedNode {
+    return try FfiConverterTypeDroppedNode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDroppedNode_lower(_ value: DroppedNode) -> RustBuffer {
+    return FfiConverterTypeDroppedNode.lower(value)
 }
 
 
@@ -3648,6 +3811,99 @@ public func FfiConverterTypeImportPayload_lift(_ buf: RustBuffer) throws -> Impo
 #endif
 @Sendable public func FfiConverterTypeImportPayload_lower(_ value: ImportPayload) -> RustBuffer {
     return FfiConverterTypeImportPayload.lower(value)
+}
+
+
+/**
+ * 契约 §27.b：桌面 `zephyr_kernel::KernelCaps` 中移动端用到的字段。
+ */
+public struct KernelCaps: Equatable, Hashable {
+    public var kind: KernelKind
+    public var reloadIsDisruptive: Bool
+    public var runtimeModeSwitch: Bool
+    /**
+     * mihomo 写法：select / url-test / fallback / load-balance / relay / smart
+     */
+    public var groupKinds: [String]
+    public var proxyProvidersApi: Bool
+    public var rulesView: KernelRulesView
+    public var geodata: KernelGeodata
+    /**
+     * 该内核跑不了的 canonical 节点 type（桌面表；sing-box 为空表 = 按订阅逐次判定，见 `RuntimeConfig.dropped`）
+     */
+    public var unsupportedNodeTypes: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: KernelKind, reloadIsDisruptive: Bool, runtimeModeSwitch: Bool, 
+        /**
+         * mihomo 写法：select / url-test / fallback / load-balance / relay / smart
+         */groupKinds: [String], proxyProvidersApi: Bool, rulesView: KernelRulesView, geodata: KernelGeodata, 
+        /**
+         * 该内核跑不了的 canonical 节点 type（桌面表；sing-box 为空表 = 按订阅逐次判定，见 `RuntimeConfig.dropped`）
+         */unsupportedNodeTypes: [String]) {
+        self.kind = kind
+        self.reloadIsDisruptive = reloadIsDisruptive
+        self.runtimeModeSwitch = runtimeModeSwitch
+        self.groupKinds = groupKinds
+        self.proxyProvidersApi = proxyProvidersApi
+        self.rulesView = rulesView
+        self.geodata = geodata
+        self.unsupportedNodeTypes = unsupportedNodeTypes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension KernelCaps: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeKernelCaps: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> KernelCaps {
+        return
+            try KernelCaps(
+                kind: FfiConverterTypeKernelKind.read(from: &buf), 
+                reloadIsDisruptive: FfiConverterBool.read(from: &buf), 
+                runtimeModeSwitch: FfiConverterBool.read(from: &buf), 
+                groupKinds: FfiConverterSequenceString.read(from: &buf), 
+                proxyProvidersApi: FfiConverterBool.read(from: &buf), 
+                rulesView: FfiConverterTypeKernelRulesView.read(from: &buf), 
+                geodata: FfiConverterTypeKernelGeodata.read(from: &buf), 
+                unsupportedNodeTypes: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: KernelCaps, into buf: inout [UInt8]) {
+        FfiConverterTypeKernelKind.write(value.kind, into: &buf)
+        FfiConverterBool.write(value.reloadIsDisruptive, into: &buf)
+        FfiConverterBool.write(value.runtimeModeSwitch, into: &buf)
+        FfiConverterSequenceString.write(value.groupKinds, into: &buf)
+        FfiConverterBool.write(value.proxyProvidersApi, into: &buf)
+        FfiConverterTypeKernelRulesView.write(value.rulesView, into: &buf)
+        FfiConverterTypeKernelGeodata.write(value.geodata, into: &buf)
+        FfiConverterSequenceString.write(value.unsupportedNodeTypes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKernelCaps_lift(_ buf: RustBuffer) throws -> KernelCaps {
+    return try FfiConverterTypeKernelCaps.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeKernelCaps_lower(_ value: KernelCaps) -> RustBuffer {
+    return FfiConverterTypeKernelCaps.lower(value)
 }
 
 
@@ -5200,6 +5456,79 @@ public func FfiConverterTypeRuleTrace_lift(_ buf: RustBuffer) throws -> RuleTrac
 }
 
 
+/**
+ * 契约 §27.e。
+ */
+public struct RuntimeConfig: Equatable, Hashable {
+    public var kernel: KernelKind
+    public var format: ConfigFormat
+    public var text: String
+    public var controller: ControllerEndpoint
+    public var dropped: [DroppedNode]
+    public var notes: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kernel: KernelKind, format: ConfigFormat, text: String, controller: ControllerEndpoint, dropped: [DroppedNode], notes: [String]) {
+        self.kernel = kernel
+        self.format = format
+        self.text = text
+        self.controller = controller
+        self.dropped = dropped
+        self.notes = notes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RuntimeConfig: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRuntimeConfig: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RuntimeConfig {
+        return
+            try RuntimeConfig(
+                kernel: FfiConverterTypeKernelKind.read(from: &buf), 
+                format: FfiConverterTypeConfigFormat.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                controller: FfiConverterTypeControllerEndpoint.read(from: &buf), 
+                dropped: FfiConverterSequenceTypeDroppedNode.read(from: &buf), 
+                notes: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RuntimeConfig, into buf: inout [UInt8]) {
+        FfiConverterTypeKernelKind.write(value.kernel, into: &buf)
+        FfiConverterTypeConfigFormat.write(value.format, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterTypeControllerEndpoint.write(value.controller, into: &buf)
+        FfiConverterSequenceTypeDroppedNode.write(value.dropped, into: &buf)
+        FfiConverterSequenceString.write(value.notes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRuntimeConfig_lift(_ buf: RustBuffer) throws -> RuntimeConfig {
+    return try FfiConverterTypeRuntimeConfig.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeRuntimeConfig_lower(_ value: RuntimeConfig) -> RustBuffer {
+    return FfiConverterTypeRuntimeConfig.lower(value)
+}
+
+
 public struct RuntimeOptions: Equatable, Hashable {
     public var dns: DnsConfig
     public var tun: TunConfig
@@ -5230,6 +5559,15 @@ public struct RuntimeOptions: Equatable, Hashable {
      * STUN UDP 3478 / 19302 走代理目标的规则，规则模式下网页 WebRTC 拿不到直连出口 IP。
      */
     public var webrtcLeakProtection: Bool
+    /**
+     * 内核（§27.e / §27.i）：`runtimeConfigFor` 按它产出 mihomo YAML 或 sing-box JSON；旧接口 `runtimeConfig` 只接受 mihomo。
+     * None = mihomo（UniFFI 过程宏不支持枚举字面量默认值，所以是可选字段；平台旧调用照常编译）。
+     */
+    public var kernel: KernelKind?
+    /**
+     * sing-box clash_api 的回环 TCP 端口（§27.d）：None = 19190；0 / 越界被拒。mihomo 不用。
+     */
+    public var controllerPort: Int32?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -5253,7 +5591,14 @@ public struct RuntimeOptions: Equatable, Hashable {
         /**
          * WebRTC 防泄漏（§28，桌面设置 `webrtc_leak_protection`，默认关）：开 = `rules` 最前面插入
          * STUN UDP 3478 / 19302 走代理目标的规则，规则模式下网页 WebRTC 拿不到直连出口 IP。
-         */webrtcLeakProtection: Bool = false) {
+         */webrtcLeakProtection: Bool = false, 
+        /**
+         * 内核（§27.e / §27.i）：`runtimeConfigFor` 按它产出 mihomo YAML 或 sing-box JSON；旧接口 `runtimeConfig` 只接受 mihomo。
+         * None = mihomo（UniFFI 过程宏不支持枚举字面量默认值，所以是可选字段；平台旧调用照常编译）。
+         */kernel: KernelKind? = nil, 
+        /**
+         * sing-box clash_api 的回环 TCP 端口（§27.d）：None = 19190；0 / 越界被拒。mihomo 不用。
+         */controllerPort: Int32? = nil) {
         self.dns = dns
         self.tun = tun
         self.mode = mode
@@ -5263,6 +5608,8 @@ public struct RuntimeOptions: Equatable, Hashable {
         self.localProxy = localProxy
         self.kernelHome = kernelHome
         self.webrtcLeakProtection = webrtcLeakProtection
+        self.kernel = kernel
+        self.controllerPort = controllerPort
     }
 
     
@@ -5289,7 +5636,9 @@ public struct FfiConverterTypeRuntimeOptions: FfiConverterRustBuffer {
                 logLevel: FfiConverterString.read(from: &buf), 
                 localProxy: FfiConverterOptionTypeLocalProxy.read(from: &buf), 
                 kernelHome: FfiConverterOptionString.read(from: &buf), 
-                webrtcLeakProtection: FfiConverterBool.read(from: &buf)
+                webrtcLeakProtection: FfiConverterBool.read(from: &buf), 
+                kernel: FfiConverterOptionTypeKernelKind.read(from: &buf), 
+                controllerPort: FfiConverterOptionInt32.read(from: &buf)
         )
     }
 
@@ -5303,6 +5652,8 @@ public struct FfiConverterTypeRuntimeOptions: FfiConverterRustBuffer {
         FfiConverterOptionTypeLocalProxy.write(value.localProxy, into: &buf)
         FfiConverterOptionString.write(value.kernelHome, into: &buf)
         FfiConverterBool.write(value.webrtcLeakProtection, into: &buf)
+        FfiConverterOptionTypeKernelKind.write(value.kernel, into: &buf)
+        FfiConverterOptionInt32.write(value.controllerPort, into: &buf)
     }
 }
 
@@ -6552,6 +6903,75 @@ public func FfiConverterTypeBuildPhase_lift(_ buf: RustBuffer) throws -> BuildPh
 
 
 
+/**
+ * 契约 §27.e。
+ */
+
+public enum ConfigFormat: Equatable, Hashable {
+    
+    case yaml
+    case json
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ConfigFormat: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeConfigFormat: FfiConverterRustBuffer {
+    typealias SwiftType = ConfigFormat
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ConfigFormat {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .yaml
+        
+        case 2: return .json
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ConfigFormat, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .yaml:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .json:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeConfigFormat_lift(_ buf: RustBuffer) throws -> ConfigFormat {
+    return try FfiConverterTypeConfigFormat.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeConfigFormat_lower(_ value: ConfigFormat) -> RustBuffer {
+    return FfiConverterTypeConfigFormat.lower(value)
+}
+
+
+
 
 public enum GeoKind: Equatable, Hashable {
     
@@ -6783,6 +7203,225 @@ public func FfiConverterTypeImportPayloadKind_lift(_ buf: RustBuffer) throws -> 
 #endif
 @Sendable public func FfiConverterTypeImportPayloadKind_lower(_ value: ImportPayloadKind) -> RustBuffer {
     return FfiConverterTypeImportPayloadKind.lower(value)
+}
+
+
+
+/**
+ * 契约 §27.b `geodata`。
+ */
+
+public enum KernelGeodata: Equatable, Hashable {
+    
+    /**
+     * GeoIP.dat / GeoSite.dat / mmdb（§20 预检、seedKernelGeodata 只对它）
+     */
+    case datMmdb
+    /**
+     * 远程 `.srs` 规则集
+     */
+    case ruleSetSrs
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension KernelGeodata: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeKernelGeodata: FfiConverterRustBuffer {
+    typealias SwiftType = KernelGeodata
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> KernelGeodata {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .datMmdb
+        
+        case 2: return .ruleSetSrs
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: KernelGeodata, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .datMmdb:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .ruleSetSrs:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKernelGeodata_lift(_ buf: RustBuffer) throws -> KernelGeodata {
+    return try FfiConverterTypeKernelGeodata.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeKernelGeodata_lower(_ value: KernelGeodata) -> RustBuffer {
+    return FfiConverterTypeKernelGeodata.lower(value)
+}
+
+
+
+/**
+ * 契约 §27.a。序列化名 mihomo / singbox（桌面写法 "sing-box" 由平台读设置时归一）。
+ */
+
+public enum KernelKind: Equatable, Hashable {
+    
+    case mihomo
+    case singbox
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension KernelKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeKernelKind: FfiConverterRustBuffer {
+    typealias SwiftType = KernelKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> KernelKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .mihomo
+        
+        case 2: return .singbox
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: KernelKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .mihomo:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .singbox:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKernelKind_lift(_ buf: RustBuffer) throws -> KernelKind {
+    return try FfiConverterTypeKernelKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeKernelKind_lower(_ value: KernelKind) -> RustBuffer {
+    return FfiConverterTypeKernelKind.lower(value)
+}
+
+
+
+/**
+ * 契约 §27.b `rulesView`。
+ */
+
+public enum KernelRulesView: Equatable, Hashable {
+    
+    /**
+     * 规则页读内核 `/rules`
+     */
+    case native
+    /**
+     * 规则页显示 canonical 规则，不读内核 `/rules`
+     */
+    case canonical
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension KernelRulesView: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeKernelRulesView: FfiConverterRustBuffer {
+    typealias SwiftType = KernelRulesView
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> KernelRulesView {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .native
+        
+        case 2: return .canonical
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: KernelRulesView, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .native:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .canonical:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKernelRulesView_lift(_ buf: RustBuffer) throws -> KernelRulesView {
+    return try FfiConverterTypeKernelRulesView.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeKernelRulesView_lower(_ value: KernelRulesView) -> RustBuffer {
+    return FfiConverterTypeKernelRulesView.lower(value)
 }
 
 
@@ -8434,6 +9073,30 @@ fileprivate struct FfiConverterOptionTypeSubscriptionDiff: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeKernelKind: FfiConverterRustBuffer {
+    typealias SwiftType = KernelKind?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeKernelKind.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeKernelKind.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeOverrideScriptErrorKind: FfiConverterRustBuffer {
     typealias SwiftType = OverrideScriptErrorKind?
 
@@ -8573,6 +9236,31 @@ fileprivate struct FfiConverterSequenceTypeConnectionInfo: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeConnectionInfo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDroppedNode: FfiConverterRustBuffer {
+    typealias SwiftType = [DroppedNode]
+
+    public static func write(_ value: [DroppedNode], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDroppedNode.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DroppedNode] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DroppedNode]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDroppedNode.read(from: &buf))
         }
         return seq
     }
@@ -9190,9 +9878,6 @@ public func redactDiagnostic(text: String) -> String  {
     )
 })
 }
-/**
- * zephyr-core（桌面共用核心）版本探针，确认链接正常。
- */
 public func coreGreeting() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -9230,6 +9915,28 @@ public func parseImportPayload(payload: String)throws  -> ImportPayload  {
         uniffiCallStatus in
     uniffi_zephyr_mobile_core_fn_func_parse_import_payload(
         FfiConverterString.lower(payload),uniffiCallStatus
+    )
+})
+}
+/**
+ * 契约 §27.b。mihomo 取桌面 Mihomo 适配器（release）的 caps；sing-box 取桌面 managed 管线的 caps。
+ * 本构建没有 sing-box 渲染器时，sing-box 仍按契约常量作答（平台靠 `singboxRendererAvailable` 决定是否提供）。
+ */
+public func kernelCaps(kind: KernelKind) -> KernelCaps  {
+    return try!  FfiConverterTypeKernelCaps_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_func_kernel_caps(
+        FfiConverterTypeKernelKind_lower(kind),uniffiCallStatus
+    )
+})
+}
+/**
+ * 本构建是否带 sing-box 渲染器（契约 §27.e；平台 `availableKernels` 与之取交集）。
+ */
+public func singboxRendererAvailable() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_zephyr_mobile_core_fn_func_singbox_renderer_available(uniffiCallStatus
     )
 })
 }
@@ -9272,7 +9979,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_zephyr_mobile_core_checksum_func_redact_diagnostic() != 8153) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_func_core_greeting() != 47295) {
+    if (uniffi_zephyr_mobile_core_checksum_func_core_greeting() != 30775) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_func_fetch_target() != 43124) {
@@ -9282,6 +9989,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_func_parse_import_payload() != 9072) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_func_kernel_caps() != 6807) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_func_singbox_renderer_available() != 19081) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_func_override_script_supported() != 23926) {
@@ -9344,7 +10057,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_rule_stats() != 4821) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config() != 20682) {
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config() != 63904) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_for() != 1502) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_notes() != 8216) {

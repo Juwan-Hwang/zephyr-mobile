@@ -279,6 +279,20 @@ impl MobileCore {
 }
 
 impl MobileCore {
+    /// 运行配置里"当前选中"的成员名：各场景的当前节点 + 全局模式出口（§27.e ②：sing-box 剔除它们即整份失败）。
+    #[cfg(feature = "singbox")]
+    pub(crate) fn selected_members(&self) -> Vec<String> {
+        let sc = self.scenes.lock().clone();
+        let ids: Vec<u64> = sc.scenes.iter().filter_map(|s| s.selected).chain(sc.global).collect();
+        if ids.is_empty() {
+            return vec![];
+        }
+        let rows = self.rows_by_id(&ids).unwrap_or_default();
+        ids.iter().filter_map(|id| rows.get(id)).map(member_name).collect()
+    }
+}
+
+impl MobileCore {
     /// 规则页第 1 层"Zephyr 覆写"与真实路由保持一致：由覆写、例外、场景应用域名生成，
     /// 写入 rules/000.zr（索引 0 由核心保留）并热加载。策略写场景 id（"ai"）或 DIRECT。
     pub(crate) fn sync_override_layer(&self) -> Result<(), MobileError> {
@@ -661,6 +675,8 @@ pub(crate) mod tests {
             local_proxy: None,
             kernel_home: None,
             webrtc_leak_protection: false,
+            kernel: None,
+            controller_port: None,
         }
     }
 

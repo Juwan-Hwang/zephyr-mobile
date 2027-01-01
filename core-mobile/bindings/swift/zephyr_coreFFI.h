@@ -250,41 +250,6 @@ typedef void (*UniffiCallbackInterfaceCoreEventCallbackMethod0)(uint64_t, RustBu
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PROCESS_MANAGER_METHOD0
-#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PROCESS_MANAGER_METHOD0
-typedef void (*UniffiCallbackInterfaceProcessManagerMethod0)(uint64_t, RustBuffer, RustBuffer* _Nonnull, 
-        RustCallStatus *_Nonnull uniffiCallStatus
-    );
-
-#endif
-#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PROCESS_MANAGER_METHOD1
-#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PROCESS_MANAGER_METHOD1
-typedef void (*UniffiCallbackInterfaceProcessManagerMethod1)(uint64_t, void* _Nonnull, 
-        RustCallStatus *_Nonnull uniffiCallStatus
-    );
-
-#endif
-#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PROCESS_MANAGER_METHOD2
-#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PROCESS_MANAGER_METHOD2
-typedef void (*UniffiCallbackInterfaceProcessManagerMethod2)(uint64_t, int8_t* _Nonnull, 
-        RustCallStatus *_Nonnull uniffiCallStatus
-    );
-
-#endif
-#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PROCESS_MANAGER_METHOD3
-#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PROCESS_MANAGER_METHOD3
-typedef void (*UniffiCallbackInterfaceProcessManagerMethod3)(uint64_t, RustBuffer* _Nonnull, 
-        RustCallStatus *_Nonnull uniffiCallStatus
-    );
-
-#endif
-#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PROCESS_MANAGER_METHOD4
-#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PROCESS_MANAGER_METHOD4
-typedef void (*UniffiCallbackInterfaceProcessManagerMethod4)(uint64_t, void* _Nonnull, 
-        RustCallStatus *_Nonnull uniffiCallStatus
-    );
-
-#endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_CORE_EVENT_CALLBACK
 #define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_CORE_EVENT_CALLBACK
 typedef struct UniffiVTableCallbackInterfaceCoreEventCallback {
@@ -292,19 +257,6 @@ typedef struct UniffiVTableCallbackInterfaceCoreEventCallback {
     UniffiCallbackInterfaceClone _Nonnull uniffiClone;
     UniffiCallbackInterfaceCoreEventCallbackMethod0 _Nonnull onEvent;
 } UniffiVTableCallbackInterfaceCoreEventCallback;
-
-#endif
-#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PROCESS_MANAGER
-#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PROCESS_MANAGER
-typedef struct UniffiVTableCallbackInterfaceProcessManager {
-    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
-    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
-    UniffiCallbackInterfaceProcessManagerMethod0 _Nonnull startCore;
-    UniffiCallbackInterfaceProcessManagerMethod1 _Nonnull stopCore;
-    UniffiCallbackInterfaceProcessManagerMethod2 _Nonnull isRunning;
-    UniffiCallbackInterfaceProcessManagerMethod3 _Nonnull getVersion;
-    UniffiCallbackInterfaceProcessManagerMethod4 _Nonnull killAll;
-} UniffiVTableCallbackInterfaceProcessManager;
 
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_CLONE_RATELIMITER
@@ -372,11 +324,6 @@ void uniffi_zephyr_core_fn_method_appstore_set_core_running(uint64_t ptr, int8_t
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_INIT_CALLBACK_VTABLE_COREEVENTCALLBACK
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_INIT_CALLBACK_VTABLE_COREEVENTCALLBACK
 void uniffi_zephyr_core_fn_init_callback_vtable_coreeventcallback(const UniffiVTableCallbackInterfaceCoreEventCallback* _Nonnull vtable
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_INIT_CALLBACK_VTABLE_PROCESSMANAGER
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_INIT_CALLBACK_VTABLE_PROCESSMANAGER
-void uniffi_zephyr_core_fn_init_callback_vtable_processmanager(const UniffiVTableCallbackInterfaceProcessManager* _Nonnull vtable
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_GREET
@@ -534,12 +481,6 @@ RustBuffer uniffi_zephyr_core_fn_func_validate_failover_policy(RustBuffer config
 RustBuffer uniffi_zephyr_core_fn_func_build_minimal_runtime_config(RustBuffer secret, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_CORE_BINARY_NAME
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_CORE_BINARY_NAME
-RustBuffer uniffi_zephyr_core_fn_func_core_binary_name(RustCallStatus *_Nonnull out_status
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_DEFAULT_API_PORT
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_DEFAULT_API_PORT
 uint16_t uniffi_zephyr_core_fn_func_default_api_port(RustCallStatus *_Nonnull out_status
@@ -550,11 +491,6 @@ uint16_t uniffi_zephyr_core_fn_func_default_api_port(RustCallStatus *_Nonnull ou
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_DEFAULT_MIXED_PORT
 uint16_t uniffi_zephyr_core_fn_func_default_mixed_port(RustCallStatus *_Nonnull out_status
     
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_DETECT_CACHE_LOCK_ISSUE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_DETECT_CACHE_LOCK_ISSUE
-int8_t uniffi_zephyr_core_fn_func_detect_cache_lock_issue(RustBuffer log, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_EXTRACT_MIXED_PORT_FROM_YAML
@@ -578,19 +514,9 @@ RustBuffer uniffi_zephyr_core_fn_func_generate_secret(RustCallStatus *_Nonnull o
 uint16_t uniffi_zephyr_core_fn_func_parse_external_controller_port(RustBuffer yaml_str, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_PARSE_VERSION_OUTPUT
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_PARSE_VERSION_OUTPUT
-RustBuffer uniffi_zephyr_core_fn_func_parse_version_output(RustBuffer stdout, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_PREPARE_RUNTIME_CONFIG
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_PREPARE_RUNTIME_CONFIG
 RustBuffer uniffi_zephyr_core_fn_func_prepare_runtime_config(RustBuffer content, RustBuffer secret, RustBuffer prefs, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_VALIDATE_CUSTOM_ARGS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_VALIDATE_CUSTOM_ARGS
-RustBuffer uniffi_zephyr_core_fn_func_validate_custom_args(RustBuffer custom_args, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_COMPUTE_NEXT_INTERVAL
@@ -613,25 +539,9 @@ double uniffi_zephyr_core_fn_func_compute_smart_score(RustBuffer weights, RustBu
 RustBuffer uniffi_zephyr_core_fn_func_validate_smart_config(RustBuffer weights, RustBuffer decay, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_BUILD_ASSET_DOWNLOAD_URL
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_BUILD_ASSET_DOWNLOAD_URL
-RustBuffer uniffi_zephyr_core_fn_func_build_asset_download_url(RustBuffer version, RustBuffer asset_name, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_CURRENT_PLATFORM_TAGS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_CURRENT_PLATFORM_TAGS
-RustBuffer uniffi_zephyr_core_fn_func_current_platform_tags(RustCallStatus *_Nonnull out_status
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_IS_TRUSTED_UPDATE_URL
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_IS_TRUSTED_UPDATE_URL
 int8_t uniffi_zephyr_core_fn_func_is_trusted_update_url(RustBuffer url, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_PARSE_GITHUB_RELEASE_INFO
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_PARSE_GITHUB_RELEASE_INFO
-RustBuffer uniffi_zephyr_core_fn_func_parse_github_release_info(RustBuffer url, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_PLATFORM_ASSET_EXTENSIONS
@@ -643,11 +553,6 @@ RustBuffer uniffi_zephyr_core_fn_func_platform_asset_extensions(RustCallStatus *
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_STRIP_VERSION_PREFIX
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_STRIP_VERSION_PREFIX
 RustBuffer uniffi_zephyr_core_fn_func_strip_version_prefix(RustBuffer tag, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_VALIDATE_VERSION_FORMAT
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_FN_FUNC_VALIDATE_VERSION_FORMAT
-int8_t uniffi_zephyr_core_fn_func_validate_version_format(RustBuffer version, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_ZEPHYR_CORE_RUSTBUFFER_ALLOC
@@ -1096,12 +1001,6 @@ uint16_t uniffi_zephyr_core_checksum_func_build_minimal_runtime_config(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_CORE_BINARY_NAME
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_CORE_BINARY_NAME
-uint16_t uniffi_zephyr_core_checksum_func_core_binary_name(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_DEFAULT_API_PORT
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_DEFAULT_API_PORT
 uint16_t uniffi_zephyr_core_checksum_func_default_api_port(void
@@ -1111,12 +1010,6 @@ uint16_t uniffi_zephyr_core_checksum_func_default_api_port(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_DEFAULT_MIXED_PORT
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_DEFAULT_MIXED_PORT
 uint16_t uniffi_zephyr_core_checksum_func_default_mixed_port(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_DETECT_CACHE_LOCK_ISSUE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_DETECT_CACHE_LOCK_ISSUE
-uint16_t uniffi_zephyr_core_checksum_func_detect_cache_lock_issue(void
     
 );
 #endif
@@ -1144,21 +1037,9 @@ uint16_t uniffi_zephyr_core_checksum_func_parse_external_controller_port(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_PARSE_VERSION_OUTPUT
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_PARSE_VERSION_OUTPUT
-uint16_t uniffi_zephyr_core_checksum_func_parse_version_output(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_PREPARE_RUNTIME_CONFIG
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_PREPARE_RUNTIME_CONFIG
 uint16_t uniffi_zephyr_core_checksum_func_prepare_runtime_config(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_VALIDATE_CUSTOM_ARGS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_VALIDATE_CUSTOM_ARGS
-uint16_t uniffi_zephyr_core_checksum_func_validate_custom_args(void
     
 );
 #endif
@@ -1186,27 +1067,9 @@ uint16_t uniffi_zephyr_core_checksum_func_validate_smart_config(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_BUILD_ASSET_DOWNLOAD_URL
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_BUILD_ASSET_DOWNLOAD_URL
-uint16_t uniffi_zephyr_core_checksum_func_build_asset_download_url(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_CURRENT_PLATFORM_TAGS
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_CURRENT_PLATFORM_TAGS
-uint16_t uniffi_zephyr_core_checksum_func_current_platform_tags(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_IS_TRUSTED_UPDATE_URL
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_IS_TRUSTED_UPDATE_URL
 uint16_t uniffi_zephyr_core_checksum_func_is_trusted_update_url(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_PARSE_GITHUB_RELEASE_INFO
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_PARSE_GITHUB_RELEASE_INFO
-uint16_t uniffi_zephyr_core_checksum_func_parse_github_release_info(void
     
 );
 #endif
@@ -1219,12 +1082,6 @@ uint16_t uniffi_zephyr_core_checksum_func_platform_asset_extensions(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_STRIP_VERSION_PREFIX
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_STRIP_VERSION_PREFIX
 uint16_t uniffi_zephyr_core_checksum_func_strip_version_prefix(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_VALIDATE_VERSION_FORMAT
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_FUNC_VALIDATE_VERSION_FORMAT
-uint16_t uniffi_zephyr_core_checksum_func_validate_version_format(void
     
 );
 #endif
@@ -1279,36 +1136,6 @@ uint16_t uniffi_zephyr_core_checksum_constructor_appstore_new(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_METHOD_COREEVENTCALLBACK_ON_EVENT
 #define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_METHOD_COREEVENTCALLBACK_ON_EVENT
 uint16_t uniffi_zephyr_core_checksum_method_coreeventcallback_on_event(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_METHOD_PROCESSMANAGER_START_CORE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_METHOD_PROCESSMANAGER_START_CORE
-uint16_t uniffi_zephyr_core_checksum_method_processmanager_start_core(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_METHOD_PROCESSMANAGER_STOP_CORE
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_METHOD_PROCESSMANAGER_STOP_CORE
-uint16_t uniffi_zephyr_core_checksum_method_processmanager_stop_core(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_METHOD_PROCESSMANAGER_IS_RUNNING
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_METHOD_PROCESSMANAGER_IS_RUNNING
-uint16_t uniffi_zephyr_core_checksum_method_processmanager_is_running(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_METHOD_PROCESSMANAGER_GET_VERSION
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_METHOD_PROCESSMANAGER_GET_VERSION
-uint16_t uniffi_zephyr_core_checksum_method_processmanager_get_version(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_METHOD_PROCESSMANAGER_KILL_ALL
-#define UNIFFI_FFIDEF_UNIFFI_ZEPHYR_CORE_CHECKSUM_METHOD_PROCESSMANAGER_KILL_ALL
-uint16_t uniffi_zephyr_core_checksum_method_processmanager_kill_all(void
     
 );
 #endif

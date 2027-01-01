@@ -9,11 +9,23 @@ export type BuildProgressFn = (phase: BuildPhase, done: number, total: number) =
 /** 流式建库：push 时立即压成 24 B 记录 + 名称字节，不保留 NodeInput。 1310 万节点峰值内存 ≈ 记录 315 MB + 名称 ~330 MB + 去重临时 210 MB（原实现 2.7 GB 会被 OOM 杀掉）。 建库阶段（进度回调用）。 */
 export type BuildPhase = 'parse' | 'index' | 'write';
 
+/** 契约 §27.e。 */
+export type ConfigFormat = 'yaml' | 'json';
+
 export type GeoKind = 'geosite' | 'geoip';
 
 export type GroupType = 'select' | 'url_test' | 'fallback' | 'load_balance' | 'relay';
 
 export type ImportPayloadKind = 'zephyr' | 'clashInstall' | 'url';
+
+/** 契约 §27.b `geodata`。 */
+export type KernelGeodata = 'dat_mmdb' | 'rule_set_srs';
+
+/** 契约 §27.a。序列化名 mihomo / singbox（桌面写法 "sing-box" 由平台读设置时归一）。 */
+export type KernelKind = 'mihomo' | 'singbox';
+
+/** 契约 §27.b `rulesView`。 */
+export type KernelRulesView = 'native' | 'canonical';
 
 export type LayerKind = 'override' | 'subscription' | 'domain' | 'ip';
 
@@ -63,11 +75,28 @@ export interface ConnectionInfo {
   rule: string;
 }
 
+/** 契约 §27.e：mihomo 只有 `unix_path`；sing-box 只有 `tcp` + `secret`。 */
+export interface ControllerEndpoint {
+  unixPath?: string;
+  /** `"127.0.0.1:<port>"` */
+  tcp?: string;
+  /** `Authorization: Bearer <secret>` */
+  secret?: string;
+}
+
 export interface DnsConfig {
   fakeIp: boolean;
   nameservers: string[];
   fallback: string[];
   ipv6: boolean;
+}
+
+/** 契约 §27.e ①：渲染时剔除的节点。字段 `node_type` 即契约里的 `type`（`type` 是 Rust 关键字，记录字段用 node_type，平台侧为 nodeType）。 */
+export interface DroppedNode {
+  name: string;
+  nodeType: string;
+  /** 恒为 "kernel_unsupported" */
+  reason: string;
 }
 
 export interface ExitChange {
@@ -165,6 +194,20 @@ export interface ImportItem {
 export interface ImportPayload {
   kind: ImportPayloadKind;
   items: ImportItem[];
+}
+
+/** 契约 §27.b：桌面 `zephyr_kernel::KernelCaps` 中移动端用到的字段。 */
+export interface KernelCaps {
+  kind: KernelKind;
+  reloadIsDisruptive: boolean;
+  runtimeModeSwitch: boolean;
+  /** mihomo 写法：select / url-test / fallback / load-balance / relay / smart */
+  groupKinds: string[];
+  proxyProvidersApi: boolean;
+  rulesView: KernelRulesView;
+  geodata: KernelGeodata;
+  /** 该内核跑不了的 canonical 节点 type（桌面表；sing-box 为空表 = 按订阅逐次判定，见 `RuntimeConfig.dropped`） */
+  unsupportedNodeTypes: string[];
 }
 
 export interface LatencySample {
@@ -368,6 +411,16 @@ export interface RuleTrace {
   tookMicros: number;
 }
 
+/** 契约 §27.e。 */
+export interface RuntimeConfig {
+  kernel: KernelKind;
+  format: ConfigFormat;
+  text: string;
+  controller: ControllerEndpoint;
+  dropped: DroppedNode[];
+  notes: string[];
+}
+
 export interface RuntimeOptions {
   dns: DnsConfig;
   tun: TunConfig;
@@ -384,6 +437,10 @@ export interface RuntimeOptions {
   kernelHome?: string;
   /** WebRTC 防泄漏（§28，桌面设置 `webrtc_leak_protection`，默认关）：开 = `rules` 最前面插入 STUN UDP 3478 / 19302 走代理目标的规则，规则模式下网页 WebRTC 拿不到直连出口 IP。 */
   webrtcLeakProtection?: boolean;
+  /** 内核（§27.e / §27.i）：`runtimeConfigFor` 按它产出 mihomo YAML 或 sing-box JSON；旧接口 `runtimeConfig` 只接受 mihomo。 None = mihomo（UniFFI 过程宏不支持枚举字面量默认值，所以是可选字段；平台旧调用照常编译）。 */
+  kernel?: KernelKind;
+  /** sing-box clash_api 的回环 TCP 端口（§27.d）：None = 19190；0 / 越界被拒。mihomo 不用。 */
+  controllerPort?: number;
 }
 
 export interface Scene {
@@ -542,7 +599,6 @@ export function greeting(): string;
 /** 折叠空白；`http://` / `https://` 开头的 URL 换成 `redactUrl` 的脱敏形式（去掉 token、路径与凭据）； 截断到 240 字。返回可直接显示的文本（仍不本地化，只作补充说明，标题照旧按 code 本地化）。 */
 export function redactDiagnostic(text: string): string;
 
-/** zephyr-core（桌面共用核心）版本探针，确认链接正常。 */
 export function coreGreeting(): string;
 
 /** 联网前校验订阅 URL（scheme 仅 http/https、必须有 host、无控制字符）；不合法 → `SubscriptionInvalid`。 */
@@ -553,6 +609,12 @@ export function isPublicFetchAddress(ip: string): boolean;
 
 /** contract §15：`parseImportPayload(payload) -> ImportPayload`。无法识别 / 校验失败 → `Invalid` / `SubscriptionInvalid`。 */
 export function parseImportPayload(payload: string): ImportPayload;
+
+/** 本构建是否带 sing-box 渲染器（契约 §27.e；平台 `availableKernels` 与之取交集）。 */
+export function singboxRendererAvailable(): boolean;
+
+/** 契约 §27.b。mihomo 取桌面 Mihomo 适配器（release）的 caps；sing-box 取桌面 managed 管线的 caps。 本构建没有 sing-box 渲染器时，sing-box 仍按契约常量作答（平台靠 `singboxRendererAvailable` 决定是否提供）。 */
+export function kernelCaps(kind: KernelKind): KernelCaps;
 
 /** 本构建是否带脚本引擎（feature `script`）。false 时平台隐藏「覆写脚本」入口（如鸿蒙默认构建）。 */
 export function overrideScriptSupported(): boolean;
@@ -589,8 +651,10 @@ export class MobileCore {
   /** "更新前显示更改"：不落盘。 */
   previewSubscriptionUpdate(id: string, fetched: FetchedSubscription): Promise<SubscriptionDiff>;
   updateSubscription(id: string, fetched: FetchedSubscription, progress: BuildProgressFn | undefined): Promise<SubscriptionDiff>;
-  /** 嵌入式 mihomo 的运行时配置（zm_start / zm_reload 的输入）：该订阅正文 + Zephyr 设置。 */
+  /** 嵌入式 mihomo 的运行时配置（zm_start / zm_reload 的输入）：该订阅正文 + Zephyr 设置。 只产出 mihomo YAML（§27.e）：`options.kernel = singbox` 时返回 kernel_unsupported，改调 `runtime_config_for`。 */
   runtimeConfig(subscriptionId: string, options: RuntimeOptions): Promise<string>;
+  /** 按 `options.kernel` 产出运行配置（契约 §27.e / §27.i）：mihomo → YAML + unix socket 控制面； sing-box → 桌面 zephyr-kernel 渲染的 JSON + `127.0.0.1:<controllerPort>` 与本次随机 secret。平台按 `kernel` 调 zm_* 或 zs_*。 */
+  runtimeConfigFor(subscriptionId: string, options: RuntimeOptions): Promise<RuntimeConfig>;
   /** 该订阅里被运行配置原样保留的解析 / 嗅探相关键（契约 §23.c），只有键名。平台在 start / reload 时打一行 info 日志。 */
   runtimeConfigNotes(subscriptionId: string): string[];
   deleteSubscription(id: string): Promise<void>;

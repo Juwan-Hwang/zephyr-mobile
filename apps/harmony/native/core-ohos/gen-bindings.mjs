@@ -28,7 +28,7 @@ const check = process.argv.includes('--check');
 const ASYNC = new Set([
   'MobileCore.rebuild_nodes', 'MobileCore.rebuild_mock_nodes', 'MobileCore.rebuild_nodes_with_progress',
   'MobileCore.rebuild_mock_nodes_with_progress', 'MobileCore.import_subscription',
-  'MobileCore.preview_subscription_update', 'MobileCore.update_subscription', 'MobileCore.runtime_config',
+  'MobileCore.preview_subscription_update', 'MobileCore.update_subscription', 'MobileCore.runtime_config', 'MobileCore.runtime_config_for',
   'MobileCore.delete_subscription', 'MobileCore.set_active_subscription', 'MobileCore.sync_subscription_rules',
   'MobileCore.rebuild_from_subscriptions', 'MobileCore.compile_rule_layer', 'MobileCore.load_rules',
   'MobileCore.seed_kernel_geodata', 'MobileCore.compile_geo', 'MobileCore.compile_rule_provider',

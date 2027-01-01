@@ -114,6 +114,9 @@ jobs:
       - name: clippy 零警告（--no-default-features --features script：不带 uniffi 时覆写脚本模块也能编，鸿蒙 core-ohos 打开 script 的方式，契约 §26.f）
         working-directory: core-mobile
         run: cargo clippy --lib --tests --no-default-features --features script -- -D warnings
+      - name: clippy 零警告（--no-default-features --features singbox：不带 uniffi 时 sing-box 渲染（桌面 zephyr-kernel）也能编，契约 §27.i）
+        working-directory: core-mobile
+        run: cargo clippy --lib --tests --no-default-features --features singbox -- -D warnings
       - name: rustdoc 零警告
         working-directory: core-mobile
         env: { RUSTDOCFLAGS: '-D warnings' }

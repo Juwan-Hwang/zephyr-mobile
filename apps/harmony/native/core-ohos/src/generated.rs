@@ -35,6 +35,23 @@ pub fn build_phase_from_js(v: &str) -> Result<zc::nodes::BuildPhase> {
     })
 }
 
+/// 契约 §27.e。
+pub fn config_format_to_js(v: zc::kernel::ConfigFormat) -> String {
+    match v {
+        zc::kernel::ConfigFormat::Yaml => "yaml",
+        zc::kernel::ConfigFormat::Json => "json",
+    }
+    .to_string()
+}
+
+pub fn config_format_from_js(v: &str) -> Result<zc::kernel::ConfigFormat> {
+    Ok(match v {
+        "yaml" => zc::kernel::ConfigFormat::Yaml,
+        "json" => zc::kernel::ConfigFormat::Json,
+        _ => return Err(invalid(format!("ConfigFormat: unknown value {v:?}"))),
+    })
+}
+
 pub fn geo_kind_to_js(v: zc::geo::GeoKind) -> String {
     match v {
         zc::geo::GeoKind::Geosite => "geosite",
@@ -88,6 +105,57 @@ pub fn import_payload_kind_from_js(v: &str) -> Result<zc::import_payload::Import
         "clashInstall" => zc::import_payload::ImportPayloadKind::ClashInstall,
         "url" => zc::import_payload::ImportPayloadKind::Url,
         _ => return Err(invalid(format!("ImportPayloadKind: unknown value {v:?}"))),
+    })
+}
+
+/// 契约 §27.b `geodata`。
+pub fn kernel_geodata_to_js(v: zc::kernel::KernelGeodata) -> String {
+    match v {
+        zc::kernel::KernelGeodata::DatMmdb => "dat_mmdb",
+        zc::kernel::KernelGeodata::RuleSetSrs => "rule_set_srs",
+    }
+    .to_string()
+}
+
+pub fn kernel_geodata_from_js(v: &str) -> Result<zc::kernel::KernelGeodata> {
+    Ok(match v {
+        "dat_mmdb" => zc::kernel::KernelGeodata::DatMmdb,
+        "rule_set_srs" => zc::kernel::KernelGeodata::RuleSetSrs,
+        _ => return Err(invalid(format!("KernelGeodata: unknown value {v:?}"))),
+    })
+}
+
+/// 契约 §27.a。序列化名 mihomo / singbox（桌面写法 "sing-box" 由平台读设置时归一）。
+pub fn kernel_kind_to_js(v: zc::kernel::KernelKind) -> String {
+    match v {
+        zc::kernel::KernelKind::Mihomo => "mihomo",
+        zc::kernel::KernelKind::Singbox => "singbox",
+    }
+    .to_string()
+}
+
+pub fn kernel_kind_from_js(v: &str) -> Result<zc::kernel::KernelKind> {
+    Ok(match v {
+        "mihomo" => zc::kernel::KernelKind::Mihomo,
+        "singbox" => zc::kernel::KernelKind::Singbox,
+        _ => return Err(invalid(format!("KernelKind: unknown value {v:?}"))),
+    })
+}
+
+/// 契约 §27.b `rulesView`。
+pub fn kernel_rules_view_to_js(v: zc::kernel::KernelRulesView) -> String {
+    match v {
+        zc::kernel::KernelRulesView::Native => "native",
+        zc::kernel::KernelRulesView::Canonical => "canonical",
+    }
+    .to_string()
+}
+
+pub fn kernel_rules_view_from_js(v: &str) -> Result<zc::kernel::KernelRulesView> {
+    Ok(match v {
+        "native" => zc::kernel::KernelRulesView::Native,
+        "canonical" => zc::kernel::KernelRulesView::Canonical,
+        _ => return Err(invalid(format!("KernelRulesView: unknown value {v:?}"))),
     })
 }
 
@@ -407,6 +475,32 @@ pub fn connection_info_from_js(v: ConnectionInfo) -> Result<zc::mihomo::Connecti
     })
 }
 
+/// 契约 §27.e：mihomo 只有 `unix_path`；sing-box 只有 `tcp` + `secret`。
+#[napi(object)]
+pub struct ControllerEndpoint {
+    pub unix_path: Option<String>,
+    /// `"127.0.0.1:<port>"`
+    pub tcp: Option<String>,
+    /// `Authorization: Bearer <secret>`
+    pub secret: Option<String>,
+}
+
+pub fn controller_endpoint_to_js(v: zc::kernel::ControllerEndpoint) -> ControllerEndpoint {
+    ControllerEndpoint {
+        unix_path: v.unix_path,
+        tcp: v.tcp,
+        secret: v.secret,
+    }
+}
+
+pub fn controller_endpoint_from_js(v: ControllerEndpoint) -> Result<zc::kernel::ControllerEndpoint> {
+    Ok(zc::kernel::ControllerEndpoint {
+        unix_path: v.unix_path,
+        tcp: v.tcp,
+        secret: v.secret,
+    })
+}
+
 #[napi(object)]
 pub struct DnsConfig {
     pub fake_ip: bool,
@@ -430,6 +524,31 @@ pub fn dns_config_from_js(v: DnsConfig) -> Result<zc::runtime_config::DnsConfig>
         nameservers: v.nameservers,
         fallback: v.fallback,
         ipv6: v.ipv6,
+    })
+}
+
+/// 契约 §27.e ①：渲染时剔除的节点。字段 `node_type` 即契约里的 `type`（`type` 是 Rust 关键字，记录字段用 node_type，平台侧为 nodeType）。
+#[napi(object)]
+pub struct DroppedNode {
+    pub name: String,
+    pub node_type: String,
+    /// 恒为 "kernel_unsupported"
+    pub reason: String,
+}
+
+pub fn dropped_node_to_js(v: zc::kernel::DroppedNode) -> DroppedNode {
+    DroppedNode {
+        name: v.name,
+        node_type: v.node_type,
+        reason: v.reason,
+    }
+}
+
+pub fn dropped_node_from_js(v: DroppedNode) -> Result<zc::kernel::DroppedNode> {
+    Ok(zc::kernel::DroppedNode {
+        name: v.name,
+        node_type: v.node_type,
+        reason: v.reason,
     })
 }
 
@@ -745,6 +864,47 @@ pub fn import_payload_from_js(v: ImportPayload) -> Result<zc::import_payload::Im
     Ok(zc::import_payload::ImportPayload {
         kind: import_payload_kind_from_js(&v.kind)?,
         items: v.items.into_iter().map(|v| -> Result<_> { Ok(import_item_from_js(v)?) }).collect::<Result<Vec<_>>>()?,
+    })
+}
+
+/// 契约 §27.b：桌面 `zephyr_kernel::KernelCaps` 中移动端用到的字段。
+#[napi(object)]
+pub struct KernelCaps {
+    pub kind: String,
+    pub reload_is_disruptive: bool,
+    pub runtime_mode_switch: bool,
+    /// mihomo 写法：select / url-test / fallback / load-balance / relay / smart
+    pub group_kinds: Vec<String>,
+    pub proxy_providers_api: bool,
+    pub rules_view: String,
+    pub geodata: String,
+    /// 该内核跑不了的 canonical 节点 type（桌面表；sing-box 为空表 = 按订阅逐次判定，见 `RuntimeConfig.dropped`）
+    pub unsupported_node_types: Vec<String>,
+}
+
+pub fn kernel_caps_to_js(v: zc::kernel::KernelCaps) -> KernelCaps {
+    KernelCaps {
+        kind: kernel_kind_to_js(v.kind),
+        reload_is_disruptive: v.reload_is_disruptive,
+        runtime_mode_switch: v.runtime_mode_switch,
+        group_kinds: v.group_kinds,
+        proxy_providers_api: v.proxy_providers_api,
+        rules_view: kernel_rules_view_to_js(v.rules_view),
+        geodata: kernel_geodata_to_js(v.geodata),
+        unsupported_node_types: v.unsupported_node_types,
+    }
+}
+
+pub fn kernel_caps_from_js(v: KernelCaps) -> Result<zc::kernel::KernelCaps> {
+    Ok(zc::kernel::KernelCaps {
+        kind: kernel_kind_from_js(&v.kind)?,
+        reload_is_disruptive: v.reload_is_disruptive,
+        runtime_mode_switch: v.runtime_mode_switch,
+        group_kinds: v.group_kinds,
+        proxy_providers_api: v.proxy_providers_api,
+        rules_view: kernel_rules_view_from_js(&v.rules_view)?,
+        geodata: kernel_geodata_from_js(&v.geodata)?,
+        unsupported_node_types: v.unsupported_node_types,
     })
 }
 
@@ -1370,6 +1530,39 @@ pub fn rule_trace_from_js(v: RuleTrace) -> Result<zc::rules::RuleTrace> {
     })
 }
 
+/// 契约 §27.e。
+#[napi(object)]
+pub struct RuntimeConfig {
+    pub kernel: String,
+    pub format: String,
+    pub text: String,
+    pub controller: ControllerEndpoint,
+    pub dropped: Vec<DroppedNode>,
+    pub notes: Vec<String>,
+}
+
+pub fn runtime_config_to_js(v: zc::kernel::RuntimeConfig) -> RuntimeConfig {
+    RuntimeConfig {
+        kernel: kernel_kind_to_js(v.kernel),
+        format: config_format_to_js(v.format),
+        text: v.text,
+        controller: controller_endpoint_to_js(v.controller),
+        dropped: v.dropped.into_iter().map(|v| dropped_node_to_js(v)).collect(),
+        notes: v.notes,
+    }
+}
+
+pub fn runtime_config_from_js(v: RuntimeConfig) -> Result<zc::kernel::RuntimeConfig> {
+    Ok(zc::kernel::RuntimeConfig {
+        kernel: kernel_kind_from_js(&v.kernel)?,
+        format: config_format_from_js(&v.format)?,
+        text: v.text,
+        controller: controller_endpoint_from_js(v.controller)?,
+        dropped: v.dropped.into_iter().map(|v| -> Result<_> { Ok(dropped_node_from_js(v)?) }).collect::<Result<Vec<_>>>()?,
+        notes: v.notes,
+    })
+}
+
 #[napi(object)]
 pub struct RuntimeOptions {
     pub dns: DnsConfig,
@@ -1389,6 +1582,11 @@ pub struct RuntimeOptions {
     /// WebRTC 防泄漏（§28，桌面设置 `webrtc_leak_protection`，默认关）：开 = `rules` 最前面插入
     /// STUN UDP 3478 / 19302 走代理目标的规则，规则模式下网页 WebRTC 拿不到直连出口 IP。
     pub webrtc_leak_protection: Option<bool>,
+    /// 内核（§27.e / §27.i）：`runtimeConfigFor` 按它产出 mihomo YAML 或 sing-box JSON；旧接口 `runtimeConfig` 只接受 mihomo。
+    /// None = mihomo（UniFFI 过程宏不支持枚举字面量默认值，所以是可选字段；平台旧调用照常编译）。
+    pub kernel: Option<String>,
+    /// sing-box clash_api 的回环 TCP 端口（§27.d）：None = 19190；0 / 越界被拒。mihomo 不用。
+    pub controller_port: Option<i32>,
 }
 
 pub fn runtime_options_to_js(v: zc::runtime_config::RuntimeOptions) -> RuntimeOptions {
@@ -1402,6 +1600,8 @@ pub fn runtime_options_to_js(v: zc::runtime_config::RuntimeOptions) -> RuntimeOp
         local_proxy: v.local_proxy.map(|v| local_proxy_to_js(v)),
         kernel_home: v.kernel_home,
         webrtc_leak_protection: Some(v.webrtc_leak_protection),
+        kernel: v.kernel.map(|v| kernel_kind_to_js(v)),
+        controller_port: v.controller_port,
     }
 }
 
@@ -1416,6 +1616,8 @@ pub fn runtime_options_from_js(v: RuntimeOptions) -> Result<zc::runtime_config::
         local_proxy: v.local_proxy.map(|v| -> Result<_> { Ok(local_proxy_from_js(v)?) }).transpose()?,
         kernel_home: v.kernel_home,
         webrtc_leak_protection: v.webrtc_leak_protection.unwrap_or(false),
+        kernel: v.kernel.map(|v| -> Result<_> { Ok(kernel_kind_from_js(&v)?) }).transpose()?,
+        controller_port: v.controller_port,
     })
 }
 
@@ -1921,7 +2123,6 @@ pub fn redact_diagnostic(text: String) -> Result<String> {
     Ok(r)
 }
 
-/// zephyr-core（桌面共用核心）版本探针，确认链接正常。
 #[napi]
 pub fn core_greeting() -> Result<String> {
     let r = zc::engine::core_greeting();
@@ -1949,6 +2150,22 @@ pub fn parse_import_payload(payload: String) -> Result<ImportPayload> {
     Ok(import_payload_to_js(r))
 }
 
+/// 本构建是否带 sing-box 渲染器（契约 §27.e；平台 `availableKernels` 与之取交集）。
+#[napi]
+pub fn singbox_renderer_available() -> Result<bool> {
+    let r = zc::kernel::singbox_renderer_available();
+    Ok(r)
+}
+
+/// 契约 §27.b。mihomo 取桌面 Mihomo 适配器（release）的 caps；sing-box 取桌面 managed 管线的 caps。
+/// 本构建没有 sing-box 渲染器时，sing-box 仍按契约常量作答（平台靠 `singboxRendererAvailable` 决定是否提供）。
+#[napi]
+pub fn kernel_caps(kind: String) -> Result<KernelCaps> {
+    let kind = kernel_kind_from_js(&kind)?;
+    let r = zc::kernel::kernel_caps(kind);
+    Ok(kernel_caps_to_js(r))
+}
+
 /// 本构建是否带脚本引擎（feature `script`）。false 时平台隐藏「覆写脚本」入口（如鸿蒙默认构建）。
 #[napi]
 pub fn override_script_supported() -> Result<bool> {
@@ -1964,7 +2181,7 @@ pub fn unlock_catalog() -> Result<Vec<UnlockSpec>> {
     Ok(r.into_iter().map(|v| unlock_spec_to_js(v)).collect())
 }
 
-// ── MobileCore（74 个方法）──
+// ── MobileCore（75 个方法）──
 #[napi]
 impl JsMobileCore {
     /// 由全部订阅重建节点库，返回与旧库的差异（"+1,204 节点 −318 节点"）。
@@ -2092,12 +2309,23 @@ impl JsMobileCore {
     }
 
     /// 嵌入式 mihomo 的运行时配置（zm_start / zm_reload 的输入）：该订阅正文 + Zephyr 设置。
+    /// 只产出 mihomo YAML（§27.e）：`options.kernel = singbox` 时返回 kernel_unsupported，改调 `runtime_config_for`。
     #[napi]
     pub async fn runtime_config(&self, subscription_id: String, options: RuntimeOptions) -> Result<String> {
         let options = runtime_options_from_js(options)?;
         let inner = self.inner.clone();
         let r = blocking(move || inner.runtime_config(subscription_id, options)).await?;
         Ok(r)
+    }
+
+    /// 按 `options.kernel` 产出运行配置（契约 §27.e / §27.i）：mihomo → YAML + unix socket 控制面；
+    /// sing-box → 桌面 zephyr-kernel 渲染的 JSON + `127.0.0.1:<controllerPort>` 与本次随机 secret。平台按 `kernel` 调 zm_* 或 zs_*。
+    #[napi]
+    pub async fn runtime_config_for(&self, subscription_id: String, options: RuntimeOptions) -> Result<RuntimeConfig> {
+        let options = runtime_options_from_js(options)?;
+        let inner = self.inner.clone();
+        let r = blocking(move || inner.runtime_config_for(subscription_id, options)).await?;
+        Ok(runtime_config_to_js(r))
     }
 
     /// 该订阅里被运行配置原样保留的解析 / 嗅探相关键（契约 §23.c），只有键名。平台在 start / reload 时打一行 info 日志。

@@ -13,11 +13,11 @@
 - ⚠️ `github.com/rasky/go-lzo` v0.0.0-20200203143853-96a758eda86e：README 称沿用原 LZO 的 GPLv2（原 LZO 库为 GPL-2.0-or-later）；若为 GPL-2.0-only 则与 GPL-3.0 不兼容，由上游 mihomo 引入，需跟进。
 - ⚠️ **sing-box**（`github.com/sagernet/sing-box` `v1.14.13`）：只在可选的合并变体（`tools/build-mihomo.sh --with-singbox` / `ZEPHYR_KERNELS=mihomo,singbox`）里链接，默认构建（下方依赖表）不含。许可为 GPL-3.0-or-later，**另附名称使用限制条款**（衍生作品未经事先同意不得使用其名称或暗示与其有关联），原文见文末。合并变体随 App 分发前须由项目所有者做许可决定（见契约 §27.g）。
 
-## Rust 运行时依赖（core-mobile，251 个）
+## Rust 运行时依赖（core-mobile，250 个）
 
 目标：`aarch64-apple-ios`、`aarch64-apple-ios-sim`、`aarch64-linux-android`、`x86_64-linux-android`；不含 dev / build 依赖与 proc-macro。
 
-许可分布：MIT OR Apache-2.0 ×125，MIT ×40，Apache-2.0 OR MIT ×21，Unicode-3.0 ×15，MPL-2.0 ×7，Apache-2.0 ×6，Unlicense OR MIT ×4，BSD-3-Clause ×3，MIT/Apache-2.0 ×3，Zlib ×3，(MIT OR Apache-2.0) AND Unicode-3.0 ×2，Apache-2.0 OR ISC OR MIT ×2，Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT ×2，ISC ×2，Zlib OR Apache-2.0 OR MIT ×2，(Apache-2.0 OR MIT) AND BSD-3-Clause ×1，0BSD OR MIT OR Apache-2.0 ×1，Apache-2.0 / MIT ×1，Apache-2.0 AND ISC ×1，Apache-2.0 OR BSL-1.0 ×1，Apache-2.0 WITH LLVM-exception ×1，BSD-3-Clause AND MIT ×1，BSD-3-Clause/MIT ×1，BSL-1.0 ×1，CDLA-Permissive-2.0 ×1，ISC AND (Apache-2.0 OR ISC) ×1，ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) ×1，MIT OR Apache-2.0 OR Zlib ×1，MIT OR Zlib OR Apache-2.0 ×1
+许可分布：MIT OR Apache-2.0 ×122，MIT ×41，Apache-2.0 OR MIT ×21，Unicode-3.0 ×15，MPL-2.0 ×7，Apache-2.0 ×6，MIT/Apache-2.0 ×4，Unlicense OR MIT ×4，BSD-3-Clause ×3，Zlib ×3，(MIT OR Apache-2.0) AND Unicode-3.0 ×2，Apache-2.0 OR ISC OR MIT ×2，Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT ×2，ISC ×2，Zlib OR Apache-2.0 OR MIT ×2，(Apache-2.0 OR MIT) AND BSD-3-Clause ×1，0BSD OR MIT OR Apache-2.0 ×1，Apache-2.0 / MIT ×1，Apache-2.0 AND ISC ×1，Apache-2.0 OR BSL-1.0 ×1，Apache-2.0 WITH LLVM-exception ×1，BSD-3-Clause AND MIT ×1，BSD-3-Clause/MIT ×1，BSL-1.0 ×1，CDLA-Permissive-2.0 ×1，ISC AND (Apache-2.0 OR ISC) ×1，ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) ×1，MIT OR Apache-2.0 OR Zlib ×1，MIT OR Zlib OR Apache-2.0 ×1
 
 | crate | 版本 | 许可（Cargo.toml） | 来源 |
 |---|---|---|---|
@@ -33,6 +33,7 @@
 | android_system_properties | 0.1.6 | MIT OR Apache-2.0 | crates.io |
 | anstyle | 1.0.14 | MIT OR Apache-2.0 | crates.io |
 | anyhow | 1.0.104 | MIT OR Apache-2.0 | crates.io |
+| arraydeque | 0.5.1 | MIT/Apache-2.0 | crates.io |
 | askama | 0.16.1 | MIT OR Apache-2.0 | crates.io |
 | async-compression | 0.4.55 | MIT OR Apache-2.0 | crates.io |
 | async-lock | 3.5.0 | Apache-2.0 OR MIT | crates.io |
@@ -62,7 +63,7 @@
 | clash-prism-core | 0.1.5 | Apache-2.0 | crates.io |
 | clash-prism-core | 0.3.1 | Apache-2.0 | crates.io |
 | clash-prism-script | 0.3.1 | Apache-2.0 | crates.io |
-| clash-prism-smart | 0.1.1 | Apache-2.0 | crates.io |
+| clash-prism-smart | 0.3.1 | Apache-2.0 | crates.io |
 | cmov | 0.5.4 | Apache-2.0 OR MIT | crates.io |
 | codespan-reporting | 0.13.1 | Apache-2.0 | crates.io |
 | compression-codecs | 0.4.50 | MIT OR Apache-2.0 | crates.io |
@@ -112,6 +113,7 @@
 | hashbrown | 0.15.5 | MIT OR Apache-2.0 | crates.io |
 | hashbrown | 0.17.1 | MIT OR Apache-2.0 | crates.io |
 | heck | 0.5.0 | MIT OR Apache-2.0 | crates.io |
+| hex | 0.4.3 | MIT OR Apache-2.0 | crates.io |
 | http | 1.6.0 | MIT OR Apache-2.0 | crates.io |
 | http-body | 1.1.0 | MIT | crates.io |
 | http-body-util | 0.1.5 | MIT | crates.io |
@@ -184,6 +186,7 @@
 | rustls-platform-verifier-android | 0.2.0 | MIT OR Apache-2.0 | crates.io |
 | rustls-webpki | 0.103.17 | ISC | crates.io |
 | ryu | 1.0.23 | Apache-2.0 OR BSL-1.0 | crates.io |
+| saphyr-parser | 0.4.1 | MIT OR Apache-2.0 | crates.io |
 | scopeguard | 1.2.0 | MIT OR Apache-2.0 | crates.io |
 | scroll | 0.12.0 | MIT | crates.io |
 | security-framework | 3.7.0 | MIT OR Apache-2.0 | crates.io |
@@ -192,7 +195,6 @@
 | serde | 1.0.229 | MIT OR Apache-2.0 | crates.io |
 | serde_core | 1.0.229 | MIT OR Apache-2.0 | crates.io |
 | serde_json | 1.0.154 | MIT OR Apache-2.0 | crates.io |
-| serde_spanned | 0.6.9 | MIT OR Apache-2.0 | crates.io |
 | serde_spanned | 1.1.3 | MIT OR Apache-2.0 | crates.io |
 | serde_yaml_ng | 0.10.0 | MIT | crates.io |
 | sha2 | 0.10.9 | MIT OR Apache-2.0 | crates.io |
@@ -209,6 +211,7 @@
 | stable_deref_trait | 1.2.1 | MIT OR Apache-2.0 | crates.io |
 | static_assertions | 1.1.0 | MIT OR Apache-2.0 | crates.io |
 | strsim | 0.11.1 | MIT | crates.io |
+| submorph | 0.1.4 | MIT | crates.io |
 | subtle | 2.6.1 | BSD-3-Clause | crates.io |
 | syn | 2.0.119 | MIT OR Apache-2.0 | crates.io |
 | sync_wrapper | 1.0.3 | Apache-2.0 | crates.io |
@@ -223,13 +226,9 @@
 | tokio | 1.55.1 | MIT | crates.io |
 | tokio-rustls | 0.26.6 | MIT OR Apache-2.0 | crates.io |
 | tokio-util | 0.7.20 | MIT | crates.io |
-| toml | 0.8.23 | MIT OR Apache-2.0 | crates.io |
 | toml | 1.2.3+spec-1.1.0 | MIT OR Apache-2.0 | crates.io |
-| toml_datetime | 0.6.11 | MIT OR Apache-2.0 | crates.io |
 | toml_datetime | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 | crates.io |
-| toml_edit | 0.22.27 | MIT OR Apache-2.0 | crates.io |
 | toml_parser | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 | crates.io |
-| toml_write | 0.1.2 | MIT OR Apache-2.0 | crates.io |
 | toml_writer | 1.2.0+spec-1.1.0 | MIT OR Apache-2.0 | crates.io |
 | tower | 0.5.3 | MIT | crates.io |
 | tower-http | 0.6.11 | MIT | crates.io |
@@ -259,12 +258,12 @@
 | want | 0.3.2 | MIT | crates.io |
 | webpki-root-certs | 1.0.12 | CDLA-Permissive-2.0 | crates.io |
 | weedle2 | 5.0.0 | MIT | crates.io |
-| winnow | 0.7.15 | MIT | crates.io |
 | winnow | 1.0.5 | MIT | crates.io |
 | writeable | 0.6.4 | Unicode-3.0 | crates.io |
 | xxhash-rust | 0.8.19 | BSL-1.0 | crates.io |
 | yoke | 0.8.4 | Unicode-3.0 | crates.io |
 | zephyr-core | 0.1.0 | MIT | vendor/zephyr（子模块） |
+| zephyr-kernel | 0.1.0 | MIT | vendor/zephyr（子模块） |
 | zephyr-unlock | 0.1.0 | MIT | vendor/zephyr（子模块） |
 | zerofrom | 0.1.8 | Unicode-3.0 | crates.io |
 | zeroize | 1.9.2 | Apache-2.0 OR MIT | crates.io |

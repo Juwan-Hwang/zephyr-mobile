@@ -231,6 +231,7 @@ v0.1 追加：`stale_token`（查询句柄已淘汰，UI 重新 queryNodes 即�
 - v0.15（2026-12-29）追加 §28：WebRTC 防泄漏（移植桌面 92b2d229 `inject_webrtc_leak_protection_rules`）——`RuntimeOptions.webrtcLeakProtection`（默认 false），开启时 `rules` 最前面插入 STUN UDP 3478 / 19302 走代理目标的两条规则；设置项 `webrtcLeakProtection`（§16.c 追加一行，热重载）。只追加，不改名。
 - v0.16（2026-12-29）追加 §29：后台订阅更新后的重载条件（移植桌面 f157078f）——`SubscriptionDiff.contentChanged` / `isActive`（可选，UniFFI 默认 false），隧道运行中仅当（`isActive && contentChanged`）或重新生成的运行配置文本与当前不同才 `reloadConfig`；三端列。只追加，不改名。
 - v0.17（2026-12-29）追加 §30：§27 补充——sing-box 平台回调 C ABI（`zs_set_platform` / `zs_update_interfaces` / `zs_update_default_interface`），`zs_start` 的 `tun_fd` 经平台回调交给 sing-box（§27.c 第二步）。只追加，不改名。
+- v0.18（2027-01-01）追加 §27.i：§27.e 过渡期结束——vendor/zephyr 升到 Zephyr main `aba42c72`，core-mobile 接桌面 `zephyr-kernel` sing-box 渲染管线：`runtimeConfigFor` / `kernelCaps` / `singboxRendererAvailable` 落地，与 27.b / 27.e 草案的差异与已知限制。
 
 ## 13. v0.1 追加（2026-11-06 14:20，只追加不改名）
 采纳 iOS NOTES-K 的命名，两端照此：
@@ -1321,7 +1322,7 @@ availableKernels() / kernelCaps(kind)                                 // 27.b（
 ```
 - `runtimeConfig(subscriptionId, RuntimeOptions) -> String`（§3）保持不变，**只产出 mihomo YAML**；`kernel = singbox` 时它返回 `kernel_unsupported`，提示改调 `runtimeConfigFor`。
 - 渲染路径：先照旧生成 mihomo 运行配置（场景组、例外、覆写、DNS §25、脚本覆写 §26 全部在 canonical 上完成），`kernel = singbox` 时再把这份 YAML 交给桌面 `zephyr-kernel`（feature `singbox`）的 `singbox::render` 得 sing-box JSON。core-mobile 以 `vendor/zephyr` 子模块路径依赖该 crate，**不复制代码**。
-- **过渡期**：`crates/kernel` 目前只在桌面 `feat/multi-kernel-phase0` 分支，`vendor/zephyr` 钉在 main（v2.6.4）。在它合进 Zephyr main 并升子模块之前，core-mobile **不实现** sing-box 渲染：`runtimeConfigFor(kernel = singbox)` 返回 `kernel_unavailable`（message 写 "renderer not vendored"），平台把 sing-box 选项隐藏（`availableKernels` 再与 core 的 `singboxRendererAvailable() -> Bool` 取交集）。不在移动端临时手写一份 sing-box 渲染器——两套渲染语义会漂移。
+- **过渡期**（已于 2027-01-01 结束，见 27.i）：`crates/kernel` 目前只在桌面 `feat/multi-kernel-phase0` 分支，`vendor/zephyr` 钉在 main（v2.6.4）。在它合进 Zephyr main 并升子模块之前，core-mobile **不实现** sing-box 渲染：`runtimeConfigFor(kernel = singbox)` 返回 `kernel_unavailable`（message 写 "renderer not vendored"），平台把 sing-box 选项隐藏（`availableKernels` 再与 core 的 `singboxRendererAvailable() -> Bool` 取交集）。不在移动端临时手写一份 sing-box 渲染器——两套渲染语义会漂移。
 - **不支持的节点**（`KernelCaps.unsupportedNodeTypes`，以 zephyr-kernel 的表为准）：
   1. 单个节点 sing-box 跑不了 → 渲染时剔除，记入 `dropped`；所在组去掉该成员；节点页该行灰显并标"当前内核不支持"（glossary 新键 `kernel.node_unsupported`）。
   2. 剔除后**某个组没有成员**、或当前全局节点 / 场景选中节点被剔除、或桌面 render 返回 `Blocked`（策略或目标无法保真）→ 整份失败，`kernel_unsupported`，`message` 列出原因；**不自动回落到 mihomo**（内核是用户的选择），平台提示"此订阅部分节点需要 mihomo"并给一键"改用 mihomo 连接"（用户确认后改设置并重连）。
@@ -1359,6 +1360,56 @@ availableKernels() / kernelCaps(kind)                                 // 27.b（
 | 第二步前置 | PacketTunnel 内存实测：合并变体空载 / 大订阅 RSS，给出 iOS 是否开 sing-box 的结论 | VpnService 按 `RuntimeConfig.kernel` 分派 `zm_*` / `zs_*`；实现 `zs_set_platform` 回调（与 A 对签名）；`MihomoClient` TCP + Bearer 传输；ABI 分包；合并变体真机回归（TUN、fake-ip、DNS、分应用） | sing-box 在 ohos 的编译 / `sagernet/gvisor` fstat / 静态 TLS 验证（只出结论，3.0 不上） |
 | 设置页 | 等门控 | 内核选择（`availableKernels()` 有两项时才显示）、"需重连"提示、节点灰显、"改用 mihomo"提示；文案走 glossary，用户选定 | 不显示 |
 - MockEngine：`availableKernels()` 返回 `[mihomo]`，`kernelCaps` 按上表常量；不生成运行配置，无需改动 fixtures。
+
+### 27.i v0.18 追加（2027-01-01，§27.e 过渡期结束：core-mobile 接桌面 sing-box 渲染器，#1 #208，只追加）
+桌面 `crates/kernel`（crate `zephyr-kernel`）已进 Zephyr main，`vendor/zephyr` 升到 `aba42c72`。core-mobile 始终依赖 `zephyr-kernel`（`default-features = false`，纯逻辑；`kernelCaps(mihomo)` 用它的 Mihomo 适配器），feature `singbox`（**默认开**，iOS / Android）再打开它的 sing-box 渲染管线（submorph）。鸿蒙 core-ohos 不开：`singboxRendererAvailable() == false`，`runtimeConfigFor(kernel = singbox)` 返回 `kernel_unavailable`。移动端**不手写**渲染语义，只做桌面没有的平台部分（下面 ②⑥）。
+
+**实际接口**（UniFFI；core-ohos 的 napi 由生成器一对一转发，枚举取下面的序列化名）：
+```
+enum KernelKind { mihomo, singbox }
+enum ConfigFormat { yaml, json }
+enum KernelRulesView { native, canonical }        // 27.b 的 rulesView
+enum KernelGeodata { dat_mmdb, rule_set_srs }     // 27.b 的 geodata
+record KernelCaps { kind: KernelKind, reloadIsDisruptive: Bool, runtimeModeSwitch: Bool, groupKinds: [String],
+                    proxyProvidersApi: Bool, rulesView: KernelRulesView, geodata: KernelGeodata, unsupportedNodeTypes: [String] }
+record ControllerEndpoint { unixPath: String?, tcp: String?, secret: String? }
+record DroppedNode { name: String, nodeType: String, reason: String }           // reason 恒为 "kernel_unsupported"
+record RuntimeConfig { kernel: KernelKind, format: ConfigFormat, text: String, controller: ControllerEndpoint, dropped: [DroppedNode], notes: [String] }
+record RuntimeOptions { …, kernel: KernelKind? = null, controllerPort: Int32? = null }   // kernel null = mihomo
+MobileCore.runtimeConfigFor(subscriptionId, RuntimeOptions) -> RuntimeConfig
+singboxRendererAvailable() -> Bool       // = 本构建开了 feature singbox
+kernelCaps(kind: KernelKind) -> KernelCaps
+```
+与 27.b / 27.e 草案的差异（以本节为准）：
+1. `RuntimeOptions.kernel` 是**可选**字段（null = mihomo）：UniFFI 过程宏不支持枚举字面量默认值；旧调用照常编译。
+2. `DroppedNode.type` → `nodeType`（`type` 是 Rust 关键字）。
+3. `secret` 是 **32 个字符**的小写 hex（16 字节随机），不是 64：桌面渲染器要求 secret 恰好 32 位 ASCII 字母数字。每次 `runtimeConfigFor` 都换新值，平台 `zs_reload` 时要用新返回的 secret。
+4. `kernelCaps`：mihomo 取桌面 release 适配器（`groupKinds` 用 mihomo 写法 `select` / `url-test` / `fallback` / `load-balance`；`unsupportedNodeTypes` 为桌面表，如 `naive`）；sing-box 取桌面 managed 管线的 caps（`select` / `url-test`、`canonical`、`rule_set_srs`，`unsupportedNodeTypes` **为空**——桌面不维护 sing-box 的静态类型表，由 submorph 按订阅逐份判定），节点页灰显以 `RuntimeConfig.dropped` 为准。没开 feature 的构建按 27.b 表作答。
+5. 错误：`kernel_unsupported` / `kernel_unavailable` 放在 `MobileError.Invalid` 的消息里（`invalid: kernel_unsupported: <原因>`），与 §26.e 一样不加新变体；Android `SingboxErrors.fromCoreMessage` 按子串映射即可。`controllerPort` 为 0、负数或 > 65535 → `Invalid`（无前缀，映射 `internal`：平台 bug）。`runtimeConfig`（旧接口）在 `kernel = singbox` 时返回 `kernel_unsupported`，消息提示改调 `runtimeConfigFor`。
+6. `runtimeConfigFor(kernel = mihomo)`：`text` 与 `runtimeConfig` 逐字节相同，`controller.unixPath = controllerSocket`，`notes` = `runtimeConfigNotes`（§23.c）。
+
+**sing-box 渲染路径**：
+1. 照旧生成 mihomo 运行 YAML（场景、覆写、DNS §25、WebRTC §28、脚本覆写 §26），但 `kernelHome` 当作 null：sing-box 不读 GeoSite.dat，§25 走后缀策略，不引出 geosite 规则集。
+2. 改 canonical（移动端才有的部分）：去掉 `external-controller-unix`，写 `external-controller: 127.0.0.1:<port>`（`controllerPort`，缺省 19190）与 `secret`（桌面要求 canonical 里先写好）；`dns` 开着且没有 `default-nameserver` → 补 `[223.5.5.5]`（mihomo 内置默认之一，只用于解析 DoH / DoT 上游自身的域名；桌面要求显式且只能一个），记 `notes`；去掉顶层与节点的 `interface-name` / `routing-mark`（§30.e），记 `notes`；`tun.include-package` / `exclude-package` 去掉并记 `notes`（27.e ③）；有 TUN fd 时 `tun` 改成桌面 TUN 形状（去 `file-descriptor`，`auto-route` / `auto-detect-interface` 开）。
+3. 桌面管线：`ProviderPlan::collect` → `bind` → `managed::prepare(BuildFeatures, Host { profile_id = subscriptionId, controller_port, secret })` → `bind` → `finish`。`BuildFeatures`：sing-box `v1.14.13`（= `mihomo-mobile/kernels/singbox.mod`，单测校验）、platform `Linux`（桌面只有三个平台，Linux 最接近）、两个 sha256 用固定全零占位（桌面用它把渲染结果绑到已安装的可执行文件；移动端内核编进 App 库随签名发布，没有可单独替换的文件或下载归档）、advertised = `clash_api` `quic` `wireguard` `utls` `gvisor`（= `tools/build-mihomo.sh` 合并变体 tags，无 naive；单测校验）。
+4. 不支持节点（27.e ①）：完整渲染失败时，用只含节点列表的探测配置让桌面判定哪些节点跑不了（`ImpactCode::UnsupportedNodeDropped`），core 在 canonical 上去掉这些节点与它们在各组里的成员、记入 `dropped`，再交桌面完整渲染、审计。判定完全由桌面 / submorph 做，core 不维护类型表。注意：桌面对"被组引用的不支持节点"判整组 `GroupLosesExit`（整份阻断），移动端按 27.e ① 先剔成员——这是唯一比桌面宽的地方；剔空的组照 27.e ② 失败。
+5. 整份失败（`kernel_unsupported`，`message` 写原因，**不回落 mihomo**）：组剔空；当前场景节点或全局节点被剔；`Impact.blocked`；桌面审计失败（如 DNS 上游有多个 `ResolverRedundancyLost`——mihomo 并发查询，sing-box 不能，桌面不静默只取第一个；节点不带 `udp: true` 而 UDP 也要走它 `ProtectionLost`）；需要联网的 `proxy-providers`；需要联网的规则集（`RULE-SET` http、`GEOIP`、`GEOSITE` 都会转成远程 `.srs` 规则集）；渲染结果带附件文件（core 不联网，正常到不了）。
+6. 渲染后的平台适配（只有这两项，不改路由语义）：`tun` 入站 `address` 改成平台 Builder 的 `198.18.0.1/30`（`tun.ipv6` 开时再加 `fdfe:dcba:9876::1/126`，即 Android `TunBridge` 现值；§30.c 要求一致），去掉 `interface_name` 与分应用键；校验出站没有 `bind_interface` / `inet4_bind_address` / `inet6_bind_address` / `netns` / `routing_mark`、`route` 没有 `default_interface` / `default_mark`（有则 `kernel_unsupported`）。`tun` 入站的 53 劫持（`hijack-dns`）、DNS 规则由桌面渲染。
+
+**平台注意**：
+- `experimental.cache_file.path` 是相对文件名（`fakeip-<hash>.db`），按 `zs_start` 的 `home_dir` 解析：给 sing-box 一个专用、持久的目录（不与 mihomo 共用），重连沿用。
+- `clash_api.access_control_allow_origin = ["tauri://localhost"]`（桌面 Linux 值）只约束带 `Origin` 的浏览器请求，原生 HTTP 客户端不受影响；`default_mode` 按 `RuntimeOptions.mode`，切换走 `PATCH /configs`。
+- 渲染在 App 进程做（iOS：连同 secret 经 App Group 原子写给扩展，27.d）。
+
+**已知限制（需后续）**：
+- 默认 DNS 设置（两个 DoH，§13）渲染失败（DNS 上游有多个）。要让 sing-box 开箱可用需要产品决定：sing-box 专用 DNS 设置，或选 sing-box 时让用户只留一个 DNS。
+- `GEOIP` / `GEOSITE` / `RULE-SET`（http）与 `proxy-providers` 全部 `kernel_unsupported`。后续（A）：仿 `ruleProviders` / `compileRuleProvider`，core 列出 sing-box 需要的规则集 / provider 地址，平台拉正文交回，core 缓存并在渲染时 bind 成 `home_dir` 下的附件文件（届时 `RuntimeConfig` 追加附件字段）。
+
+| | iOS（B） | Android（C） | 鸿蒙（D） |
+|---|---|---|---|
+| 必须改动 | 无（绑定多了新类型 / 函数） | 无（`singboxRendererAvailable` 仍写死 false 时行为不变） | 无（core-ohos 多转发三个导出，`singboxRendererAvailable() == false`） |
+| 接入 | 同 C，仍受 PacketTunnel 内存门控 | `CoreEngine` 改用 `runtimeConfigFor`（`kernel` 取设置）、`singboxRendererAvailable` 接 core、`dropped` → `kernelUnsupportedNodes`；`zs_set_platform` → `zs_start(home, text, fd)`；`MihomoClient` TCP + Bearer 用 `controller.tcp` / `secret`；错误串沿用 `SingboxErrors` | 3.0 不上 |
+- MockEngine：无改动。
 
 ## 28. v0.15 追加（2026-12-29，WebRTC 防泄漏，移植桌面 92b2d229，#1，只追加）
 本节自成一体。

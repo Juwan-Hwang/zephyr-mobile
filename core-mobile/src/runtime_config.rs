@@ -69,6 +69,13 @@ pub struct RuntimeOptions {
     /// STUN UDP 3478 / 19302 走代理目标的规则，规则模式下网页 WebRTC 拿不到直连出口 IP。
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub webrtc_leak_protection: bool,
+    /// 内核（§27.e / §27.i）：`runtimeConfigFor` 按它产出 mihomo YAML 或 sing-box JSON；旧接口 `runtimeConfig` 只接受 mihomo。
+    /// None = mihomo（UniFFI 过程宏不支持枚举字面量默认值，所以是可选字段；平台旧调用照常编译）。
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub kernel: Option<crate::kernel::KernelKind>,
+    /// sing-box clash_api 的回环 TCP 端口（§27.d）：None = 19190；0 / 越界被拒。mihomo 不用。
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub controller_port: Option<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -426,6 +433,8 @@ mod tests {
             local_proxy: None,
             kernel_home: None,
             webrtc_leak_protection: false,
+            kernel: None,
+            controller_port: None,
         }
     }
 

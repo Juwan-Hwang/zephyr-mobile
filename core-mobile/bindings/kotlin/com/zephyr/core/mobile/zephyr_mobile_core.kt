@@ -765,6 +765,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_func_parse_import_payload(
     ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_func_kernel_caps(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_func_singbox_renderer_available(
+    ): Int
     external fun uniffi_zephyr_mobile_core_checksum_func_override_script_supported(
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_func_unlock_catalog(
@@ -806,6 +810,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_rule_stats(
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config(
+    ): Int
+    external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_for(
     ): Int
     external fun uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_notes(
     ): Int
@@ -1025,6 +1031,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config(`ptr`: Long,`subscriptionId`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config_for(`ptr`: Long,`subscriptionId`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config_notes(`ptr`: Long,`subscriptionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_zephyr_mobile_core_fn_method_mobilecore_set_active_subscription(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1193,6 +1201,10 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_zephyr_mobile_core_fn_func_parse_import_payload(`payload`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_func_kernel_caps(`kind`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_zephyr_mobile_core_fn_func_singbox_renderer_available(uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_zephyr_mobile_core_fn_func_override_script_supported(uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_zephyr_mobile_core_fn_func_unlock_catalog(uniffi_out_err: Pointer, 
@@ -1319,7 +1331,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_zephyr_mobile_core_checksum_func_redact_diagnostic() and 0xFFFF) != 8153) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_zephyr_mobile_core_checksum_func_core_greeting() and 0xFFFF) != 47295) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_func_core_greeting() and 0xFFFF) != 30775) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_func_fetch_target() and 0xFFFF) != 43124) {
@@ -1329,6 +1341,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_func_parse_import_payload() and 0xFFFF) != 9072) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_func_kernel_caps() and 0xFFFF) != 6807) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_func_singbox_renderer_available() and 0xFFFF) != 19081) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_func_override_script_supported() and 0xFFFF) != 23926) {
@@ -1391,7 +1409,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_rule_stats() and 0xFFFF) != 4821) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config() and 0xFFFF) != 20682) {
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config() and 0xFFFF) != 63904) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_for() and 0xFFFF) != 1502) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_zephyr_mobile_core_checksum_method_mobilecore_runtime_config_notes() and 0xFFFF) != 8216) {
@@ -2742,8 +2763,15 @@ public interface MobileCoreInterface {
     
     /**
      * 嵌入式 mihomo 的运行时配置（zm_start / zm_reload 的输入）：该订阅正文 + Zephyr 设置。
+     * 只产出 mihomo YAML（§27.e）：`options.kernel = singbox` 时返回 kernel_unsupported，改调 `runtime_config_for`。
      */
     fun `runtimeConfig`(`subscriptionId`: kotlin.String, `options`: RuntimeOptions): kotlin.String
+    
+    /**
+     * 按 `options.kernel` 产出运行配置（契约 §27.e / §27.i）：mihomo → YAML + unix socket 控制面；
+     * sing-box → 桌面 zephyr-kernel 渲染的 JSON + `127.0.0.1:<controllerPort>` 与本次随机 secret。平台按 `kernel` 调 zm_* 或 zs_*。
+     */
+    fun `runtimeConfigFor`(`subscriptionId`: kotlin.String, `options`: RuntimeOptions): RuntimeConfig
     
     /**
      * 该订阅里被运行配置原样保留的解析 / 嗅探相关键（契约 §23.c），只有键名。平台在 start / reload 时打一行 info 日志。
@@ -3469,12 +3497,33 @@ open class MobileCore: Disposable, AutoCloseable, MobileCoreInterface
     
     /**
      * 嵌入式 mihomo 的运行时配置（zm_start / zm_reload 的输入）：该订阅正文 + Zephyr 设置。
+     * 只产出 mihomo YAML（§27.e）：`options.kernel = singbox` 时返回 kernel_unsupported，改调 `runtime_config_for`。
      */
     @Throws(MobileException::class)override fun `runtimeConfig`(`subscriptionId`: kotlin.String, `options`: RuntimeOptions): kotlin.String {
             return FfiConverterString.lift(
     callWithHandle {
     uniffiRustCallWithError(MobileException) { _status ->
     UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config(
+        it,
+        
+        FfiConverterString.lower(`subscriptionId`),
+        FfiConverterTypeRuntimeOptions.lower(`options`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 按 `options.kernel` 产出运行配置（契约 §27.e / §27.i）：mihomo → YAML + unix socket 控制面；
+     * sing-box → 桌面 zephyr-kernel 渲染的 JSON + `127.0.0.1:<controllerPort>` 与本次随机 secret。平台按 `kernel` 调 zm_* 或 zs_*。
+     */
+    @Throws(MobileException::class)override fun `runtimeConfigFor`(`subscriptionId`: kotlin.String, `options`: RuntimeOptions): RuntimeConfig {
+            return FfiConverterTypeRuntimeConfig.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_method_mobilecore_runtime_config_for(
         it,
         
         FfiConverterString.lower(`subscriptionId`),
@@ -5002,6 +5051,58 @@ public object FfiConverterTypeConnectionInfo: FfiConverterRustBuffer<ConnectionI
 
 
 
+/**
+ * 契约 §27.e：mihomo 只有 `unix_path`；sing-box 只有 `tcp` + `secret`。
+ */
+data class ControllerEndpoint (
+    var `unixPath`: kotlin.String?
+    , 
+    /**
+     * `"127.0.0.1:<port>"`
+     */
+    var `tcp`: kotlin.String?
+    , 
+    /**
+     * `Authorization: Bearer <secret>`
+     */
+    var `secret`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeControllerEndpoint: FfiConverterRustBuffer<ControllerEndpoint> {
+    override fun read(buf: ByteBuffer): ControllerEndpoint {
+        return ControllerEndpoint(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ControllerEndpoint) = (
+            FfiConverterOptionalString.allocationSize(value.`unixPath`) +
+            FfiConverterOptionalString.allocationSize(value.`tcp`) +
+            FfiConverterOptionalString.allocationSize(value.`secret`)
+    )
+
+    override fun write(value: ControllerEndpoint, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`unixPath`, buf)
+            FfiConverterOptionalString.write(value.`tcp`, buf)
+            FfiConverterOptionalString.write(value.`secret`, buf)
+    }
+}
+
+
+
 data class DnsConfig (
     var `fakeIp`: kotlin.Boolean
     , 
@@ -5045,6 +5146,55 @@ public object FfiConverterTypeDnsConfig: FfiConverterRustBuffer<DnsConfig> {
             FfiConverterSequenceString.write(value.`nameservers`, buf)
             FfiConverterSequenceString.write(value.`fallback`, buf)
             FfiConverterBoolean.write(value.`ipv6`, buf)
+    }
+}
+
+
+
+/**
+ * 契约 §27.e ①：渲染时剔除的节点。字段 `node_type` 即契约里的 `type`（`type` 是 Rust 关键字，记录字段用 node_type，平台侧为 nodeType）。
+ */
+data class DroppedNode (
+    var `name`: kotlin.String
+    , 
+    var `nodeType`: kotlin.String
+    , 
+    /**
+     * 恒为 "kernel_unsupported"
+     */
+    var `reason`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDroppedNode: FfiConverterRustBuffer<DroppedNode> {
+    override fun read(buf: ByteBuffer): DroppedNode {
+        return DroppedNode(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DroppedNode) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`nodeType`) +
+            FfiConverterString.allocationSize(value.`reason`)
+    )
+
+    override fun write(value: DroppedNode, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`nodeType`, buf)
+            FfiConverterString.write(value.`reason`, buf)
     }
 }
 
@@ -5642,6 +5792,83 @@ public object FfiConverterTypeImportPayload: FfiConverterRustBuffer<ImportPayloa
     override fun write(value: ImportPayload, buf: ByteBuffer) {
             FfiConverterTypeImportPayloadKind.write(value.`kind`, buf)
             FfiConverterSequenceTypeImportItem.write(value.`items`, buf)
+    }
+}
+
+
+
+/**
+ * 契约 §27.b：桌面 `zephyr_kernel::KernelCaps` 中移动端用到的字段。
+ */
+data class KernelCaps (
+    var `kind`: KernelKind
+    , 
+    var `reloadIsDisruptive`: kotlin.Boolean
+    , 
+    var `runtimeModeSwitch`: kotlin.Boolean
+    , 
+    /**
+     * mihomo 写法：select / url-test / fallback / load-balance / relay / smart
+     */
+    var `groupKinds`: List<kotlin.String>
+    , 
+    var `proxyProvidersApi`: kotlin.Boolean
+    , 
+    var `rulesView`: KernelRulesView
+    , 
+    var `geodata`: KernelGeodata
+    , 
+    /**
+     * 该内核跑不了的 canonical 节点 type（桌面表；sing-box 为空表 = 按订阅逐次判定，见 `RuntimeConfig.dropped`）
+     */
+    var `unsupportedNodeTypes`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeKernelCaps: FfiConverterRustBuffer<KernelCaps> {
+    override fun read(buf: ByteBuffer): KernelCaps {
+        return KernelCaps(
+            FfiConverterTypeKernelKind.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypeKernelRulesView.read(buf),
+            FfiConverterTypeKernelGeodata.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: KernelCaps) = (
+            FfiConverterTypeKernelKind.allocationSize(value.`kind`) +
+            FfiConverterBoolean.allocationSize(value.`reloadIsDisruptive`) +
+            FfiConverterBoolean.allocationSize(value.`runtimeModeSwitch`) +
+            FfiConverterSequenceString.allocationSize(value.`groupKinds`) +
+            FfiConverterBoolean.allocationSize(value.`proxyProvidersApi`) +
+            FfiConverterTypeKernelRulesView.allocationSize(value.`rulesView`) +
+            FfiConverterTypeKernelGeodata.allocationSize(value.`geodata`) +
+            FfiConverterSequenceString.allocationSize(value.`unsupportedNodeTypes`)
+    )
+
+    override fun write(value: KernelCaps, buf: ByteBuffer) {
+            FfiConverterTypeKernelKind.write(value.`kind`, buf)
+            FfiConverterBoolean.write(value.`reloadIsDisruptive`, buf)
+            FfiConverterBoolean.write(value.`runtimeModeSwitch`, buf)
+            FfiConverterSequenceString.write(value.`groupKinds`, buf)
+            FfiConverterBoolean.write(value.`proxyProvidersApi`, buf)
+            FfiConverterTypeKernelRulesView.write(value.`rulesView`, buf)
+            FfiConverterTypeKernelGeodata.write(value.`geodata`, buf)
+            FfiConverterSequenceString.write(value.`unsupportedNodeTypes`, buf)
     }
 }
 
@@ -6831,6 +7058,67 @@ public object FfiConverterTypeRuleTrace: FfiConverterRustBuffer<RuleTrace> {
 
 
 
+/**
+ * 契约 §27.e。
+ */
+data class RuntimeConfig (
+    var `kernel`: KernelKind
+    , 
+    var `format`: ConfigFormat
+    , 
+    var `text`: kotlin.String
+    , 
+    var `controller`: ControllerEndpoint
+    , 
+    var `dropped`: List<DroppedNode>
+    , 
+    var `notes`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRuntimeConfig: FfiConverterRustBuffer<RuntimeConfig> {
+    override fun read(buf: ByteBuffer): RuntimeConfig {
+        return RuntimeConfig(
+            FfiConverterTypeKernelKind.read(buf),
+            FfiConverterTypeConfigFormat.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeControllerEndpoint.read(buf),
+            FfiConverterSequenceTypeDroppedNode.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RuntimeConfig) = (
+            FfiConverterTypeKernelKind.allocationSize(value.`kernel`) +
+            FfiConverterTypeConfigFormat.allocationSize(value.`format`) +
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterTypeControllerEndpoint.allocationSize(value.`controller`) +
+            FfiConverterSequenceTypeDroppedNode.allocationSize(value.`dropped`) +
+            FfiConverterSequenceString.allocationSize(value.`notes`)
+    )
+
+    override fun write(value: RuntimeConfig, buf: ByteBuffer) {
+            FfiConverterTypeKernelKind.write(value.`kernel`, buf)
+            FfiConverterTypeConfigFormat.write(value.`format`, buf)
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterTypeControllerEndpoint.write(value.`controller`, buf)
+            FfiConverterSequenceTypeDroppedNode.write(value.`dropped`, buf)
+            FfiConverterSequenceString.write(value.`notes`, buf)
+    }
+}
+
+
+
 data class RuntimeOptions (
     var `dns`: DnsConfig
     , 
@@ -6869,6 +7157,17 @@ data class RuntimeOptions (
      * STUN UDP 3478 / 19302 走代理目标的规则，规则模式下网页 WebRTC 拿不到直连出口 IP。
      */
     var `webrtcLeakProtection`: kotlin.Boolean = false 
+    , 
+    /**
+     * 内核（§27.e / §27.i）：`runtimeConfigFor` 按它产出 mihomo YAML 或 sing-box JSON；旧接口 `runtimeConfig` 只接受 mihomo。
+     * None = mihomo（UniFFI 过程宏不支持枚举字面量默认值，所以是可选字段；平台旧调用照常编译）。
+     */
+    var `kernel`: KernelKind? = null 
+    , 
+    /**
+     * sing-box clash_api 的回环 TCP 端口（§27.d）：None = 19190；0 / 越界被拒。mihomo 不用。
+     */
+    var `controllerPort`: kotlin.Int? = null 
     
 ){
     
@@ -6894,6 +7193,8 @@ public object FfiConverterTypeRuntimeOptions: FfiConverterRustBuffer<RuntimeOpti
             FfiConverterOptionalTypeLocalProxy.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalTypeKernelKind.read(buf),
+            FfiConverterOptionalInt.read(buf),
         )
     }
 
@@ -6906,7 +7207,9 @@ public object FfiConverterTypeRuntimeOptions: FfiConverterRustBuffer<RuntimeOpti
             FfiConverterString.allocationSize(value.`logLevel`) +
             FfiConverterOptionalTypeLocalProxy.allocationSize(value.`localProxy`) +
             FfiConverterOptionalString.allocationSize(value.`kernelHome`) +
-            FfiConverterBoolean.allocationSize(value.`webrtcLeakProtection`)
+            FfiConverterBoolean.allocationSize(value.`webrtcLeakProtection`) +
+            FfiConverterOptionalTypeKernelKind.allocationSize(value.`kernel`) +
+            FfiConverterOptionalInt.allocationSize(value.`controllerPort`)
     )
 
     override fun write(value: RuntimeOptions, buf: ByteBuffer) {
@@ -6919,6 +7222,8 @@ public object FfiConverterTypeRuntimeOptions: FfiConverterRustBuffer<RuntimeOpti
             FfiConverterOptionalTypeLocalProxy.write(value.`localProxy`, buf)
             FfiConverterOptionalString.write(value.`kernelHome`, buf)
             FfiConverterBoolean.write(value.`webrtcLeakProtection`, buf)
+            FfiConverterOptionalTypeKernelKind.write(value.`kernel`, buf)
+            FfiConverterOptionalInt.write(value.`controllerPort`, buf)
     }
 }
 
@@ -7872,6 +8177,43 @@ public object FfiConverterTypeBuildPhase: FfiConverterRustBuffer<BuildPhase> {
 
 
 
+/**
+ * 契约 §27.e。
+ */
+
+enum class ConfigFormat {
+    
+    YAML,
+    JSON;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeConfigFormat: FfiConverterRustBuffer<ConfigFormat> {
+    override fun read(buf: ByteBuffer) = try {
+        ConfigFormat.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ConfigFormat) = 4UL
+
+    override fun write(value: ConfigFormat, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 enum class GeoKind {
     
@@ -7979,6 +8321,129 @@ public object FfiConverterTypeImportPayloadKind: FfiConverterRustBuffer<ImportPa
     override fun allocationSize(value: ImportPayloadKind) = 4UL
 
     override fun write(value: ImportPayloadKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * 契约 §27.b `geodata`。
+ */
+
+enum class KernelGeodata {
+    
+    /**
+     * GeoIP.dat / GeoSite.dat / mmdb（§20 预检、seedKernelGeodata 只对它）
+     */
+    DAT_MMDB,
+    /**
+     * 远程 `.srs` 规则集
+     */
+    RULE_SET_SRS;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeKernelGeodata: FfiConverterRustBuffer<KernelGeodata> {
+    override fun read(buf: ByteBuffer) = try {
+        KernelGeodata.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: KernelGeodata) = 4UL
+
+    override fun write(value: KernelGeodata, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * 契约 §27.a。序列化名 mihomo / singbox（桌面写法 "sing-box" 由平台读设置时归一）。
+ */
+
+enum class KernelKind {
+    
+    MIHOMO,
+    SINGBOX;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeKernelKind: FfiConverterRustBuffer<KernelKind> {
+    override fun read(buf: ByteBuffer) = try {
+        KernelKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: KernelKind) = 4UL
+
+    override fun write(value: KernelKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * 契约 §27.b `rulesView`。
+ */
+
+enum class KernelRulesView {
+    
+    /**
+     * 规则页读内核 `/rules`
+     */
+    NATIVE,
+    /**
+     * 规则页显示 canonical 规则，不读内核 `/rules`
+     */
+    CANONICAL;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeKernelRulesView: FfiConverterRustBuffer<KernelRulesView> {
+    override fun read(buf: ByteBuffer) = try {
+        KernelRulesView.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: KernelRulesView) = 4UL
+
+    override fun write(value: KernelRulesView, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -9248,6 +9713,38 @@ public object FfiConverterOptionalTypeSubscriptionDiff: FfiConverterRustBuffer<S
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeKernelKind: FfiConverterRustBuffer<KernelKind?> {
+    override fun read(buf: ByteBuffer): KernelKind? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeKernelKind.read(buf)
+    }
+
+    override fun allocationSize(value: KernelKind?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeKernelKind.allocationSize(value)
+        }
+    }
+
+    override fun write(value: KernelKind?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeKernelKind.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeOverrideScriptErrorKind: FfiConverterRustBuffer<OverrideScriptErrorKind?> {
     override fun read(buf: ByteBuffer): OverrideScriptErrorKind? {
         if (buf.get().toInt() == 0) {
@@ -9418,6 +9915,34 @@ public object FfiConverterSequenceTypeConnectionInfo: FfiConverterRustBuffer<Lis
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeConnectionInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeDroppedNode: FfiConverterRustBuffer<List<DroppedNode>> {
+    override fun read(buf: ByteBuffer): List<DroppedNode> {
+        val len = buf.getInt()
+        return List<DroppedNode>(len) {
+            FfiConverterTypeDroppedNode.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<DroppedNode>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeDroppedNode.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<DroppedNode>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeDroppedNode.write(it, buf)
         }
     }
 }
@@ -10118,10 +10643,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     )
     }
     
-
-        /**
-         * zephyr-core（桌面共用核心）版本探针，确认链接正常。
-         */ fun `coreGreeting`(): kotlin.String {
+ fun `coreGreeting`(): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_zephyr_mobile_core_fn_func_core_greeting(
@@ -10171,6 +10693,34 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
         
         FfiConverterString.lower(`payload`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * 契约 §27.b。mihomo 取桌面 Mihomo 适配器（release）的 caps；sing-box 取桌面 managed 管线的 caps。
+         * 本构建没有 sing-box 渲染器时，sing-box 仍按契约常量作答（平台靠 `singboxRendererAvailable` 决定是否提供）。
+         */ fun `kernelCaps`(`kind`: KernelKind): KernelCaps {
+            return FfiConverterTypeKernelCaps.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_func_kernel_caps(
+    
+        
+        FfiConverterTypeKernelKind.lower(`kind`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * 本构建是否带 sing-box 渲染器（契约 §27.e；平台 `availableKernels` 与之取交集）。
+         */ fun `singboxRendererAvailable`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_zephyr_mobile_core_fn_func_singbox_renderer_available(
+    
+        _status)
 }
     )
     }
