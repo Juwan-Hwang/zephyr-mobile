@@ -226,7 +226,7 @@ class SubscriptionFetcherTest {
         val e = try { SubscriptionFetcher.addresses(hangs(t), t, viaProxy = false, timeoutMs = 200); fail(); throw AssertionError() } catch (e: ZephyrException) { e }
         val tookMs = (System.nanoTime() - start) / 1_000_000
         assertEquals(ErrorCode.SUBSCRIPTION_FETCH_FAILED, e.code)
-        assertEquals("dns: timeout", e.message)
+        assertEquals("dns: timeout", e.error.message)
         assertTrue("took $tookMs ms", tookMs in 150L..5_000L)
         // Through the tunnel's proxy a local lookup that times out is left to mihomo, like one that fails.
         assertEquals(emptyList<String>(), SubscriptionFetcher.addresses(hangs(t), t, viaProxy = true, timeoutMs = 100))
@@ -239,7 +239,7 @@ class SubscriptionFetcherTest {
         val t = Target("sub.example", 443, true, false)
         assertEquals(listOf("1.1.1.1"), SubscriptionFetcher.addresses(Policy({ t }, { true }) { listOf("1.1.1.1") }, t, false, timeoutMs = 5_000))
         val noDns = Policy({ t }, { true }) { throw java.net.UnknownHostException(it) }
-        assertEquals("dns: sub.example", try { SubscriptionFetcher.addresses(noDns, t, false, 5_000); null } catch (e: ZephyrException) { e.message })
+        assertEquals("dns: sub.example", try { SubscriptionFetcher.addresses(noDns, t, false, 5_000); null } catch (e: ZephyrException) { e.error.message })
         // Not an IOException: rethrown as is, as before the worker.
         try { SubscriptionFetcher.addresses(kotlinPolicy, t, false, 5_000); fail() } catch (e: IllegalStateException) { assertEquals("no dns in this test", e.message) }
         // No time left: no lookup at all.
