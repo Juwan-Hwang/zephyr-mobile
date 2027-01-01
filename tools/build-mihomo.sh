@@ -241,7 +241,16 @@ ios)
   lipo -create "$OUT/sim-arm64/libzmihomo.a" "$OUT/sim-x64/libzmihomo.a" -output "$OUT/sim/libzmihomo.a"
   check_header "$OUT/ios/libzmihomo.h"
   cp "$OUT/ios/libzmihomo.h" "$OUT/headers/Zmihomo/zmihomo.h"
-  printf 'module Zmihomo {\n  header "zmihomo.h"\n  export *\n}\n' > "$OUT/headers/Zmihomo/module.modulemap"
+  # c-archive 不带 cgo 的 LDFLAGS：把依赖里 `#cgo … -framework X` 声明的系统框架写成 modulemap 的 `link framework`，
+  # Swift `import Zmihomo` 时由 Clang 模块自动链接（合并变体的 sing-box powerreport 要 UIKit，#420）。
+  FWS=$(GOOS=ios GOARCH=arm64 go list -tags "$TAGS" -deps -f '{{join .CgoLDFLAGS " "}}' . 2>/dev/null \
+    | tr ' ' '\n' | awk 'p{print; p=0} $0=="-framework"{p=1}' | sort -u)
+  {
+    printf 'module Zmihomo {\n  header "zmihomo.h"\n  export *\n'
+    for f in $FWS; do printf '  link framework "%s"\n' "$f"; done
+    printf '}\n'
+  } > "$OUT/headers/Zmihomo/module.modulemap"
+  echo "Zmihomo modulemap 自动链接框架：${FWS//$'\n'/ }"
   xcodebuild -create-xcframework -library "$OUT/ios/libzmihomo.a" -headers "$OUT/headers" -library "$OUT/sim/libzmihomo.a" -headers "$OUT/headers" -output "$ROOT/build/ios/Zmihomo.xcframework"
   if [[ $WITH_SINGBOX == 1 ]]; then
     LC_ALL=C grep -aqF "github.com/sagernet/sing-box/experimental/libbox" "$OUT/ios/libzmihomo.a" \
