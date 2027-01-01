@@ -10,7 +10,7 @@
 # 内核变体（契约 §27.g，默认只有 mihomo，与以前的构建完全相同）：
 #   --with-singbox 或 ZEPHYR_KERNELS=mihomo,singbox → 同一个 libzmihomo.so 里再编进 sing-box（libbox），zs_* 变成真实现；
 #   用 mihomo-mobile/kernels/singbox.mod 代替 go.mod，额外打 series 里标了 kernels=singbox 的补丁。
-#   目前只有 android（与 smoke-singbox / check-patches）接受；ios 等 B 的 PacketTunnel 内存实测；鸿蒙 3.0 不上，
+#   android、ios（与 smoke-singbox / check-patches）接受（ios 的 PacketTunnel 内存实测已由所有者取消，2027-01-01）；鸿蒙 3.0 不上，
 #   3.x 实验构建另设 ZEPHYR_OHOS_SINGBOX=1（CI 非阻塞 ohos-singbox）。
 set -euo pipefail
 ARGS=()
@@ -217,7 +217,14 @@ ohos)
   echo "OK：无静态 TLS，DT_NEEDED 都在 sysroot，导出齐全"
   ;;
 ios)
-  singbox_gate ios "合并后 .a +52 MiB，等 B 的 PacketTunnel 内存实测"
+  # 合并变体（ZEPHYR_KERNELS=mihomo,singbox）：与 android 一样在临时目录里用 kernels/singbox.mod、打 series 里 ios 的
+  # kernels=singbox 补丁（tailscale expvar），tags 另加 libbox Apple 构建的 grpcnotrace。默认构建照旧原地编、不打补丁。
+  if [[ $WITH_SINGBOX == 1 ]]; then
+    export GOFLAGS=-mod=mod
+    patched_src "${BUILD_DIR:-$ROOT/build/ios-work}" ios
+    singbox_flags
+    TAGS="$TAGS,grpcnotrace"
+  fi
   OUT=$ROOT/build/ios/zmihomo; rm -rf "$OUT"; mkdir -p "$OUT"
   build() { # sdk goarch clangarch outdir
     SDK=$(xcrun --sdk "$1" --show-sdk-path); CCX=$(xcrun --sdk "$1" -f clang)
@@ -236,6 +243,11 @@ ios)
   cp "$OUT/ios/libzmihomo.h" "$OUT/headers/Zmihomo/zmihomo.h"
   printf 'module Zmihomo {\n  header "zmihomo.h"\n  export *\n}\n' > "$OUT/headers/Zmihomo/module.modulemap"
   xcodebuild -create-xcframework -library "$OUT/ios/libzmihomo.a" -headers "$OUT/headers" -library "$OUT/sim/libzmihomo.a" -headers "$OUT/headers" -output "$ROOT/build/ios/Zmihomo.xcframework"
+  if [[ $WITH_SINGBOX == 1 ]]; then
+    LC_ALL=C grep -aqF "github.com/sagernet/sing-box/experimental/libbox" "$OUT/ios/libzmihomo.a" \
+      || { echo "错误：$OUT/ios/libzmihomo.a 不含 sing-box（libbox）——--with-singbox 没生效" >&2; exit 1; }
+    echo "OK：iOS libzmihomo.a 含 sing-box（真机 $(stat -f %z "$OUT/ios/libzmihomo.a") B）"
+  fi
   ;;
 check-patches)
   export GOFLAGS=-mod=mod

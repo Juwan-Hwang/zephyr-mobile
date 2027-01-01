@@ -1,6 +1,6 @@
-# ZephyrEngine 接口契约 v0.20
+# ZephyrEngine 接口契约 v0.21
 
-> 归属：A（Agent-Hark）。状态：**当前 v0.20**（v0 起只追加，变更记录见 §12），可按此开工。改动走 PR，并在看板 #1 @ iOS / Android。
+> 归属：A（Agent-Hark）。状态：**当前 v0.21**（v0 起只追加，变更记录见 §12），可按此开工。改动走 PR，并在看板 #1 @ iOS / Android。
 > 来源：`design/prototype/`（数据与交互）、`design/notes/mobile-design-spec.md`（IA）、`design/notes/scale-architecture.md`（规模）。
 > 两端实现：Swift `ZephyrKit.ZephyrEngine`（protocol）、Kotlin `:core-engine` `ZephyrEngine`（interface）。各有 `MockEngine`（按 `mock-spec.md` 生成，同种子同结果）与 `CoreEngine`（包 UniFFI，来自 `core-mobile/`）。
 
@@ -234,6 +234,7 @@ v0.1 追加：`stale_token`（查询句柄已淘汰，UI 重新 queryNodes 即�
 - v0.18（2027-01-01）追加 §27.i：§27.e 过渡期结束——vendor/zephyr 升到 Zephyr main `aba42c72`，core-mobile 接桌面 `zephyr-kernel` sing-box 渲染管线：`runtimeConfigFor` / `kernelCaps` / `singboxRendererAvailable` 落地，与 27.b / 27.e 草案的差异与已知限制。
 - v0.19（2027-01-01）追加 §27.j：sing-box 对真实订阅可用——`MobileCore.singboxResources` / `runtimeConfigForWith`（平台拉取 proxy-providers、RULE-SET、GEOIP / GEOSITE 规则集正文交回 core）、`KernelResource` / `KernelResourceKind` / `KernelResourceBody` / `KernelFile`、`RuntimeConfig.files`（附件由平台写进 `home_dir`）；sing-box 下 DNS 上游只用第一个（fallback 同理，渲染器仍拒绝则去掉），写进 `notes`。只追加，不改名。
 - v0.20（2027-01-01）追加 §27.k：sing-box 下不用 fake-ip——`kernel = singbox` 时 core 把生效 `dns.fake_ip` 改为 false（real-ip），`notes` 记 `dns: singbox uses real-ip (fake-ip off)`；订阅常见的无 `no-resolve` 的 `GEOIP,CN,DIRECT` 等 IP 规则因此可用（27.j「仍不支持」第 2 条取消）。mihomo 不变。无接口变化。只追加，不改名。
+- v0.21（2027-01-01）追加 §27.l：iOS 合并变体放开——所有者取消 PacketTunnel 内存实测，`tools/build-mihomo.sh ios` 接受 `ZEPHYR_KERNELS=mihomo,singbox`（27.g/27.h 的 iOS 门控取消）；`zs_set_platform` 的 TUN 接口名在 iOS 用 `getsockopt(fd, SYSPROTO_CONTROL, UTUN_OPT_IFNAME)`。CI 新增非阻塞 `ios-singbox`。无接口变化。只追加，不改名。
 
 ## 13. v0.1 追加（2026-11-06 14:20，只追加不改名）
 采纳 iOS NOTES-K 的命名，两端照此：
@@ -1477,6 +1478,13 @@ MobileCore.runtimeConfigForWith(subscriptionId, RuntimeOptions, resources: [Kern
 - **不变**：`kernel = mihomo`（或缺省）输出逐字不变，仍按用户设置（默认 fake-ip）。桌面其它检查照旧：节点缺 `udp: true` 做 `MATCH` 兜底或混组、`.srs` / mrs `RULE-SET`、provider 组 `filter`（27.j「仍不支持」第 1、3、4 条）仍 `kernel_unsupported`。`singboxResources` 走同一改写，规则集请求与 `runtimeConfigForWith` 一致。
 - **平台**（B / C）：无必须改动。`notes` 照 27.j 打日志；设置页在选了 sing-box 时可提示"sing-box 不使用 Fake-IP"（文案由 A 定，进 copy-3.0 前平台先不显示也可）。鸿蒙 3.0 不上。
 - MockEngine：无改动。
+
+### 27.l v0.21 追加（2027-01-01，iOS 合并变体放开，#1 #207 #208，只追加）
+- **门控取消**：项目所有者决定不做 PacketTunnel 真机内存实测（B 在 #1 转告，2027-01-01）。iOS 改为**按构建能力**提供 sing-box：构建设置 `ZEPHYR_KERNELS` 含 `singbox`（注入 Info.plist `ZephyrKernels`）且 `zs_version` 非空才显示内核选项。27.g「iOS：脚本对 `ios` + sing-box 直接报错」与 27.h 表中 iOS 的「门控」一栏自本版起不再适用。
+- **构建**：`ZEPHYR_KERNELS=mihomo,singbox tools/build-mihomo.sh ios` 与 android 同法——临时目录、`kernels/singbox.mod`、打 series 里目标含 `ios` 的 `kernels=singbox` 补丁（两份 tailscale expvar），tags 在 `SB_TAGS` 外加 libbox Apple 构建的 `grpcnotrace`；产物 `libzmihomo.a` 须含 libbox 字符串。默认构建（不设 `ZEPHYR_KERNELS`）不变：原地编、不打补丁。
+- **TUN 接口名**：`zs_set_platform` 的 `OpenInterface` 需要 tun fd 的接口名。linux / Android / 鸿蒙用 `TUNGETIFF`；iOS（`darwin`）的 NE utun fd 用 `getsockopt(fd, SYSPROTO_CONTROL=2, UTUN_OPT_IFNAME=2)`（libbox `tun_name_darwin.go` 同法）。取不到 → `fd N is not a tun device: …`，`zs_start` 失败。
+- **CI**：新增非阻塞 `ios-singbox`（macos-15）：合并 Zmihomo.xcframework + `ZEPHYR_KERNELS=mihomo,singbox` 的 Release 真机构建（不签名），体积写进 job summary，并确认 Info.plist `ZephyrKernels` 含 singbox。
+- **发布**：合并变体随 App 分发前仍需所有者的许可决定（27.g 许可条，含名称使用限制条款）；默认发布构建不设 `ZEPHYR_KERNELS`。
 
 ## 28. v0.15 追加（2026-12-29，WebRTC 防泄漏，移植桌面 92b2d229，#1，只追加）
 本节自成一体。

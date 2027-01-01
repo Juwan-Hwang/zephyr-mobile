@@ -560,6 +560,54 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: android-16k-logcat, path: /tmp/*log*.txt, if-no-files-found: ignore }
+  ios-singbox:
+    # 非阻塞（契约 §27.g）：iOS mihomo + sing-box 合并变体。PacketTunnel 内存实测已由所有者取消（2027-01-01），
+    # 改为按构建能力：ZEPHYR_KERNELS 含 singbox 才显示内核选项。这里验证合并 Zmihomo.xcframework 能编、含 libbox，
+    # 并用 ZEPHYR_KERNELS=mihomo,singbox 把 App + PacketTunnel 链接一遍（Release 真机 arm64，不签名）；体积写进 job summary。
+    needs: detect
+    if: needs.detect.outputs.ios == 'true'
+    continue-on-error: true
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      ZEPHYR_KERNELS: mihomo,singbox
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: core-mobile }
+      - name: ZephyrMobileCore.xcframework（→ build/ios）
+        run: tools/build-ios-xcframework.sh
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.27', cache-dependency-path: 'mihomo-mobile/kernels/singbox.sum' }
+      - name: Zmihomo.xcframework mihomo + sing-box（→ build/ios）
+        run: tools/build-mihomo.sh ios
+      - name: 体积
+        run: |
+          a=build/ios/zmihomo/ios/libzmihomo.a
+          echo "### iOS 合并变体 libzmihomo.a（真机 arm64，c-archive 未链接）：$(stat -f %z "$a") B" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: xcodegen
+        run: brew install xcodegen
+      - name: generate
+        timeout-minutes: 5
+        working-directory: apps/ios
+        run: xcodegen generate
+      - name: Release 构建（ZEPHYR_KERNELS=mihomo,singbox，真机 arm64，不签名）
+        working-directory: apps/ios
+        run: |
+          set -o pipefail
+          PROJ=$(find . -maxdepth 1 -name '*.xcodeproj' | head -1)
+          SCHEME=${IOS_SCHEME:-Zephyr}
+          xcodebuild -project "$PROJ" -scheme "$SCHEME" \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/Release \
+            ZEPHYR_KERNELS=mihomo,singbox \
+            CODE_SIGNING_ALLOWED=NO build | xcbeautify || exit 1
+          ext=$(find build/Release/Build/Products -name '*.appex' -maxdepth 4 | head -1)
+          [[ -n $ext ]] && echo "### PacketTunnel.appex（合并变体，未签名）：$(du -sk "$ext" | cut -f1) KiB" | tee -a "$GITHUB_STEP_SUMMARY"
+          app=$(find build/Release/Build/Products -name '*.app' -maxdepth 3 | head -1)
+          /usr/libexec/PlistBuddy -c 'Print :ZephyrKernels' "$app/Info.plist" | grep -q singbox || { echo "Info.plist ZephyrKernels 不含 singbox" >&2; exit 1; }
   ohos-singbox:
     # 非阻塞（3.x 实验，不进 3.0 发布）：鸿蒙 mihomo + sing-box 合并变体。D 12-29 06:51 结论：能编过，真机未验。
     # 补丁（series 里 ohos + kernels=singbox：sagernet/gvisor fstat、sing-tun TUNGETIFF、tailscale expvar）能打上 + vet；
