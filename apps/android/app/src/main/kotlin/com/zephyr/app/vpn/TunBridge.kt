@@ -172,10 +172,12 @@ interface TunBridge {
                 val s = engine.settings().first(); val m = engine.connectionState().first().mode
                 // zs_reload keeps the tun fd of zs_start (§30.b ④).
                 // Files first (written inside singboxRuntimeConfig), then zs_reload.
-                reloadWith(engine.singboxRuntimeConfig(fd.fd, s, m, home)?.json) { json ->
+                val next = engine.singboxRuntimeConfig(fd.fd, s, m, home)
+                reloadWith(next?.json) { json ->
                     when (val o = loaded.reload(json, onlyIfChanged) { withContext(Dispatchers.IO) { Mihomo.singboxReload(it) } }) {
                         LoadedConfig.Outcome.Skipped -> null
-                        LoadedConfig.Outcome.Reloaded -> null
+                        // Every render carries a fresh controller secret: publish it only once the reload took effect.
+                        LoadedConfig.Outcome.Reloaded -> { next?.let { com.zephyr.engine.core.ActiveController.singbox = it.controller }; null }
                         is LoadedConfig.Outcome.Failed -> o.error
                     }
                 }
