@@ -1,12 +1,12 @@
 # mihomo-mobile 对上游依赖的补丁清单（tools/build-mihomo.sh 读这里）。
-# 每行：补丁文件  模块  用于哪些目标（逗号分隔：android / ohos / linux=smoke-singbox）  [kernels=singbox]
-# 补丁都在构建临时目录里打到依赖的拷贝上再 -replace，仓库里的 go.mod / go.sum 不变；iOS 不打任何补丁。
+# 每行：补丁文件  模块  用于哪些目标（逗号分隔：android / ios / ohos / linux=smoke-singbox）  [kernels=singbox]
+# 补丁都在构建临时目录里打到依赖的拷贝上再 -replace，仓库里的 go.mod / go.sum 不变；iOS 默认构建不打任何补丁（合并变体只打 tailscale expvar）。
 # 第 4 列 kernels=singbox：只在 mihomo + sing-box 合并变体（--with-singbox / ZEPHYR_KERNELS=mihomo,singbox，契约 §27.g）里打，默认构建跳过。
 gvisor-fstat-tun.patch      github.com/metacubex/gvisor  ohos
 android-package-rules.patch github.com/metacubex/mihomo  android
 # 两个 tailscale fork 的同名包在 init 里 expvar.Publish 同一批名字，合并产物一加载就 panic（kernels-proto/FINDINGS.md §1）。
-tailscale-expvar-once-metacubex.patch github.com/metacubex/tailscale android,linux,ohos kernels=singbox
-tailscale-expvar-once-sagernet.patch  github.com/sagernet/tailscale  android,linux,ohos kernels=singbox
+tailscale-expvar-once-metacubex.patch github.com/metacubex/tailscale android,ios,linux,ohos kernels=singbox
+tailscale-expvar-once-sagernet.patch  github.com/sagernet/tailscale  android,ios,linux,ohos kernels=singbox
 # 鸿蒙合并变体（3.x，D 12-29 06:51 结论）：sing-box 链接 sagernet/gvisor 的 fdbased，同样要放行 fstat；
 # sing-tun 在系统交来的 TUN fd 上 TUNGETIFF 被 SELinux 拒，按「无 IFF_VNET_HDR / 用配置的接口名」处理。
 gvisor-fstat-tun.patch      github.com/sagernet/gvisor   ohos kernels=singbox
