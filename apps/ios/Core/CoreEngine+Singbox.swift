@@ -29,16 +29,6 @@ extension CoreEngine {
         rendererAvailable && buildHasSingbox ? [.mihomo, .singbox] : [.mihomo]
     }
 
-    public func availableKernels() async -> [ZephyrKit.KernelKind] {
-        guard core != nil else { return await fallback.availableKernels() }
-        return CoreEngine.kernelChoices(rendererAvailable: isSingboxRendererAvailable, buildHasSingbox: CoreEngine.buildHasSingbox)
-    }
-
-    public func kernelUnsupportedNodes() async -> Set<String> {
-        guard core != nil else { return await fallback.kernelUnsupportedNodes() }
-        return locked { singboxDropped }
-    }
-
     /// 这次连接实际用的内核：设置选了 sing-box 且本构建可选才是 sing-box，否则 mihomo（§27.a：不支持时按 mihomo、保留原值）。
     func effectiveKernel(_ s: ZephyrKit.Settings?) async -> ZephyrKit.KernelKind {
         guard s?.kernel == .singbox else { return .mihomo }
