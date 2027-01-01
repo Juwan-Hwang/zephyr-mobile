@@ -576,10 +576,12 @@ class CoreEngine(
     suspend fun singboxRuntimeConfig(tunFd: Int?, settings: Settings, mode: ProxyMode, home: java.io.File): SingboxConfig? {
         val c = core ?: return null
         val id = refreshSubs().firstOrNull()?.id ?: return null
+        // §16.i ④: downloads go through the mixed port that runs now; runtimeOptions below already records the pending one.
+        val fetchVia = fetchOptions()
         val opts = runtimeOptions(tunFd, java.io.File(home, "controller.sock").path, settings, mode, com.zephyr.core.mobile.KernelKind.SINGBOX)
         return withContext(io) {
             val list = kernelCall { c.singboxResources(id, opts) }
-            val bodies = singboxResources.gather(list) { url, max -> SubscriptionFetcher.fetchBytes(url, fetchOptions(), max) }
+            val bodies = singboxResources.gather(list) { url, max -> SubscriptionFetcher.fetchBytes(url, fetchVia, max) }
             val cfg = kernelCall { c.runtimeConfigForWith(id, opts, bodies) }
             try { SingboxResources.writeFiles(home, cfg.files) } catch (e: java.io.IOException) {
                 throw ZephyrException(ErrorCode.INTERNAL, "kernel files: ${e.message}")
