@@ -1,30 +1,67 @@
 // 契约 §27.i / §27.j / §27.k：sing-box 运行配置的 App 侧部分（iOS，B）。
 //
 // - 渲染在 App 进程做（扩展不链接 Rust 核心，省 NE 内存）：`singboxResources` → 平台拉正文（SingboxResources）→
-//   `runtimeConfigForWith` → `files` 原子写进 sing-box 专用目录 → JSON 经 App Group 原子写给扩展。控制面（127.0.0.1 端口 + secret）
-//   就在这份 JSON 的 `experimental.clash_api` 里，App 与扩展都从它读（`singboxController(configJSON:)`），不另写文件，两者不会错开。
-// - **门控**（§27.b / #207）：PacketTunnel 内存实测通过、扩展链接合并变体（tools/build-mihomo.sh 目前对 ios + sing-box 直接报错）、
-//   mihomo-mobile 的 `zs_set_platform` 支持 iOS utun fd（目前只走 Linux TUNGETIFF）之前，`singboxGateOpen == false`，
-//   `availableKernels()` 只有 mihomo，连接路径不调这里。
+//   `runtimeConfigForWith` → `files` 原子写进 sing-box 专用目录 → JSON 经 App Group 原子写给扩展。
+// - App Group 里的约定（与 PacketTunnel/SingboxFiles.swift 同一份）：
+//     core/config.yaml      mihomo 配置（原有）
+//     core/kernel           App 写：这次配置用哪个内核（`mihomo` / `singbox`）；扩展按它分派 zm_* / zs_*
+//     singbox/config.json   App 写：sing-box JSON（含控制面端口与 secret，0600）；附件与它同目录（zs_start 的 home_dir）
+//     singbox/running.json  扩展写：sing-box 起来 / 重载成功后正在用的控制面 `{"tcp","secret"}`；停止或改跑 mihomo 时删掉
+// - 是否可选 sing-box（§27.b）：core 带渲染器，且本构建的扩展链接了合并变体（Info.plist `ZephyrKernels` 含 singbox，
+//   由构建设置 ZEPHYR_KERNELS 注入；扩展启动时再以 zs_version 非空核对，不一致按 kernel_unavailable 失败）。
 
 import Foundation
 import ZephyrKit
 
 extension CoreEngine {
 
-    /// PacketTunnel 内存门控（§27.b）。实测通过、扩展带上 sing-box 之后才改成 true。
-    public static let singboxGateOpen = false
+    /// 本构建的扩展是否带 sing-box（构建设置 ZEPHYR_KERNELS → Info.plist `ZephyrKernels`）。
+    public static var buildHasSingbox: Bool {
+        guard let v = Bundle.main.object(forInfoDictionaryKey: "ZephyrKernels") as? String else { return false }
+        return v.split(separator: ",").contains { $0.trimmingCharacters(in: .whitespaces).lowercased() == "singbox" }
+    }
 
     /// 本构建的 core 能否渲染 sing-box（§27.i `singboxRendererAvailable()`）；核心没加载为 false。
     public var isSingboxRendererAvailable: Bool { core != nil && singboxRendererAvailable() }
 
-    /// §27.b：可选内核 = mihomo + （渲染器可用且门控已开时）sing-box。
-    static func availableKernels(rendererAvailable: Bool, gateOpen: Bool) -> [KernelKind] {
-        rendererAvailable && gateOpen ? [.mihomo, .singbox] : [.mihomo]
+    /// §27.b：可选内核 = mihomo + （渲染器可用且扩展带 sing-box 时）sing-box。
+    static func kernelChoices(rendererAvailable: Bool, buildHasSingbox: Bool) -> [ZephyrKit.KernelKind] {
+        rendererAvailable && buildHasSingbox ? [.mihomo, .singbox] : [.mihomo]
     }
 
-    public func availableKernels() -> [KernelKind] {
-        CoreEngine.availableKernels(rendererAvailable: isSingboxRendererAvailable, gateOpen: CoreEngine.singboxGateOpen)
+    public func availableKernels() async -> [ZephyrKit.KernelKind] {
+        guard core != nil else { return await fallback.availableKernels() }
+        return CoreEngine.kernelChoices(rendererAvailable: isSingboxRendererAvailable, buildHasSingbox: CoreEngine.buildHasSingbox)
+    }
+
+    public func kernelUnsupportedNodes() async -> Set<String> {
+        guard core != nil else { return await fallback.kernelUnsupportedNodes() }
+        return locked { singboxDropped }
+    }
+
+    /// 这次连接实际用的内核：设置选了 sing-box 且本构建可选才是 sing-box，否则 mihomo（§27.a：不支持时按 mihomo、保留原值）。
+    func effectiveKernel(_ s: ZephyrKit.Settings?) async -> ZephyrKit.KernelKind {
+        guard s?.kernel == .singbox else { return .mihomo }
+        return await availableKernels().contains(.singbox) ? .singbox : .mihomo
+    }
+
+    // MARK: App Group 路径（由 mihomo 的 configURL 推出，App 与扩展同一约定）
+
+    static func kernelMarkerURL(configURL: URL) -> URL { configURL.deletingLastPathComponent().appendingPathComponent("kernel") }
+    static func singboxHome(configURL: URL) -> URL {
+        configURL.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("singbox", isDirectory: true)
+    }
+    static func singboxConfigURL(configURL: URL) -> URL { singboxHome(configURL: configURL).appendingPathComponent("config.json") }
+    static func singboxRunningURL(configURL: URL) -> URL { singboxHome(configURL: configURL).appendingPathComponent("running.json") }
+
+    static func writeKernelMarker(_ k: ZephyrKit.KernelKind, configURL: URL) throws {
+        try Data(k.rawValue.utf8).write(to: kernelMarkerURL(configURL: configURL), options: .atomic)
+    }
+
+    /// 扩展正在跑 sing-box 时的控制面（running.json）；不在跑为 nil。按文件修改时间缓存，轮询不反复解析。
+    func singboxRunningEndpoint() -> ClashEndpoint? {
+        guard let t = tunnel else { return nil }
+        return RunningEndpointCache.shared.read(CoreEngine.singboxRunningURL(configURL: t.configURL))
     }
 
     /// 扩展起 sing-box 需要的全部内容（§27.d：clash_api 只听 loopback TCP，Bearer secret 每次渲染都换新）。
@@ -95,6 +132,34 @@ extension CoreEngine {
         return (tcp, secret)
     }
 
+    /// §29.c 比较用：去掉每次都会换的 secret，键排序后的 JSON；不是合法 JSON 为 nil。
+    static func singboxComparable(_ json: String) -> String? {
+        guard var root = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else { return nil }
+        if var exp = root["experimental"] as? [String: Any], var api = exp["clash_api"] as? [String: Any] {
+            api["secret"] = ""
+            exp["clash_api"] = api
+            root["experimental"] = exp
+        }
+        guard let d = try? JSONSerialization.data(withJSONObject: root, options: [.sortedKeys]) else { return nil }
+        return String(decoding: d, as: UTF8.self)
+    }
+
+    /// §27.a：改了内核 = 停当前内核再用新配置起（不热切换）。未连接只重写配置，下次连接生效。
+    func reconnectForKernelChange(_ t: any TunnelPort) async {
+        let st = await t.currentStatus()
+        guard st == .connected || st == .connecting else {
+            try? await writeTunnelConfig(to: t.configURL, controllerSocket: t.controllerSocketPath)
+            return
+        }
+        appLog(.info, "kernel changed: reconnecting")
+        try? await t.stop()
+        for _ in 0..<20 {
+            if await t.currentStatus() == .disconnected { break }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        try? await liveConnect(t)
+    }
+
     /// §27.i ⑤：`kernel_unsupported` / `kernel_unavailable` 在 `MobileError.Invalid` 的消息里，按子串映射成 §27.f 的 ErrorCode。
     func kernelCall<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
         do { return try await run(.subscriptionInvalid, body) } catch let e as ZephyrError {
@@ -106,5 +171,27 @@ extension CoreEngine {
         if e.message.contains("kernel_unsupported") { return ZephyrError(code: .kernelUnsupported, message: e.message) }
         if e.message.contains("kernel_unavailable") { return ZephyrError(code: .kernelUnavailable, message: e.message) }
         return e
+    }
+}
+
+/// running.json 的小缓存（修改时间不变就复用）。
+final class RunningEndpointCache: @unchecked Sendable {
+    static let shared = RunningEndpointCache()
+    private let lock = NSLock()
+    private var path = ""
+    private var stamp: Date?
+    private var value: ClashEndpoint?
+
+    func read(_ url: URL) -> ClashEndpoint? {
+        let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+        guard let mtime = attrs?[.modificationDate] as? Date else {
+            lock.withLock { path = url.path; stamp = nil; value = nil }
+            return nil
+        }
+        if let hit = lock.withLock({ path == url.path && stamp == mtime ? value : nil }) { return hit }
+        let v = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(ClashEndpoint.self, from: $0) }
+            .flatMap { $0.tcp.isEmpty || $0.secret.isEmpty ? nil : $0 }
+        lock.withLock { path = url.path; stamp = mtime; value = v }
+        return v
     }
 }

@@ -163,7 +163,7 @@ private struct ErrorBanner: View {
 
     private var binding: Binding<PageError?> {
         Binding(
-            get: { model.lastError.map { Self.pageError(for: $0) } },
+            get: { model.lastError.map { bannerError(for: $0) } },
             set: { if $0 == nil { model.lastError = nil } }
         )
     }
@@ -174,6 +174,16 @@ private struct ErrorBanner: View {
         if let c = cache, c.0 == e { return c.1 }
         let p = PageError(e.userMessage)
         cache = (e, p)
+        return p
+    }
+
+    /// §27.e ②：kernel_unsupported 带「改用 mihomo 连接」（用户点了才改设置并连接，不自动回落）。
+    private func bannerError(for e: ZephyrError) -> PageError {
+        guard e.code == .kernelUnsupported else { return Self.pageError(for: e) }
+        if let c = Self.cache, c.0 == e { return c.1 }
+        let model = self.model
+        let p = PageError(e.userMessage, retryTitle: ZL.tr("改用 mihomo 连接")) { Task { await model.switchToMihomoAndConnect() } }
+        Self.cache = (e, p)
         return p
     }
 }

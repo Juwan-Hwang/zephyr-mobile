@@ -49,7 +49,9 @@ final class NodeCell: UICollectionViewCell {
     }
 
     /// node 为 nil：数据页尚未到达，显示骨架条。
-    func configure(node: NodeSummary?, latency: NodeRowStore.LatencyState?, highlights: [String], style: NodeListStyle) {
+    /// `unsupported`：当前内核跑不了这个节点（§27.e ①），行灰显、协议列换成「当前内核不支持」。
+    func configure(node: NodeSummary?, latency: NodeRowStore.LatencyState?, highlights: [String], style: NodeListStyle,
+                   unsupported: Bool = false) {
         if self.style?.rowHeight != style.rowHeight || self.style?.isXL != style.isXL { setNeedsLayout() }
         self.style = style
         separator.backgroundColor = style.separator.cgColor
@@ -69,8 +71,12 @@ final class NodeCell: UICollectionViewCell {
         nameLabel.attributedText = Self.attributed(markup, style: style)
         protocolLabel.font = style.protocolFont
         protocolLabel.textColor = style.textSecondary   // §9.2：10.5pt 协议名例外须 t2 或更深
-        protocolLabel.text = node.protocol
-        accessibilityParts = (markup.base, node.protocol, "", markup.multiplier)
+        let proto = unsupported ? ZL.tr("当前内核不支持") : node.protocol
+        protocolLabel.text = proto
+        protocolLabel.isHidden = style.isXL && !unsupported
+        nameLabel.alpha = unsupported ? 0.45 : 1
+        latencyLabel.alpha = unsupported ? 0.45 : 1
+        accessibilityParts = (markup.base, proto, "", markup.multiplier)
         setLatency(latency, style: style)
     }
 

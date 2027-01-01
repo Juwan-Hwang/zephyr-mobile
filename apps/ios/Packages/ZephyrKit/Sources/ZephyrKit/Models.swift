@@ -606,6 +606,26 @@ public struct TunSettings: Sendable, Hashable, Codable {
     enum CodingKeys: String, CodingKey { case stack, mtu, ipv6; case strictRoute = "strict_route" }
 }
 
+/// 契约 v0.14 §27.a：内核。序列化名 `mihomo` / `singbox`；读入时把桌面写法 `sing-box` 视为 singbox，不认识的值按 mihomo。
+public enum KernelKind: String, Sendable, Hashable, Codable, CaseIterable {
+    case mihomo, singbox
+
+    public init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? ""
+        self = KernelKind.parse(raw)
+    }
+
+    public static func parse(_ raw: String) -> KernelKind {
+        switch raw.lowercased() {
+        case "singbox", "sing-box": .singbox
+        default: .mihomo
+        }
+    }
+
+    /// 界面上的名字（事实性指称，copy-3.0：选项名写 `sing-box`）。
+    public var displayName: String { self == .singbox ? "sing-box" : "mihomo" }
+}
+
 public struct Settings: Sendable, Hashable, Codable {
     public var onDemand: Bool
     public var trustedWifi: [String]
@@ -627,11 +647,14 @@ public struct Settings: Sendable, Hashable, Codable {
     public var localProxyEnabled: Bool = false
     /// 契约 v0.15 §28：WebRTC 防泄漏（规则模式下 STUN UDP 3478 / 19302 走代理）。旧数据无此键 → false。隧道运行中热重载。
     public var webrtcLeakProtection: Bool = false
+    /// 契约 v0.14 §27.a：所选内核，默认 mihomo；改动后需重连（不热切换）。本构建没有所选内核时按 mihomo 运行、保留原值。
+    public var kernel: KernelKind = .mihomo
 
     public init(onDemand: Bool, trustedWifi: [String], disconnectOnTrusted: Bool, localProxyPort: Int32, localProxyAuth: Bool,
                 testOnWifiOnly: Bool, latencyTtlHours: Int32, autoUpdateHours: Int32, updateOnWifiOnly: Bool,
                 showChangesBeforeUpdate: Bool, dns: DnsSettings, tun: TunSettings, accent: Accent, appearance: Appearance,
-                shareAnonymousPattern: Bool, localProxyEnabled: Bool = false, webrtcLeakProtection: Bool = false) {
+                shareAnonymousPattern: Bool, localProxyEnabled: Bool = false, webrtcLeakProtection: Bool = false,
+                kernel: KernelKind = .mihomo) {
         self.onDemand = onDemand; self.trustedWifi = trustedWifi; self.disconnectOnTrusted = disconnectOnTrusted
         self.localProxyPort = localProxyPort; self.localProxyAuth = localProxyAuth; self.testOnWifiOnly = testOnWifiOnly
         self.latencyTtlHours = latencyTtlHours; self.autoUpdateHours = autoUpdateHours; self.updateOnWifiOnly = updateOnWifiOnly
@@ -639,6 +662,7 @@ public struct Settings: Sendable, Hashable, Codable {
         self.appearance = appearance; self.shareAnonymousPattern = shareAnonymousPattern
         self.localProxyEnabled = localProxyEnabled
         self.webrtcLeakProtection = webrtcLeakProtection
+        self.kernel = kernel
     }
     enum CodingKeys: String, CodingKey {
         case dns, tun, accent, appearance
@@ -648,6 +672,7 @@ public struct Settings: Sendable, Hashable, Codable {
         case showChangesBeforeUpdate = "show_changes_before_update", shareAnonymousPattern = "share_anonymous_pattern"
         case localProxyEnabled = "local_proxy_enabled"
         case webrtcLeakProtection = "webrtc_leak_protection"
+        case kernel
     }
 }
 
@@ -664,7 +689,8 @@ extension Settings {
                   accent: try c.decode(Accent.self, forKey: .accent), appearance: try c.decode(Appearance.self, forKey: .appearance),
                   shareAnonymousPattern: try c.decode(Bool.self, forKey: .shareAnonymousPattern),
                   localProxyEnabled: try c.decodeIfPresent(Bool.self, forKey: .localProxyEnabled) ?? false,
-                  webrtcLeakProtection: (try? c.decodeIfPresent(Bool.self, forKey: .webrtcLeakProtection)) ?? false)
+                  webrtcLeakProtection: (try? c.decodeIfPresent(Bool.self, forKey: .webrtcLeakProtection)) ?? false,
+                  kernel: (try? c.decodeIfPresent(KernelKind.self, forKey: .kernel)) ?? .mihomo)
         migrateLegacyTunnelDefaults()
     }
 

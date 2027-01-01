@@ -44,7 +44,9 @@ final class NodesModel {
         runQuery()
         async let idx = engine.nodeIndex()
         async let subs = engine.subscriptionsSummary()
-        let (i, s) = await (idx, subs)
+        async let unsupported = engine.kernelUnsupportedNodes()
+        let (i, s, u) = await (idx, subs, unsupported)
+        if !u.isEmpty { store.unsupportedNames = u; listView?.reconfigureVisible() }
         index = i
         subscriptionCount = s.count
         store.setTestedBase(i.testedCount)

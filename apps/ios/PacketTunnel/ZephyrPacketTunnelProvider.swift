@@ -39,6 +39,8 @@ final class ZephyrPacketTunnelProvider: NEPacketTunnelProvider, @unchecked Senda
         case coreFailed(String)
         /// 自动启动被拒：连续失败退避中或已暂停按需，等用户手动连接（ReconnectBackoff）。
         case autoConnectPaused
+        /// §27.f：App 要 sing-box，但本扩展链接的库没编 sing-box（zs_version 为空）。
+        case kernelUnavailable
 
         var errorDescription: String? {
             switch self {
@@ -48,6 +50,7 @@ final class ZephyrPacketTunnelProvider: NEPacketTunnelProvider, @unchecked Senda
             case .networkSettings(let message): message
             case .coreFailed(let message): String(localized: "代理核心启动失败：\(message)")
             case .autoConnectPaused: String(localized: "自动连接已暂停，请打开 Zephyr 手动连接。")
+            case .kernelUnavailable: String(localized: "此设备不支持所选内核")
             }
         }
 
@@ -58,6 +61,7 @@ final class ZephyrPacketTunnelProvider: NEPacketTunnelProvider, @unchecked Senda
             case .configMissing: "subscription_not_found"
             case .configInvalid: "subscription_invalid"
             case .tunUnavailable, .networkSettings: "network_unavailable"
+            case .kernelUnavailable: "kernel_unavailable"
             }
         }
 
@@ -93,6 +97,8 @@ final class ZephyrPacketTunnelProvider: NEPacketTunnelProvider, @unchecked Senda
     /// 底层网络监视（§16.a③）；detector 只在 `queue` 上读写。
     private var pathMonitor: NWPathMonitor?
     private var networkDetector = NetworkChangeDetector()
+    /// §27.d：sing-box 在跑时的控制面（模式切换、closeAll 走它）；mihomo 时为 nil。用 `lock` 保护。
+    private var singboxEndpoint: SingboxFiles.Endpoint?
     /// 去抖到点后在独立队列上 closeAll（阻塞 socket 调用不占 `queue`）。
     private let networkDebounce = Debouncer(delay: Debouncer.networkChangeDelay,
                                             queue: DispatchQueue(label: "com.juwanh.zephyr.PacketTunnel.network", qos: .utility))
@@ -118,6 +124,10 @@ final class ZephyrPacketTunnelProvider: NEPacketTunnelProvider, @unchecked Senda
             logger.error("startTunnel: libmihomo 未链接（桩构建），拒绝启动以免流量黑洞")
             return fail(.coreNotLinked, completionHandler)
         }
+        // §27：App 标记了 sing-box（core/kernel）→ 读 singbox/config.json 走 zs_*；否则照旧 mihomo。
+        if SingboxFiles.wantsSingbox() { return startSingbox(config, completionHandler) }
+        SingboxFiles.clearRunning()
+        lock.withLock { singboxEndpoint = nil }
         guard let mapped = try? MappedFile(url: config.configURL), mapped.count > 0 else {
             return fail(.configMissing, completionHandler)
         }
@@ -168,6 +178,8 @@ final class ZephyrPacketTunnelProvider: NEPacketTunnelProvider, @unchecked Senda
         logger.info("stopTunnel: reason \(reason.rawValue, privacy: .public)")
         stopMonitors()
         bridge.stop()
+        SingboxFiles.clearRunning()
+        lock.withLock { singboxEndpoint = nil }
         setState { $0.connectedSince = nil; $0.lastTraffic = .zero }
         publish(status: .disconnected, mode: currentMode)
         completionHandler()
@@ -190,6 +202,88 @@ final class ZephyrPacketTunnelProvider: NEPacketTunnelProvider, @unchecked Senda
             guard let self, self.bridge.isRunning, self.trafficTimer == nil else { return }
             self.scheduleTrafficTimer()
         }
+    }
+
+    // MARK: sing-box（契约 §27 / §30）
+
+    /// sing-box 启动：同一套 TUN 设置（地址 198.18.0.1/30 与 core 渲染的 tun 入站一致，§30.c），utun fd 交给 zs_start。
+    /// 不碰 mihomo 的地理数据（sing-box 用附件规则集，§27.b geodata = rule_set_srs）。
+    private func startSingbox(_ config: TunnelConfiguration, _ completionHandler: @escaping (Error?) -> Void) {
+        let version = bridge.singboxVersion
+        guard !version.isEmpty else {
+            logger.error("startTunnel: 要求 sing-box，但本构建的库没有编 sing-box")
+            return fail(.kernelUnavailable, completionHandler)
+        }
+        guard let mapped = try? MappedFile(url: SingboxFiles.configURL), mapped.count > 0 else {
+            return fail(.configMissing, completionHandler)
+        }
+        guard mapped.looksLikeText, let json = String(data: mapped.prefix(mapped.count), encoding: .utf8),
+              let endpoint = SingboxFiles.endpoint(configJSON: json) else { return fail(.configInvalid, completionHandler) }
+        logger.info("startTunnel: sing-box config \(mapped.count, privacy: .public) B")
+        SingboxFiles.clearRunning()
+
+        setTunnelNetworkSettings(TunnelNetworkSettingsFactory.make(config)) { [weak self] error in
+            guard let self else { return completionHandler(error) }
+            if let error {
+                self.logger.error("setTunnelNetworkSettings: \(error.localizedDescription, privacy: .public)")
+                return self.fail(.networkSettings(error.localizedDescription), completionHandler, underlying: error)
+            }
+            guard let fd = TunFileDescriptor.resolve(from: self.packetFlow) else {
+                return self.fail(.tunUnavailable, completionHandler)
+            }
+            do {
+                self.bridge.setMemoryLimit(bytes: Self.goMemoryLimitBytes)
+                try self.bridge.startSingbox(homeDir: SingboxFiles.home.path, config: json, tunFD: fd)
+                self.logger.info("sing-box started: \(version, privacy: .public)")
+            } catch MihomoBridge.BridgeError.core(let message) {
+                return self.fail(.coreFailed(message), completionHandler)
+            } catch {
+                return self.fail(.coreFailed(String(describing: error)), completionHandler)
+            }
+            self.lock.withLock { self.singboxEndpoint = endpoint }
+            SingboxFiles.publishRunning(SingboxFiles.Endpoint(tcp: endpoint.tcp, secret: endpoint.secret))
+            // App 渲染时的模式与这次启动要求的模式不同（例如小组件改了模式）：启动后补一次 PATCH /configs。
+            if SingboxFiles.defaultMode(configJSON: json) != config.mode.rawValue {
+                let mode = config.mode.rawValue
+                DispatchQueue.global(qos: .utility).async { _ = SingboxFiles.setMode(endpoint, mode) }
+            }
+            ReconnectBackoff.reset()
+            TunnelFailureLog.clear()
+            let now = Date()
+            self.setState { $0.connectedSince = now }
+            self.publish(status: .connected, mode: config.mode, since: now)
+            self.startMonitors()
+            completionHandler(nil)
+        }
+    }
+
+    /// sing-box 重载：App 已先写好附件再写 JSON（§27.j ④）。zs_reload 会断开现有连接；每次渲染 secret 都换新，
+    /// 成功后才把新的控制面写给 App（running.json）。App 改了内核（标记不是 singbox）→ 需要重连，不在这里切换。
+    private func reloadSingbox() -> TunnelResponse {
+        guard bridge.runningKernel == .singbox, SingboxFiles.wantsSingbox() else {
+            var r = response(.failed); r.errorCode = "internal"
+            return r
+        }
+        guard let mapped = try? MappedFile(url: SingboxFiles.configURL),
+              let json = String(data: mapped.prefix(mapped.count), encoding: .utf8),
+              let endpoint = SingboxFiles.endpoint(configJSON: json) else {
+            var r = response(.failed); r.errorCode = "subscription_invalid"
+            return r
+        }
+        do {
+            try bridge.reloadSingbox(config: json)
+        } catch {
+            logger.error("sing-box reload: \(String(describing: error), privacy: .public)")
+            var r = response(.failed); r.errorCode = "core_crashed"
+            return r
+        }
+        lock.withLock { singboxEndpoint = endpoint }
+        SingboxFiles.publishRunning(endpoint)
+        let mode = currentMode.rawValue
+        if SingboxFiles.defaultMode(configJSON: json) != mode {
+            DispatchQueue.global(qos: .utility).async { _ = SingboxFiles.setMode(endpoint, mode) }
+        }
+        return response(.ok)
     }
 
     // MARK: 地理数据（契约 §20、docs/geodata.md）
@@ -215,6 +309,21 @@ final class ZephyrPacketTunnelProvider: NEPacketTunnelProvider, @unchecked Senda
         switch request {
         case .status, .traffic:
             completionHandler?(TunnelMessageCodec.encode(response(.ok)))
+        case .setMode(let newMode) where bridge.runningKernel == .singbox:
+            // §27.b：sing-box 经 clash_mode 规则 + PATCH /configs 运行时切换，不重载。
+            let endpoint = lock.withLock { singboxEndpoint }
+            nonisolated(unsafe) let reply = completionHandler
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self else { reply?(nil); return }
+                guard let endpoint, SingboxFiles.setMode(endpoint, newMode.rawValue) else {
+                    var r = self.response(.failed); r.errorCode = "core_crashed"
+                    reply?(TunnelMessageCodec.encode(r))
+                    return
+                }
+                self.setState { $0.mode = newMode }
+                _ = try? self.store.update { $0.connection.mode = newMode; $0.tunnel.mode = newMode }
+                reply?(TunnelMessageCodec.encode(self.response(.ok)))
+            }
         case .setMode(let newMode):
             do { try bridge.setMode(newMode.rawValue) } catch {
                 var r = response(.failed); r.errorCode = "core_crashed"
@@ -258,6 +367,8 @@ final class ZephyrPacketTunnelProvider: NEPacketTunnelProvider, @unchecked Senda
             var r = response(.ok)
             r.payload = bridge.logs(since: since, minLevel: minLevel, limit: max(1, min(limit, 500)))
             completionHandler?(TunnelMessageCodec.encode(r))
+        case .reloadConfig where bridge.runningKernel == .singbox || (!bridge.isRunning && SingboxFiles.wantsSingbox()):
+            completionHandler?(TunnelMessageCodec.encode(reloadSingbox()))
         case .reloadConfig:
             // App 重新生成了配置（订阅更新 / 场景切换需重载）：重新注入当前 fd 后热重载。
             let config = TunnelConfiguration.load(store: store)
@@ -335,7 +446,12 @@ final class ZephyrPacketTunnelProvider: NEPacketTunnelProvider, @unchecked Senda
         logger.info("network changed: \(fp.primaryInterface ?? "-", privacy: .public)")
         networkDebounce.schedule { [weak self] in
             guard let self, self.bridge.isRunning else { return }
-            let ok = ControllerSocket.closeAllConnections(socketPath: AppGroup.controllerSocketPath)
+            let endpoint = self.lock.withLock { self.singboxEndpoint }
+            let ok = if self.bridge.runningKernel == .singbox, let endpoint {
+                SingboxFiles.closeAll(endpoint)
+            } else {
+                ControllerSocket.closeAllConnections(socketPath: AppGroup.controllerSocketPath)
+            }
             self.logger.info("network changed: closeAll \(ok ? "ok" : "failed", privacy: .public)")
             DarwinNotifier.post(.networkChanged)
         }
