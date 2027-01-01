@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -64,6 +65,12 @@ func singboxStart(homeDir, cfg string, tunFd int) error {
 	}
 	stopSingboxLocked()
 	if homeDir != "" {
+		// home_dir 本身若是相对路径，先按调用时的工作目录转成绝对路径（下面会 chdir，之后再解析就错了）
+		abs, err := filepath.Abs(homeDir)
+		if err != nil {
+			return err
+		}
+		homeDir = abs
 		// 相对路径（core 渲染结果 RuntimeConfig.files 的本地 rule_set、cache_file，契约 §27.j）相对 home_dir：
 		// startSingboxLocked 把 home_dir 设为 sing-box 的 filemanager 基目录；这里再把进程工作目录也切过去（兜底其它相对路径）。
 		if err := os.MkdirAll(homeDir, 0o700); err != nil {

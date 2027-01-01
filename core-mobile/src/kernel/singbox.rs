@@ -122,12 +122,13 @@ fn route_protection_lost(source: &Value, index: usize) -> String {
         .get("dns")
         .is_some_and(|d| d.get("enable").and_then(Value::as_bool) == Some(true) && d.get("enhanced-mode").and_then(Value::as_str) == Some("fake-ip"));
     let lan = kind == "GEOIP" && matches!(term.to_ascii_lowercase().as_str(), "lan" | "private");
-    let ip_rule = matches!(kind.as_str(), "GEOIP" | "IP-CIDR" | "IP-CIDR6" | "IP6-CIDR" | "RULE-SET") && !lan && !no_resolve;
+    let ip_rule = matches!(kind.as_str(), "GEOIP" | "IP-CIDR" | "IP-CIDR6" | "IP6-CIDR") && !lan && !no_resolve;
     let why = if ip_rule && fake_ip {
         "DNS 为 fake-ip 时，这条按目标 IP 匹配的规则要先解析域名（mihomo 会解析），sing-box 渲染结果保证不了同样的顺序；\
          该规则写 no-resolve 或 DNS 关闭 fake-ip 后可用"
     } else if kind == "RULE-SET" {
-        "规则集内容无法判定是按域名还是按目标 IP 匹配（如 .srs 二进制），桌面不冒险"
+        // 规则集的内容 core 看不到：两种原因都可能，不给单一建议
+        "规则集要么内容无法判定是按域名还是按目标 IP 匹配（如 .srs 二进制），要么是 IP 规则集且需要先解析域名（fake-ip 下做不到），桌面不冒险"
     } else {
         "目标里有没写 udp: true 的节点（mihomo 对这类节点不转发 UDP、改由后续规则决定），而该目标是 MATCH 兜底或混有支持 UDP 的成员，\
          sing-box 表达不了同样的跳过语义"

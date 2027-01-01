@@ -1459,10 +1459,11 @@ MobileCore.runtimeConfigForWith(subscriptionId, RuntimeOptions, resources: [Kern
 1. 节点没写 `udp: true`（mihomo 对 `ss` / `vmess` / `vless` / `trojan` / `socks5` 缺省不转发 UDP，UDP 改由后续规则决定）。桌面能保真的情形：这类节点只出现在非兜底规则的目标里、且目标的所有成员 UDP 能力一致——桌面把该规则限制为 `network: tcp`，UDP 落到后续规则（已实测可渲染）。不能保真：这类节点是 `MATCH` 兜底目标（sing-box 的 `final` 不能只接 TCP），或与支持 UDP 的成员混在同一个组里（组的 UDP 能力取决于运行时选中谁）。桌面渲染器没有提供相应选项；移动端不自行改写。出路：订阅给节点写 `udp: true`，或继续用 mihomo。
 2. DNS 为 fake-ip（移动端默认 `fakeIp: true`）时，要先解析域名的 IP 规则（`GEOIP,CN,DIRECT` 这类没写 `no-resolve` 的 `GEOIP` / `IP-CIDR` / IP 型 `RULE-SET`）：mihomo 会为它解析真实 IP，sing-box 渲染结果保证不了同样的顺序，桌面拒绝。写了 `no-resolve` 或关闭 fake-ip 后可用（已实测）。
 3. `RULE-SET` 指向 `.srs` / mrs 规则集时，桌面无法从二进制判定它是按域名还是按 IP 匹配，同样 `ProtectionLost`。
+4. 用 `proxy-providers` 的组带 `filter` 等筛选键：桌面 `ProviderPlan` 不接受（`订阅无法转换（Provider）`），与正文无关（已实测）。
 
 | | iOS（B） | Android（C） | 鸿蒙（D） |
 |---|---|---|---|
-| 必须改动 | 无（绑定多了新类型 / 方法；`RuntimeConfig` 多 `files`） | 无（同左） | 无（core-ohos 多转发两个方法，生成器支持 `Vec<u8>`↔`Uint8Array`） |
+| 必须改动 | 无（绑定多了新类型 / 方法；`RuntimeConfig` 多 `files`） | 无（同左） | 无（core-ohos 多转发两个方法，生成器支持 `Vec<u8>`↔ napi `Uint8Array`） |
 | 接入 | 同 C，仍受 PacketTunnel 内存门控；拉取在 App 进程做，`files` 与 JSON、secret 一起经 App Group 原子写给扩展 | 上面 1–5 步；`notes` 打日志；`kernel_unsupported` 的 message 原样进日志、UI 按 code 提示 | 3.0 不上 |
 - MockEngine：无改动。
 

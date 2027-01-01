@@ -113,4 +113,33 @@ func TestSingboxRelativeRuleSetResolvesAgainstHome(t *testing.T) {
 	if err := singboxReload(cfg); err != nil {
 		t.Fatalf("reload after cwd changed: %v", err)
 	}
+	// 只靠 filemanager 基目录（不经 singboxStart / singboxReload 的 chdir）：工作目录在别处也能起来
+	if err := os.Chdir(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	stopSingboxLocked()
+	err = startSingboxLocked(home, cfg, -1)
+	mu.Unlock()
+	if err != nil {
+		t.Fatalf("start with cwd elsewhere (filemanager base path): %v", err)
+	}
+	// 相对的 home_dir 按调用时的工作目录解析
+	singboxStop()
+	parent := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(parent, "sb"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(parent, "sb", name), []byte(`{"version":3,"rules":[{"domain_suffix":["ads.example"]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(parent); err != nil {
+		t.Fatal(err)
+	}
+	if err := singboxStart("sb", cfg, -1); err != nil {
+		t.Fatalf("relative home_dir: %v", err)
+	}
+	if err := singboxReload(cfg); err != nil {
+		t.Fatalf("reload with relative home_dir: %v", err)
+	}
 }
