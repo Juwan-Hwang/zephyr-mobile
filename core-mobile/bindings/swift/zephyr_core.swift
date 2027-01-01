@@ -493,22 +493,6 @@ private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterUInt8: FfiConverterPrimitive {
-    typealias FfiType = UInt8
-    typealias SwiftType = UInt8
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt8 {
-        return try lift(readInt(&buf))
-    }
-
-    public static func write(_ value: UInt8, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(value))
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterUInt16: FfiConverterPrimitive {
     typealias FfiType = UInt16
     typealias SwiftType = UInt16
@@ -1564,62 +1548,9 @@ public func FfiConverterTypeConfigMetadata_lift(_ buf: RustBuffer) throws -> Con
 }
 
 
-public struct CoreDownloadStatus: Equatable, Hashable {
-    public var statusText: String
-    public var progress: UInt8
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(statusText: String, progress: UInt8) {
-        self.statusText = statusText
-        self.progress = progress
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension CoreDownloadStatus: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeCoreDownloadStatus: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDownloadStatus {
-        return
-            try CoreDownloadStatus(
-                statusText: FfiConverterString.read(from: &buf), 
-                progress: FfiConverterUInt8.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: CoreDownloadStatus, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.statusText, into: &buf)
-        FfiConverterUInt8.write(value.progress, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCoreDownloadStatus_lift(_ buf: RustBuffer) throws -> CoreDownloadStatus {
-    return try FfiConverterTypeCoreDownloadStatus.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeCoreDownloadStatus_lower(_ value: CoreDownloadStatus) -> RustBuffer {
-    return FfiConverterTypeCoreDownloadStatus.lower(value)
-}
-
-
 /**
- * A structured event emitted by the core.
+ * A structured event emitted by the core. Constructors discard free-form
+ * details and set the message from the diagnostic code. Unknown codes map to 0.
  */
 public struct CoreEvent: Equatable, Hashable {
     public var level: EventLevel
@@ -2814,63 +2745,6 @@ public func FfiConverterTypePipelineResult_lift(_ buf: RustBuffer) throws -> Pip
 }
 
 
-/**
- * Platform tags for asset selection.
- */
-public struct PlatformTags: Equatable, Hashable {
-    public var osTag: String
-    public var archTag: String
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(osTag: String, archTag: String) {
-        self.osTag = osTag
-        self.archTag = archTag
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension PlatformTags: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePlatformTags: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlatformTags {
-        return
-            try PlatformTags(
-                osTag: FfiConverterString.read(from: &buf), 
-                archTag: FfiConverterString.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: PlatformTags, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.osTag, into: &buf)
-        FfiConverterString.write(value.archTag, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePlatformTags_lift(_ buf: RustBuffer) throws -> PlatformTags {
-    return try FfiConverterTypePlatformTags.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypePlatformTags_lower(_ value: PlatformTags) -> RustBuffer {
-    return FfiConverterTypePlatformTags.lower(value)
-}
-
-
 public struct PrismSettings: Equatable, Hashable {
     public var autoApply: Bool
 
@@ -3513,60 +3387,6 @@ public func FfiConverterTypeSmartStateConfig_lift(_ buf: RustBuffer) throws -> S
 #endif
 @Sendable public func FfiConverterTypeSmartStateConfig_lower(_ value: SmartStateConfig) -> RustBuffer {
     return FfiConverterTypeSmartStateConfig.lower(value)
-}
-
-
-public struct UpdateInfo: Equatable, Hashable {
-    public var version: String
-    public var downloadUrl: String
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(version: String, downloadUrl: String) {
-        self.version = version
-        self.downloadUrl = downloadUrl
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension UpdateInfo: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeUpdateInfo: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UpdateInfo {
-        return
-            try UpdateInfo(
-                version: FfiConverterString.read(from: &buf), 
-                downloadUrl: FfiConverterString.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: UpdateInfo, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.version, into: &buf)
-        FfiConverterString.write(value.downloadUrl, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeUpdateInfo_lift(_ buf: RustBuffer) throws -> UpdateInfo {
-    return try FfiConverterTypeUpdateInfo.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeUpdateInfo_lower(_ value: UpdateInfo) -> RustBuffer {
-    return FfiConverterTypeUpdateInfo.lower(value)
 }
 
 
@@ -4388,270 +4208,6 @@ public func FfiConverterCallbackInterfaceCoreEventCallback_lift(_ handle: UInt64
     return FfiConverterCallbackInterfaceCoreEventCallback.lower(v)
 }
 
-
-
-
-/**
- * Platform-agnostic process management trait.
- *
- * Each platform provides its own implementation:
- * - **Desktop**: Spawns mihomo as a child process via `std::process::Command`
- * - **Android**: Manages mihomo through a foreground service / JNI
- * - **iOS**: Manages mihomo through a bundled executable
- */
-public protocol ProcessManager: AnyObject, Sendable {
-    
-    /**
-     * Start the core process with the given config path.
-     */
-    func startCore(configPath: String) throws  -> CoreStartResult
-    
-    /**
-     * Stop the running core process gracefully.
-     */
-    func stopCore() throws 
-    
-    /**
-     * Check if the core process is currently running.
-     */
-    func isRunning()  -> Bool
-    
-    /**
-     * Get the version of the core binary.
-     */
-    func getVersion() throws  -> String
-    
-    /**
-     * Kill all core processes (cleanup on app exit).
-     */
-    func killAll() throws 
-    
-}
-
-
-// Put the implementation in a struct so we don't pollute the top-level namespace
-fileprivate struct UniffiCallbackInterfaceProcessManager {
-
-    // Create the VTable using a series of closures.
-    // Swift automatically converts these into C callback functions.
-    //
-    // Store the vtable directly.
-    static let vtable: UniffiVTableCallbackInterfaceProcessManager = UniffiVTableCallbackInterfaceProcessManager(
-        uniffiFree: { (uniffiHandle: UInt64) -> () in
-            do {
-                try FfiConverterCallbackInterfaceProcessManager.handleMap.remove(handle: uniffiHandle)
-            } catch {
-                print("Uniffi callback interface ProcessManager: handle missing in uniffiFree")
-            }
-        },
-        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
-            do {
-                return try FfiConverterCallbackInterfaceProcessManager.handleMap.clone(handle: uniffiHandle)
-            } catch {
-                fatalError("Uniffi callback interface ProcessManager: handle missing in uniffiClone")
-            }
-        },
-        startCore: { (
-            uniffiHandle: UInt64,
-            configPath: RustBuffer,
-            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-            nonisolated(unsafe) let configPath = configPath
-
-            let makeCall: @Sendable () throws -> CoreStartResult = {
-                () throws -> CoreStartResult in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceProcessManager.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try uniffiObj.startCore(
-                     configPath: try FfiConverterString.lift(configPath)
-                )
-            }
-
-            
-            let writeReturn = { uniffiOutReturn.pointee = FfiConverterTypeCoreStartResult_lower($0) }
-            uniffiTraitInterfaceCallWithError(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn,
-                lowerError: FfiConverterTypeAppError_lower
-            )
-        },
-        stopCore: { (
-            uniffiHandle: UInt64,
-            uniffiOutReturn: UnsafeMutableRawPointer,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-
-            let makeCall: @Sendable () throws -> () = {
-                () throws -> () in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceProcessManager.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try uniffiObj.stopCore(
-                )
-            }
-
-            
-            let writeReturn = { () }
-            uniffiTraitInterfaceCallWithError(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn,
-                lowerError: FfiConverterTypeAppError_lower
-            )
-        },
-        isRunning: { (
-            uniffiHandle: UInt64,
-            uniffiOutReturn: UnsafeMutablePointer<Int8>,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-
-            let makeCall: @Sendable () throws -> Bool = {
-                () throws -> Bool in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceProcessManager.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return uniffiObj.isRunning(
-                )
-            }
-
-            
-            let writeReturn = { uniffiOutReturn.pointee = FfiConverterBool.lower($0) }
-            uniffiTraitInterfaceCall(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn
-            )
-        },
-        getVersion: { (
-            uniffiHandle: UInt64,
-            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-
-            let makeCall: @Sendable () throws -> String = {
-                () throws -> String in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceProcessManager.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try uniffiObj.getVersion(
-                )
-            }
-
-            
-            let writeReturn = { uniffiOutReturn.pointee = FfiConverterString.lower($0) }
-            uniffiTraitInterfaceCallWithError(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn,
-                lowerError: FfiConverterTypeAppError_lower
-            )
-        },
-        killAll: { (
-            uniffiHandle: UInt64,
-            uniffiOutReturn: UnsafeMutableRawPointer,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-
-            let makeCall: @Sendable () throws -> () = {
-                () throws -> () in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceProcessManager.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try uniffiObj.killAll(
-                )
-            }
-
-            
-            let writeReturn = { () }
-            uniffiTraitInterfaceCallWithError(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn,
-                lowerError: FfiConverterTypeAppError_lower
-            )
-        }
-    )
-
-    // Rust stores this pointer for future callback invocations, so it must live
-    // for the process lifetime (not just for the init function call).
-    //
-    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
-    // This is safe because the pointee is initialized once during static init
-    // and never mutated by either side of the FFI.  Its fields are C function pointers.
-    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceProcessManager> = {
-        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceProcessManager>.allocate(capacity: 1)
-        ptr.initialize(to: vtable)
-        return UnsafePointer(ptr)
-    }()
-}
-
-private func uniffiCallbackInitProcessManager() {
-    uniffi_zephyr_core_fn_init_callback_vtable_processmanager(UniffiCallbackInterfaceProcessManager.vtablePtr)
-}
-
-// FfiConverter protocol for callback interfaces
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterCallbackInterfaceProcessManager {
-    fileprivate static let handleMap = UniffiHandleMap<ProcessManager>()
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-extension FfiConverterCallbackInterfaceProcessManager : FfiConverter {
-    typealias SwiftType = ProcessManager
-    typealias FfiType = UInt64
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lift(_ handle: UInt64) throws -> SwiftType {
-        try handleMap.get(handle: handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        let handle: UInt64 = try readInt(&buf)
-        return try lift(handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lower(_ v: SwiftType) -> UInt64 {
-        return handleMap.insert(obj: v)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(v))
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterCallbackInterfaceProcessManager_lift(_ handle: UInt64) throws -> ProcessManager {
-    return try FfiConverterCallbackInterfaceProcessManager.lift(handle)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterCallbackInterfaceProcessManager_lower(_ v: ProcessManager) -> UInt64 {
-    return FfiConverterCallbackInterfaceProcessManager.lower(v)
-}
-
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -4839,30 +4395,6 @@ fileprivate struct FfiConverterOptionTypeUrlResolvePin: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeUrlResolvePin.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterOptionSequenceString: FfiConverterRustBuffer {
-    typealias SwiftType = [String]?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterSequenceString.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterSequenceString.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -5578,16 +5110,6 @@ public func buildMinimalRuntimeConfig(secret: String) -> RuntimeConfigResult  {
 })
 }
 /**
- * Return the platform-specific core binary name.
- */
-public func coreBinaryName() -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_zephyr_core_fn_func_core_binary_name(uniffiCallStatus
-    )
-})
-}
-/**
  * Get the default API port (9090).
  */
 public func defaultApiPort() -> UInt16  {
@@ -5604,17 +5126,6 @@ public func defaultMixedPort() -> UInt16  {
     return try!  FfiConverterUInt16.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_zephyr_core_fn_func_default_mixed_port(uniffiCallStatus
-    )
-})
-}
-/**
- * Detect whether a core log indicates a cache/lock issue that warrants retry.
- */
-public func detectCacheLockIssue(log: String) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_zephyr_core_fn_func_detect_cache_lock_issue(
-        FfiConverterString.lower(log),uniffiCallStatus
     )
 })
 }
@@ -5666,17 +5177,6 @@ public func parseExternalControllerPort(yamlStr: String) -> UInt16  {
 })
 }
 /**
- * Parse the version string from `mihomo -v` stdout.
- */
-public func parseVersionOutput(stdout: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_zephyr_core_fn_func_parse_version_output(
-        FfiConverterString.lower(stdout),uniffiCallStatus
-    )
-})
-}
-/**
  * Prepare runtime config by injecting secret, controller, defaults, and global preferences.
  *
  * This is the **complete** version migrated from `src-tauri/src/core/core_process.rs`.
@@ -5701,22 +5201,6 @@ public func prepareRuntimeConfig(content: String, secret: String, prefs: GlobalP
         FfiConverterString.lower(content),
         FfiConverterString.lower(secret),
         FfiConverterOptionTypeGlobalPreferences.lower(prefs),uniffiCallStatus
-    )
-})
-}
-/**
- * Validate and filter user-supplied custom command-line arguments.
- *
- * Blocks dangerous flags like `-d`, `-f`, `--external-controller`, `--secret`
- * that could override security-critical settings.
- *
- * Migrated from `src-tauri/src/core/core_process.rs`.
- */
-public func validateCustomArgs(customArgs: [String])throws  -> [String]  {
-    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeAppError_lift) {
-        uniffiCallStatus in
-    uniffi_zephyr_core_fn_func_validate_custom_args(
-        FfiConverterSequenceString.lower(customArgs),uniffiCallStatus
     )
 })
 }
@@ -5785,49 +5269,12 @@ public func validateSmartConfig(weights: SmartScoreWeights, decay: SmartDecayCon
 })
 }
 /**
- * Build the download URL for a GitHub release asset.
- */
-public func buildAssetDownloadUrl(version: String, assetName: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_zephyr_core_fn_func_build_asset_download_url(
-        FfiConverterString.lower(version),
-        FfiConverterString.lower(assetName),uniffiCallStatus
-    )
-})
-}
-/**
- * Get the current platform tags for asset selection.
- *
- * Supports desktop (windows/macos/linux) and mobile (android/ios) platforms.
- * Mihomo releases use naming convention: `mihomo-{os_tag}-{arch_tag}`
- */
-public func currentPlatformTags()throws  -> PlatformTags  {
-    return try  FfiConverterTypePlatformTags_lift(try rustCallWithError(FfiConverterTypeAppError_lift) {
-        uniffiCallStatus in
-    uniffi_zephyr_core_fn_func_current_platform_tags(uniffiCallStatus
-    )
-})
-}
-/**
  * Check if a URL points to a trusted update host over HTTPS.
  */
 public func isTrustedUpdateUrl(url: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_zephyr_core_fn_func_is_trusted_update_url(
-        FfiConverterString.lower(url),uniffiCallStatus
-    )
-})
-}
-/**
- * Parse a GitHub release download URL to extract version and asset name.
- * Only allows official MetaCubeX/mihomo GitHub releases over HTTPS.
- */
-public func parseGithubReleaseInfo(url: String) -> [String]?  {
-    return try!  FfiConverterOptionSequenceString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_zephyr_core_fn_func_parse_github_release_info(
         FfiConverterString.lower(url),uniffiCallStatus
     )
 })
@@ -5850,17 +5297,6 @@ public func stripVersionPrefix(tag: String) -> String  {
         uniffiCallStatus in
     uniffi_zephyr_core_fn_func_strip_version_prefix(
         FfiConverterString.lower(tag),uniffiCallStatus
-    )
-})
-}
-/**
- * Validates that a version string follows the semantic versioning pattern.
- */
-public func validateVersionFormat(version: String) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_zephyr_core_fn_func_validate_version_format(
-        FfiConverterString.lower(version),uniffiCallStatus
     )
 })
 }
@@ -5973,16 +5409,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_zephyr_core_checksum_func_build_minimal_runtime_config() != 35592) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_core_binary_name() != 45836) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_zephyr_core_checksum_func_default_api_port() != 48780) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_core_checksum_func_default_mixed_port() != 46390) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_zephyr_core_checksum_func_detect_cache_lock_issue() != 21804) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_core_checksum_func_extract_mixed_port_from_yaml() != 4640) {
@@ -5997,13 +5427,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_zephyr_core_checksum_func_parse_external_controller_port() != 58742) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_parse_version_output() != 46456) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_zephyr_core_checksum_func_prepare_runtime_config() != 1233) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_zephyr_core_checksum_func_validate_custom_args() != 52840) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_core_checksum_func_compute_next_interval() != 29963) {
@@ -6018,25 +5442,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_zephyr_core_checksum_func_validate_smart_config() != 61084) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_func_build_asset_download_url() != 46572) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_zephyr_core_checksum_func_current_platform_tags() != 41611) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_zephyr_core_checksum_func_is_trusted_update_url() != 48951) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_zephyr_core_checksum_func_parse_github_release_info() != 32469) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_core_checksum_func_platform_asset_extensions() != 35335) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_core_checksum_func_strip_version_prefix() != 38175) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_zephyr_core_checksum_func_validate_version_format() != 58827) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_zephyr_core_checksum_method_ratelimiter_check() != 44651) {
@@ -6066,24 +5478,8 @@ private let initializationResult: InitializationResult = {
     if (uniffi_zephyr_core_checksum_method_coreeventcallback_on_event() != 60012) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_zephyr_core_checksum_method_processmanager_start_core() != 33631) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_zephyr_core_checksum_method_processmanager_stop_core() != 49408) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_zephyr_core_checksum_method_processmanager_is_running() != 4006) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_zephyr_core_checksum_method_processmanager_get_version() != 41647) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_zephyr_core_checksum_method_processmanager_kill_all() != 22605) {
-        return InitializationResult.apiChecksumMismatch
-    }
 
     uniffiCallbackInitCoreEventCallback()
-    uniffiCallbackInitProcessManager()
     return InitializationResult.ok
 }()
 

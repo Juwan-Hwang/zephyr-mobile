@@ -10,6 +10,7 @@
 //! - `fetch_policy`：订阅拉取的 SSRF 判定（contract §16.i）
 //! - `diagnostic`：错误详情脱敏（contract §22.b）
 //! - `script` / `script_api`：订阅覆写脚本（feature `script` 带 QuickJS，contract §26）
+//! - `kernel`：内核选择 / 能力矩阵 / sing-box 运行配置（feature `singbox` 复用桌面 zephyr-kernel，contract §27）
 //! - `unlock`（feature `unlock`）：AI / 流媒体解锁检测，复用桌面 zephyr-unlock（contract §24）
 
 #![allow(clippy::type_complexity)] // 索引/缓存元组类型集中在少数内部函数，拆别名反而难读
@@ -24,6 +25,7 @@ pub mod failover;
 pub mod fetch_policy;
 pub mod geo;
 pub mod import_payload;
+pub mod kernel;
 pub mod latency;
 pub mod mihomo;
 pub mod mock;

@@ -467,14 +467,33 @@ impl MobileCore {
     }
 
     /// 嵌入式 mihomo 的运行时配置（zm_start / zm_reload 的输入）：该订阅正文 + Zephyr 设置。
+    /// 只产出 mihomo YAML（§27.e）：`options.kernel = singbox` 时返回 kernel_unsupported，改调 `runtime_config_for`。
     pub fn runtime_config(&self, subscription_id: String, options: crate::runtime_config::RuntimeOptions) -> Result<String, MobileError> {
-        let body = {
-            let s = self.subs.lock();
-            let e = &s.entries[s.find(&subscription_id)?];
-            s.body(e.slot).ok_or_else(|| MobileError::SubscriptionNotFound(subscription_id.clone()))?
-        };
-        let plan = self.scene_plan()?;
-        crate::runtime_config::build_runtime_config_with(&body, &options, &plan)
+        if options.kernel == Some(crate::kernel::KernelKind::Singbox) {
+            return Err(crate::kernel::kernel_unsupported("runtimeConfig 只产出 mihomo YAML；sing-box 请改调 runtimeConfigFor"));
+        }
+        self.mihomo_yaml(&subscription_id, &options)
+    }
+
+    /// 按 `options.kernel` 产出运行配置（契约 §27.e / §27.i）：mihomo → YAML + unix socket 控制面；
+    /// sing-box → 桌面 zephyr-kernel 渲染的 JSON + `127.0.0.1:<controllerPort>` 与本次随机 secret。平台按 `kernel` 调 zm_* 或 zs_*。
+    pub fn runtime_config_for(
+        &self,
+        subscription_id: String,
+        options: crate::runtime_config::RuntimeOptions,
+    ) -> Result<crate::kernel::RuntimeConfig, MobileError> {
+        use crate::kernel::{ConfigFormat, ControllerEndpoint, KernelKind, RuntimeConfig};
+        match options.kernel.unwrap_or_default() {
+            KernelKind::Mihomo => Ok(RuntimeConfig {
+                kernel: KernelKind::Mihomo,
+                format: ConfigFormat::Yaml,
+                text: self.mihomo_yaml(&subscription_id, &options)?,
+                controller: ControllerEndpoint { unix_path: Some(options.controller_socket.clone()), tcp: None, secret: None },
+                dropped: vec![],
+                notes: self.runtime_config_notes(subscription_id)?,
+            }),
+            KernelKind::Singbox => self.singbox_runtime_config(subscription_id, options),
+        }
     }
 
     /// 该订阅里被运行配置原样保留的解析 / 嗅探相关键（契约 §23.c），只有键名。平台在 start / reload 时打一行 info 日志。
@@ -637,6 +656,45 @@ impl MobileCore {
 }
 
 /// zephyr-core（桌面共用核心）版本探针，确认链接正常。
+impl MobileCore {
+    fn mihomo_yaml(&self, subscription_id: &str, options: &crate::runtime_config::RuntimeOptions) -> Result<String, MobileError> {
+        let body = {
+            let s = self.subs.lock();
+            let e = &s.entries[s.find(subscription_id)?];
+            s.body(e.slot).ok_or_else(|| MobileError::SubscriptionNotFound(subscription_id.to_string()))?
+        };
+        let plan = self.scene_plan()?;
+        crate::runtime_config::build_runtime_config_with(&body, options, &plan)
+    }
+
+    #[cfg(feature = "singbox")]
+    fn singbox_runtime_config(
+        &self,
+        subscription_id: String,
+        options: crate::runtime_config::RuntimeOptions,
+    ) -> Result<crate::kernel::RuntimeConfig, MobileError> {
+        // sing-box 不读 GeoSite.dat（§27.b geodata = rule_set_srs）：§25 DNS 分流按没有 GeoSite.dat 生成（后缀策略），不引出 geosite 规则集
+        let mut mihomo_opts = options.clone();
+        mihomo_opts.kernel_home = None;
+        let yaml = self.mihomo_yaml(&subscription_id, &mihomo_opts)?;
+        let protected = self.selected_members();
+        let mut r = crate::kernel::singbox::render(&yaml, &subscription_id, &options, &protected)?;
+        let mut notes = self.runtime_config_notes(subscription_id)?;
+        notes.append(&mut r.notes);
+        r.notes = notes;
+        Ok(r)
+    }
+
+    #[cfg(not(feature = "singbox"))]
+    fn singbox_runtime_config(
+        &self,
+        _subscription_id: String,
+        _options: crate::runtime_config::RuntimeOptions,
+    ) -> Result<crate::kernel::RuntimeConfig, MobileError> {
+        Err(crate::kernel::kernel_unavailable("renderer not in this build (core-mobile 未开 feature singbox)"))
+    }
+}
+
 #[cfg_attr(feature = "uniffi", uniffi::export)]
 pub fn core_greeting() -> String {
     zephyr_core::greet("mobile".into())

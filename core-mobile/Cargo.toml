@@ -37,6 +37,11 @@ webpki-root-certs = { version = "1", optional = true }
 clash-prism-script = { version = "0.3.1", optional = true }
 # 与 clash-prism-script 同一份 rquickjs：只用来在执行前做"只编译不执行"的语法检查，把 SyntaxError 准确归类（§26.c）
 rquickjs = { version = "0.15", default-features = false, features = ["std"], optional = true }
+# 桌面内核适配层（契约 §27，只读子模块）：默认不带任何内核渲染（纯逻辑，kernelCaps 用它的 Mihomo 适配器）；
+# feature `singbox` 再打开它的 sing-box 渲染管线（submorph），sing-box 运行配置由它渲染，不复制代码。
+zephyr-kernel = { path = "../vendor/zephyr/crates/kernel", default-features = false }
+# singbox：控制面 secret 的随机数（与 zephyr-core 已用的同一版本，不新增 crate）
+getrandom = { version = "0.4", optional = true }
 
 # rquickjs-sys 0.15 自带的绑定不含 iOS / Android / OpenHarmony 目标，这些目标用 bindgen 现生成（需要 libclang，见 contract §26.f）；
 # 主机（macOS / Linux x86_64 / aarch64）用自带绑定，本地与 CI core 任务不需要 libclang。
@@ -48,9 +53,10 @@ tempfile = "3"
 
 [features]
 # 默认带 unlock、script：iOS / Android App 进程用。iOS PacketTunnel 不链接 core-mobile；鸿蒙 core-ohos 用 default-features = false 后按需再开。
-default = ["uniffi", "unlock", "script"]
+default = ["uniffi", "unlock", "script", "singbox"]
 uniffi = ["dep:uniffi", "zephyr-core/uniffi"]
 script = ["dep:clash-prism-script", "dep:rquickjs", "dep:rquickjs-sys"]
+singbox = ["zephyr-kernel/singbox", "dep:getrandom"]
 unlock = ["dep:zephyr-unlock", "dep:reqwest", "dep:tokio", "dep:futures-util", "dep:webpki-root-certs"]
 
 [profile.release]
