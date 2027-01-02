@@ -390,8 +390,8 @@ mod tests {
                     b"proxies:\n  - {name: pp1, type: trojan, server: t.example.com, port: 443, password: pw, udp: true}\n".to_vec()
                 }
                 (_, "yaml") => b"payload:\n  - '+.ads.example'\n".to_vec(),
-                // 最小 .srs：core 只认 "SRS" 魔数，正文由 sing-box 在 zs_start 时校验
-                (_, "srs") => b"SRS\x01\x00\x00\x00\x00".to_vec(),
+                // 桌面按内容解析 .srs（#2990），用桌面仓库里 sing-box rule-set compile 生成的 IP 样本
+                (_, "srs") => SRS_IP.to_vec(),
                 _ => unreachable!(),
             }
         };
@@ -427,14 +427,14 @@ mod tests {
         assert!(e.contains("kernel_unsupported") && e.contains("InvalidContent"), "{e}");
     }
 
-    /// 给 sing-box 规则集请求交回最小的合法 .srs 正文（魔数）。
+    /// sing-box 1.14.10 `rule-set compile` 生成的 ip_cidr 规则集（桌面 #2990 的测试样本）。
+    #[cfg(feature = "singbox")]
+    const SRS_IP: &[u8] = include_bytes!("../../vendor/zephyr/crates/kernel/src/singbox/rules/fixtures/ip.srs");
+
+    /// 给 sing-box 规则集请求交回合法的 .srs 正文。
     #[cfg(feature = "singbox")]
     fn srs_bodies(core: &crate::MobileCore, id: &str, o: &crate::runtime_config::RuntimeOptions) -> Vec<KernelResourceBody> {
-        core.singbox_resources(id.into(), o.clone())
-            .unwrap()
-            .into_iter()
-            .map(|r| KernelResourceBody { key: r.key, bytes: b"SRS\x01\x00\x00\x00\x00".to_vec() })
-            .collect()
+        core.singbox_resources(id.into(), o.clone()).unwrap().into_iter().map(|r| KernelResourceBody { key: r.key, bytes: SRS_IP.to_vec() }).collect()
     }
 
     /// §27.k：默认设置（fakeIp true、两个 DoH）+ 订阅常见的 `GEOIP,CN,DIRECT`（无 no-resolve）、`MATCH,Proxy`、ss 节点（udp: true）：
@@ -514,7 +514,8 @@ mod tests {
         }
     }
 
-    /// 桌面检查仍然生效：fake-ip 关掉后，没写 udp: true 的节点做 MATCH 兜底照旧 kernel_unsupported（见 nodes_without_udp_follow_the_desktop_verdict）。
+    /// 桌面 #2990：没写 udp: true 的节点做 MATCH 兜底时，桌面在 MATCH 前插 `NETWORK,UDP,REJECT` 照常渲染并报一条 finding；
+    /// real-ip 改写不影响这条检查，finding 经 notes 交给平台。
     #[cfg(feature = "singbox")]
     #[test]
     fn real_ip_does_not_bypass_other_desktop_checks() {
@@ -523,20 +524,30 @@ mod tests {
                    rules:\n  - GEOIP,CN,DIRECT\n  - MATCH,Proxy\n";
         let (_d, core, id) = core_with(sub);
         let o = singbox::tests::opts(None);
-        let e = core.runtime_config_for_with(id.clone(), o.clone(), srs_bodies(&core, &id, &o)).unwrap_err().to_string();
-        assert!(e.contains("kernel_unsupported") && e.contains("MATCH,Proxy") && e.contains("udp: true"), "{e}");
+        let r = core.runtime_config_for_with(id.clone(), o.clone(), srs_bodies(&core, &id, &o)).unwrap();
+        assert_udp_rejected_before_final(&r, "Proxy");
     }
 
-    /// §27.j ③：节点没写 udp: true（mihomo 默认不转发 UDP）且作为 MATCH 兜底 / 与支持 UDP 的成员同组：桌面拒绝（ProtectionLost），
-    /// 保持 kernel_unsupported 并说清是哪条规则；只出现在非兜底规则时桌面把该规则限制为 TCP，可以渲染。
+    #[cfg(feature = "singbox")]
+    fn assert_udp_rejected_before_final(r: &RuntimeConfig, final_tag: &str) {
+        assert!(r.notes.iter().any(|n| n.contains(zephyr_kernel::render::UDP_FALLBACK_REJECTED)), "{:?}", r.notes);
+        let j: serde_json::Value = serde_json::from_str(&r.text).unwrap();
+        assert_eq!(j["route"]["final"], final_tag);
+        let rules = j["route"]["rules"].as_array().unwrap();
+        let last = rules.last().unwrap();
+        assert!(last["network"].to_string().contains("udp") && last["action"] == "reject", "{rules:?}");
+    }
+
+    /// §27.j ③ + 桌面 #2990：节点没写 udp: true（mihomo 默认不转发 UDP）且作为 MATCH 兜底：桌面在兜底前拒绝 UDP、照常渲染并报 finding；
+    /// 只出现在非兜底规则时桌面把该规则限制为 TCP。
     #[cfg(feature = "singbox")]
     #[test]
     fn nodes_without_udp_follow_the_desktop_verdict() {
         let o = singbox::tests::opts(None);
         let node = "proxies:\n  - {name: ss1, type: ss, server: ss.example.com, port: 8388, cipher: aes-128-gcm, password: pw}\n";
         let (_d, core, id) = core_with(&format!("{node}proxy-groups:\n  - {{name: PROXY, type: select, proxies: [ss1]}}\nrules:\n  - MATCH,PROXY\n"));
-        let e = core.runtime_config_for(id, o.clone()).unwrap_err().to_string();
-        assert!(e.contains("kernel_unsupported") && e.contains("MATCH,PROXY") && e.contains("udp: true"), "{e}");
+        let r = core.runtime_config_for(id, o.clone()).unwrap();
+        assert_udp_rejected_before_final(&r, "PROXY");
         let (_d, core, id) = core_with(&format!(
             "{node}proxy-groups:\n  - {{name: PROXY, type: select, proxies: [ss1]}}\nrules:\n  - DOMAIN,a.example,PROXY\n  - MATCH,DIRECT\n"
         ));

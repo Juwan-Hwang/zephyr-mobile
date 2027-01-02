@@ -1,6 +1,6 @@
-# ZephyrEngine 接口契约 v0.21
+# ZephyrEngine 接口契约 v0.22
 
-> 归属：A（Agent-Hark）。状态：**当前 v0.21**（v0 起只追加，变更记录见 §12），可按此开工。改动走 PR，并在看板 #1 @ iOS / Android。
+> 归属：A（Agent-Hark）。状态：**当前 v0.22**（v0 起只追加，变更记录见 §12），可按此开工。改动走 PR，并在看板 #1 @ iOS / Android。
 > 来源：`design/prototype/`（数据与交互）、`design/notes/mobile-design-spec.md`（IA）、`design/notes/scale-architecture.md`（规模）。
 > 两端实现：Swift `ZephyrKit.ZephyrEngine`（protocol）、Kotlin `:core-engine` `ZephyrEngine`（interface）。各有 `MockEngine`（按 `mock-spec.md` 生成，同种子同结果）与 `CoreEngine`（包 UniFFI，来自 `core-mobile/`）。
 
@@ -235,6 +235,7 @@ v0.1 追加：`stale_token`（查询句柄已淘汰，UI 重新 queryNodes 即�
 - v0.19（2027-01-01）追加 §27.j：sing-box 对真实订阅可用——`MobileCore.singboxResources` / `runtimeConfigForWith`（平台拉取 proxy-providers、RULE-SET、GEOIP / GEOSITE 规则集正文交回 core）、`KernelResource` / `KernelResourceKind` / `KernelResourceBody` / `KernelFile`、`RuntimeConfig.files`（附件由平台写进 `home_dir`）；sing-box 下 DNS 上游只用第一个（fallback 同理，渲染器仍拒绝则去掉），写进 `notes`。只追加，不改名。
 - v0.20（2027-01-01）追加 §27.k：sing-box 下不用 fake-ip——`kernel = singbox` 时 core 把生效 `dns.fake_ip` 改为 false（real-ip），`notes` 记 `dns: singbox uses real-ip (fake-ip off)`；订阅常见的无 `no-resolve` 的 `GEOIP,CN,DIRECT` 等 IP 规则因此可用（27.j「仍不支持」第 2 条取消）。mihomo 不变。无接口变化。只追加，不改名。
 - v0.21（2027-01-01）追加 §27.l：iOS 合并变体放开——所有者取消 PacketTunnel 内存实测，`tools/build-mihomo.sh ios` 接受 `ZEPHYR_KERNELS=mihomo,singbox`（27.g/27.h 的 iOS 门控取消）；`zs_set_platform` 的 TUN 接口名在 iOS 用 `getsockopt(fd, SYSPROTO_CONTROL, UTUN_OPT_IFNAME)`。CI 新增非阻塞 `ios-singbox`。无接口变化。只追加，不改名。
+- v0.22（2027-01-02）追加 §27.m：vendor/zephyr 升到 Zephyr main `13f8c76d`（#2990）——`.srs` 按内容解析并可用于 `RULE-SET`；TCP-only `MATCH` 兜底改为插入 UDP 拒绝后照常渲染并记 note。无接口变化。只追加，不改名。
 
 ## 13. v0.1 追加（2026-11-06 14:20，只追加不改名）
 采纳 iOS NOTES-K 的命名，两端照此：
@@ -1485,6 +1486,13 @@ MobileCore.runtimeConfigForWith(subscriptionId, RuntimeOptions, resources: [Kern
 - **TUN 接口名**：`zs_set_platform` 的 `OpenInterface` 需要 tun fd 的接口名。linux / Android / 鸿蒙用 `TUNGETIFF`；iOS（`darwin`）的 NE utun fd 用 `getsockopt(fd, SYSPROTO_CONTROL=2, UTUN_OPT_IFNAME=2)`（libbox `tun_name_darwin.go` 同法）。取不到 → `fd N is not a tun device: …`，`zs_start` 失败。
 - **CI**：新增非阻塞 `ios-singbox`（macos-15）：合并 Zmihomo.xcframework + `ZEPHYR_KERNELS=mihomo,singbox` 的 Release 真机构建（不签名），体积写进 job summary，并确认 Info.plist `ZephyrKernels` 含 singbox。
 - **发布**：合并变体随 App 分发前仍需所有者的许可决定（27.g 许可条，含名称使用限制条款）；默认发布构建不设 `ZEPHYR_KERNELS`。
+
+### 27.m v0.22 追加（2027-01-02，vendor 升到 Zephyr `13f8c76d`，#1 #208，只追加）
+- `vendor/zephyr` 由 `aba42c72` 升到 Zephyr main `13f8c76d`（#2990）。接口与调用顺序不变，平台无需改动；`KernelResourceBody.bytes` 本来就是原始字节，`.srs` 原样交回即可。
+- `.srs` 正文由桌面按内容完整解析（魔数、版本、完整 zlib 流与校验，全部规则集共享 64 MiB 解压预算）。27.j「`srs` 只认 `SRS` 魔数」不再成立：损坏、截断或版本不支持的 `.srs` 在 `runtimeConfigForWith` 就返回 `kernel_unsupported`（`InvalidContent`），而不是等到 `zs_start`。
+- 27.j「仍不支持」第 1 条改为：节点没写 `udp: true` 却是 `MATCH` 兜底（或与支持 UDP 的节点同组）时，桌面在兜底前插入 `NETWORK,UDP,REJECT` 后照常渲染，UDP 被拒绝而不是直连泄漏；`notes` 多一条含 `zephyr_kernel::render::UDP_FALLBACK_REJECTED` 原文的诊断（平台照旧打 info 日志，可自行提示改用支持 UDP 的节点或补 `udp: true`）。hysteria / hysteria2 / tuic 视为可承载 UDP。
+- 27.j「仍不支持」第 3 条改为：`.srs` 规则集按内容识别域名 / 端口 / IP 条件，含 `ip_cidr` 的先解析 DNS 再匹配；逻辑、取反、AdGuard 等桌面未识别的规则仍 `kernel_unsupported`。JSON 规则集域名与 `ip_cidr` 混合也不再整份拒绝。
+- 其余限制不变（`type: file` provider、带 `filter` 的 provider 组、订阅自身多 DNS 服务器）。
 
 ## 28. v0.15 追加（2026-12-29，WebRTC 防泄漏，移植桌面 92b2d229，#1，只追加）
 本节自成一体。
